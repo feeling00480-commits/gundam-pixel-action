@@ -372,9 +372,12 @@ let viewCssW = 1280;
 let viewCssH = 720;
 let viewDpr = 1;
 
+function getZoomPresets() {
+  return isTouchUiEnabled() ? [1.2, 1.5] : [1.0, 1.2];
+}
+
 function getDefaultZoom() {
-  const compact = window.innerWidth < 960 || window.innerHeight < 580 || isTouchUiEnabled();
-  return compact ? 1.5 : 1.2;
+  return getZoomPresets()[0]; // Default is the smaller zoom: 1.0x on PC, 1.2x on Mobile/Touch
 }
 
 function resizeViewports() {
@@ -2397,12 +2400,10 @@ window.addEventListener('mouseup', (e) => {
 glCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function toggleZoom() {
-  if (state.targetZoom < 1.1) state.targetZoom = 1.2;
-  else if (state.targetZoom < 1.35) state.targetZoom = 1.5;
-  else if (state.targetZoom < 1.8) state.targetZoom = 2.0;
-  else state.targetZoom = 1.0;
+  const [lo, hi] = getZoomPresets();
+  state.targetZoom = Math.abs(state.targetZoom - lo) < 0.05 ? hi : lo;
   btnZoom.textContent = t('set.zoom_btn', { val: state.targetZoom.toFixed(1) });
-  btnZoom.classList.toggle('active', state.targetZoom > 1.25);
+  btnZoom.classList.toggle('active', state.targetZoom > lo + 0.05);
 }
 function cycleLighting() {
   state.lightPresetIdx = (state.lightPresetIdx + 1) % LIGHTING_PRESETS.length;
@@ -2437,6 +2438,7 @@ if (btnTouchMode) {
     const order = ['auto', 'on', 'off'];
     state.touchMode = order[(order.indexOf(state.touchMode) + 1) % order.length];
     try { window.localStorage.setItem('gundam_pixel_touch', state.touchMode); } catch {}
+    if (state.mode === 'playing') state.targetZoom = getDefaultZoom();
     applyI18n();
   });
 }
