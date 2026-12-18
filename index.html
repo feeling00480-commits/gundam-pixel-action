@@ -416,8 +416,8 @@
       padding: 32px 36px 28px;
     }
     #unit-overlay .modal-box { max-height:94vh; overflow:auto; }
-    #unit-group-efsf .faction-card { padding:14px; gap:14px; }
-    #unit-group-efsf .faction-portrait { width:96px; height:96px; }
+    #unit-group-efsf .faction-card, #unit-group-zeon .faction-card { padding:11px 13px; gap:12px; }
+    #unit-group-efsf .faction-portrait, #unit-group-zeon .faction-portrait { width:84px; height:84px; }
     @media (max-width: 900px) {
       #unit-group-efsf { grid-template-columns:1fr; }
     }
@@ -1514,7 +1514,7 @@
         <button id="btn-open-hangar" class="title-menu-item" data-i18n="menu.hangar">機體展示庫</button>
       </div>
     </div>
-    <div id="title-version-stamp">V1.0 · 2026-12-18</div>
+    <div id="title-version-stamp">V1.1 · 2026-12-18</div>
   </div>
 
   <!-- 2A. FACTION SELECT OVERLAY (Pixelated EFSF & ZEON Emblems, Monochrome Stencil Style) -->
@@ -1530,7 +1530,7 @@
         <div class="emblem-card" id="choose-faction-zeon">
           <img id="emblem-zeon-img" class="emblem-img" alt="ZEON Emblem" />
           <div class="emblem-title" data-i18n="faction.zeon">吉翁公國軍</div>
-          <div class="emblem-sub">MS-06J / MS-06R / MS-07B-3</div>
+          <div class="emblem-sub">MS-06J / MS-06R / MS-07B-3 / MS-09 / MS-18E</div>
         </div>
       </div>
       <button id="btn-faction-back" class="px-back-btn" data-i18n="faction.back">← 返回首頁</button>
@@ -1560,6 +1560,28 @@
             <div class="faction-name" data-i18n="unit.gouf.name">MS-07B-3 古夫特裝型</div>
             <div class="faction-desc" id="desc-gouf">
               • 武裝：75mm 格林機砲 / 電熱軍刀 / 電熱鞭<br/>
+              • 空投武裝：無
+            </div>
+          </div>
+        </div>
+        <div class="faction-card" id="pick-dom">
+          <img id="fac-img-dom" class="faction-portrait" alt="MS-09" />
+          <div>
+            <div class="faction-badge" style="color:#c4b5fd" data-i18n="unit.dom.badge">ZEON · 重裝氣墊型</div>
+            <div class="faction-name" data-i18n="unit.dom.name">MS-09 德姆</div>
+            <div class="faction-desc" id="desc-dom">
+              • 武裝：巨人火箭筒 / 電熱軍刀 / 擴散光束砲<br/>
+              • 空投武裝：無
+            </div>
+          </div>
+        </div>
+        <div class="faction-card" id="pick-kampfer">
+          <img id="fac-img-kampfer" class="faction-portrait" alt="MS-18E" />
+          <div>
+            <div class="faction-badge" style="color:#7dd3fc" data-i18n="unit.kampfer.badge">ZEON ACE · 強襲氣墊型</div>
+            <div class="faction-name" data-i18n="unit.kampfer.name">MS-18E 肯普法</div>
+            <div class="faction-desc" id="desc-kampfer">
+              • 武裝：霰彈槍 / 光束軍刀 / 雙管火箭筒 / 鐵拳榴彈砲<br/>
               • 空投武裝：無
             </div>
           </div>
@@ -1610,10 +1632,21 @@
             </div>
           </div>
         </div>
-        <div class="faction-card" id="pick-rx78">
+        <div class="faction-card" id="pick-guncannon">
+          <img id="fac-img-guncannon" class="faction-portrait" alt="RX-77-2" />
+          <div>
+            <div class="faction-badge" style="color:#f87171" data-i18n="unit.guncannon.badge">EFSF · 中距離砲擊型</div>
+            <div class="faction-name" data-i18n="unit.guncannon.name">RX-77-2 鋼加農</div>
+            <div class="faction-desc" id="desc-guncannon">
+              • 武裝：光束步槍 / 格鬥揮拳 / 240mm 雙肩加農砲 / 60mm 火神炮<br/>
+              • 空投武裝：無
+            </div>
+          </div>
+        </div>
+        <div class="faction-card" id="pick-rx78" style="grid-column:1/-1">
           <img id="fac-img-rx78" class="faction-portrait" alt="RX-78-2" />
           <div>
-            <div class="faction-badge" data-i18n="unit.rx78.badge">EFSF · 試作型</div>
+            <div class="faction-badge" style="color:#ffe082" data-i18n="unit.rx78.badge">EFSF · 試作型</div>
             <div class="faction-name" data-i18n="unit.rx78.name">RX-78-2 鋼彈</div>
             <div class="faction-desc" id="desc-rx78">
               • 武裝：光束步槍 / 光束軍刀 / 60mm 火神炮<br/>

@@ -31,8 +31,8 @@ import { t, getLang, setLang } from './i18n.js';
 
 const MAX_HOVER_ALTITUDE = 42;
 const MAX_WAIST_TWIST = (70 * Math.PI) / 180; // ±70° (140° total waist twist!)
-const BASE_MISSILE_CD = 4.5;
-const BASE_WHIP_CD = 4.0;
+const BASE_MISSILE_CD = 5.0;
+const BASE_WHIP_CD = 5.0;
 const BASE_RELOAD_DUR = 1.85;
 const MELEE_DASH_MAX_DIST = 68; // Matches Quick Boost distance (~68 world units)
 const MELEE_HITSTUN_DUR = 0.5;   // 0.5s stagger on every melee hit (global player + enemies)
@@ -110,7 +110,7 @@ const FACTIONS = {
 
 // Player chassis stats are independent of enemy wave and boss scaling.
 const BASE_DASH_CD = .44;
-const standardChassis = {tier:'Ⅰ',baseAp:1000,speed:1,boost:100,regen:1,dashCd:1,armorPct:0};
+const standardChassis = {tier:'C',baseAp:1000,speed:1,boost:100,regen:1,dashCd:1,armorPct:0};
 const PLAYABLE_UNITS = {
   zaku: {
     id: 'zaku', faction: 'zeon',
@@ -125,8 +125,10 @@ const PLAYABLE_UNITS = {
     id:'char',faction:'zeon',unitName:'MS-06R // 夏亞專用高機動薩克 II',
     titleColor:'#ffada4',accent:'#ee554d',portraitKey:'char',
     rifleLabel:'120mm MG',meleeLabel:'電熱斧三連斬',meleeColor:[.24,1,.42],
-    hasSpecialWeapons:true,baseAmmo:100,baseDmg:28,baseFireCd:.088,
-    tier:'Ⅲ',baseAp:1300,speed:1.45,boost:165,regen:1.5,dashCd:.65,armorPct:0
+    hasSpecialWeapons:false,
+    builtin3:{weapon:'bazooka',ammo:4,twin:false,dmg:340,cd:7.5,labelKey:'wpn.zaku_bazooka_short'},
+    baseAmmo:100,baseDmg:28,baseFireCd:.088,
+    tier:'A',baseAp:1420,speed:1.48,boost:168,regen:1.52,dashCd:.62,armorPct:10
   },
   gouf: {
     id: 'gouf', faction: 'zeon',
@@ -134,9 +136,31 @@ const PLAYABLE_UNITS = {
     titleColor: '#8cc8ff', accent: '#66b8ff', portraitKey: 'gouf',
     rifleLabel: '75mm 格林機砲', meleeLabel: '電熱軍刀三連斬',
     meleeColor: [1.0, 0.56, 0.18],
-    hasSpecialWeapons: false, // Pure self-buff roguelite build (no [3] supply weapon drops)
-    tier:'Ⅱ',baseAp:1150,speed:1.23,boost:130,regen:1.24,dashCd:.80,armorPct:0,
+    hasSpecialWeapons: false,
+    tier:'B',baseAp:1020,speed:1.26,boost:132,regen:1.26,dashCd:.78,armorPct:0,
     baseAmmo: 140, baseDmg: 23, baseFireCd: 0.064,
+  },
+  dom: {
+    id: 'dom', faction: 'zeon',
+    unitName: 'MS-09 // 德姆',
+    titleColor: '#d4bfff', accent: '#a78bfa', portraitKey: 'dom',
+    rifleLabel: '巨人火箭筒', meleeLabel: '電熱軍刀三連斬',
+    meleeColor: [1.0, 0.88, 0.24],
+    hasSpecialWeapons: false, hoverGlide: true, explosivePrimary: true, scatterBeamSub: true,
+    tier:'B', baseAp: 1180, speed: 1.16, boost: 118, regen: 1.16, dashCd: 0.90, armorPct: 6,
+    baseAmmo: 10, baseDmg: 210, baseFireCd: 0.88,
+  },
+  kampfer: {
+    id: 'kampfer', faction: 'zeon',
+    unitName: 'MS-18E // 肯普法',
+    titleColor: '#9ce0ff', accent: '#38bdf8', portraitKey: 'kampfer',
+    rifleLabel: '霰彈槍', meleeLabel: '光束劍三連斬',
+    meleeColor: [1.0, 0.38, 0.65],
+    hasSpecialWeapons: false, hoverGlide: true, shotgunPellets: 10, shotgunShortRange: true,
+    builtin3:{weapon:'bazooka',ammo:3,twin:true,dmg:190,cd:8.0,speed:470,lat:10.2,zOff:0,labelKey:'wpn.twin_bazooka'},
+    sturmFaustSub: true,
+    tier:'B', baseAp: 760, speed: 1.42, boost: 158, regen: 1.46, dashCd: 0.66, armorPct: 0,
+    baseAmmo: 18, baseDmg: 36, baseFireCd: 0.45,
   },
   gm: {
     id: 'gm', faction: 'efsf',
@@ -153,8 +177,9 @@ const PLAYABLE_UNITS = {
     titleColor: '#ffe082', accent: '#ffd56b', portraitKey: 'gundam',
     rifleLabel: '100mm MG', meleeLabel: '光束劍三連斬',
     meleeColor: [1.0, 0.38, 0.65],
-    hasSpecialWeapons: true, // Identical rifle, beam saber & supply weapons as Ground GM!
-    tier:'Ⅱ',baseAp:1250,speed:1.06,boost:112,regen:1.08,dashCd:.95,armorPct:8,
+    hasSpecialWeapons: false,
+    builtin3:{weapon:'asr',ammo:3,twin:false,dmg:360,cd:7.0,labelKey:'wpn.efsf_cannon_short'},
+    tier:'B',baseAp:1320,speed:0.94,boost:98,regen:0.98,dashCd:1.06,armorPct:12,
     baseAmmo: 100, baseDmg: 30, baseFireCd: 0.084,
   },
   ref_gm79: {
@@ -166,9 +191,20 @@ const PLAYABLE_UNITS = {
   ref_rx78: {
     id:'ref_rx78', faction:'efsf', unitName:'RX-78-2 // 鋼彈', portraitKey:'rx78',
     accent:'#ffd56b',titleColor:'#ffe082',rifleLabel:'光束步槍',meleeLabel:'光束劍三連斬',
-    meleeColor:[1,.38,.65],hasSpecialWeapons:true,baseAmmo:12,
-    tier:'Ⅲ',baseAp:1450,speed:1.15,boost:130,regen:1.18,dashCd:.87,armorPct:14,
-    baseDmg:175,baseFireCd:.88,vulcan:true,bazookaOnly:true,beam:{length:250,range:950,speed:4000,width:2.1}
+    meleeColor:[1,.38,.65],hasSpecialWeapons:false,
+    builtin3:{weapon:'bazooka',ammo:4,twin:false,dmg:340,cd:7.5,labelKey:'wpn.efsf_bazooka_short'},
+    baseAmmo:12,
+    tier:'A',baseAp:1550,speed:1.30,boost:145,regen:1.32,dashCd:.72,armorPct:15,
+    baseDmg:175,baseFireCd:.88,vulcan:true,beam:{length:250,range:950,speed:4000,width:2.1}
+  },
+  guncannon: {
+    id:'guncannon', faction:'efsf', unitName:'RX-77-2 // 鋼加農', portraitKey:'guncannon',
+    accent:'#f87171', titleColor:'#fca5a5', rifleLabel:'光束步槍', meleeLabel:'重拳三連擊',
+    meleeColor:[1.0, 0.72, 0.28], hasSpecialWeapons:false,
+    builtin3:{weapon:'bazooka',ammo:3,twin:true,dmg:195,cd:8.0,speed:580,lat:5.0,zOff:3,labelKey:'wpn.shoulder_cannon'},
+    vulcan:true, baseAmmo:12,
+    tier:'B', baseAp:1480, speed:0.86, boost:88, regen:0.90, dashCd:1.18, armorPct:16,
+    baseDmg:175, baseFireCd:.88, beam:{length:250,range:950,speed:4000,width:2.1}
   },
 };
 
@@ -177,8 +213,8 @@ function getActiveUnit() {
 }
 
 function getTierDiffRate(unit = getActiveUnit()) {
-  if (unit.tier === 'Ⅲ') return 1.75;
-  if (unit.tier === 'Ⅱ') return 1.35;
+  if (unit.tier === 'A') return 1.75;
+  if (unit.tier === 'B') return 1.35;
   return 1.0;
 }
 
@@ -205,6 +241,18 @@ const HANGAR_CATALOG = [
     id: 'gouf', faction: 'PRINCIPALITY OF ZEON · 吉翁王牌頭目', color: '#7cc0ff',
     name: 'MS-07B-3 古夫特裝型', role: '聯邦路線 BOSS · 頭頂高 18.2m', portrait: 'gouf',
     desc: '諾里斯・帕卡德座機。雙肩上揚彎角尖刺裝甲、左腕 6 管 75mm 格林機砲盾牌（含後置彈鼓與彈鏈）與右腕電熱軍刀，可切換警戒／掃射／斬擊姿態。',
+    hasPoses: true,
+  },
+  {
+    id: 'dom', faction: 'PRINCIPALITY OF ZEON · 重裝氣墊型', color: '#c4b5fd',
+    name: 'MS-09 德姆', role: '可操控氣墊 MS · 頭頂高 18.6m', portrait: 'dom',
+    desc: '耐久與速度均衡的氣墊重裝機，膝蓋微彎即可貼地滑行。搭載 360mm 巨人火箭筒、電熱軍刀與胸部 130° 擴散光束砲（致盲暈眩 2 秒）。',
+    hasPoses: true,
+  },
+  {
+    id: 'kampfer', faction: 'PRINCIPALITY OF ZEON · 強襲氣墊型', color: '#7dd3fc',
+    name: 'MS-18E 肯普法', role: '可操控強襲 MS · 頭頂高 17.7m', portrait: 'kampfer',
+    desc: '逼近赤色彗星等級的超高速紙裝甲強襲機。搭載高密度 10 彈片霰彈槍、光束軍刀、內建雙管火箭筒（2×3、8秒填充）與二連裝鐵拳榴彈砲。',
     hasPoses: true,
   },
   {
@@ -241,6 +289,12 @@ const HANGAR_CATALOG = [
     id: 'ref_rx78', faction: 'EARTH FEDERATION · 地球聯邦軍', color: '#ffe082',
     name: 'RX-78-2 鋼彈', role: '可操控 · 試作型 MS', portrait: 'rx78',
     desc: '光束步槍單發射出長條粒子光束，另配 60mm 火神炮、吉姆盾牌與雙光束劍。可切換吉姆的兩種射擊姿勢，或以光束劍演示三連斬。',
+    hasPoses: true,
+  },
+  {
+    id: 'guncannon', faction: 'EARTH FEDERATION · 中距離砲擊型', color: '#f87171',
+    name: 'RX-77-2 鋼加農', role: '可操控重裝砲擊 MS · 頭頂高 17.5m', portrait: 'guncannon',
+    desc: '厚重月神鈦裝甲的高耐久火力支援機。搭載同 RX-78-2 規格光束步槍、赤手重拳格鬥、雙肩 240mm 低後座力加農砲（2×3、8秒填充）與 60mm 頭部火神炮。',
     hasPoses: true,
   },
 ];
@@ -541,7 +595,7 @@ const heroModels = {
 async function loadHeroGlbUnits() {
   const gl = renderer.gl;
   const tasks = [
-    ...Object.entries({char:[null,.72],zaku:['zakuOlive',.72],gouf:['goufSteel',0],gm:['gmDesert',.92],gundam:['gundamClean',0]})
+    ...Object.entries({char:[null,.72],zaku:['zakuOlive',.72],gouf:['goufSteel',0],dom:[null,.55],kampfer:[null,.55],gm:['gmDesert',.92],gundam:['gundamClean',0],guncannon:[null,.55]})
       .map(([id,[gradeMode,detailLevel]])=>[id,()=>loadCombatRig(gl,'./assets/models/hero_'+id+'.glb',{bindId:id,gradeMode,detailLevel})]),
     ['ref_gm79', () => loadSkinnedGlb(gl,'./assets/models/ref_gm79.glb',{bindId:'ref_gm79',detailLevel:.75})],
     ['ref_rx78', () => loadCombatRig(gl,'./assets/models/ref_rx78_rifle.glb',{bindId:'ref_rx78',gradeMode:'rxArmor',detailLevel:.75})],
@@ -770,8 +824,11 @@ function applyPortraitsToDom() {
   bind('fac-img-char','char');
   bind('fac-img-zaku', 'zaku');
   bind('fac-img-gouf', 'gouf');
+  bind('fac-img-dom', 'dom');
+  bind('fac-img-kampfer', 'kampfer');
   bind('fac-img-gm79','gm79');
   bind('fac-img-rx78','rx78');
+  bind('fac-img-guncannon','guncannon');
   bind('fac-img-gm', 'gm');
   bind('fac-img-gundam', 'gundam');
   bind('emblem-efsf-img', 'emblem_efsf');
@@ -879,7 +936,7 @@ const mech = {
 
   weapon: 1,
   specialWeapon: null, // 'bazooka' | 'asr' | null
-  specialAmmo: 0, specialMaxAmmo: 0, specialCooldown: 0,
+  specialAmmo: 0, specialMaxAmmo: 0, specialCooldown: 0, twinBazReloadTimer: 0,
   ammo: 100, maxAmmo: 100, reloadTimer: 0, reloadMult: 1.0,
   fireCooldown: 0, missileCooldown: 0, missileMaxCd: BASE_MISSILE_CD, recoilR: 0,
   whipCooldown: 0, whipMaxCd: BASE_WHIP_CD, whipTime: 0,
@@ -1225,7 +1282,7 @@ function startGameWithFaction(factionId, unitId = null) {
 }
 
 function getLocalizedUnitName(unitId) {
-  const keyMap = { zaku: 'zaku', gouf: 'gouf', char: 'char', gm: 'gm', gundam: 'gundam', ref_gm79: 'gm79', ref_rx78: 'rx78' };
+  const keyMap = { zaku: 'zaku', gouf: 'gouf', char: 'char', dom: 'dom', kampfer: 'kampfer', gm: 'gm', gundam: 'gundam', ref_gm79: 'gm79', ref_rx78: 'rx78', guncannon: 'guncannon' };
   const k = keyMap[unitId];
   return k ? t(`unit.${k}.name`) : unitId;
 }
@@ -1237,11 +1294,14 @@ function getLocalizedWeaponLabel(unit) {
     '75mm 格林機砲': 'wpn.gatling',
     '光束噴槍': 'wpn.spray',
     '光束步槍': 'wpn.beam_rifle',
+    '巨人火箭筒': 'wpn.giant_bazooka',
+    '霰彈槍': 'wpn.shotgun',
   };
   const mMap = {
     '電熱斧三連斬': 'wpn.heat_hawk',
     '電熱軍刀三連斬': 'wpn.heat_sword',
     '光束劍三連斬': 'wpn.beam_saber',
+    '重拳三連擊': 'wpn.fist',
   };
   return {
     rifle: t(rMap[unit.rifleLabel] || unit.rifleLabel),
@@ -1267,7 +1327,7 @@ function applyI18n() {
   });
 
   // Update simplified unit card weapon descriptions
-  const unitKeys = ['zaku', 'gouf', 'char', 'gm', 'gundam', 'gm79', 'rx78'];
+  const unitKeys = ['zaku', 'gouf', 'char', 'dom', 'kampfer', 'gm', 'gundam', 'gm79', 'rx78', 'guncannon'];
   for (const k of unitKeys) {
     const el = document.getElementById(`desc-${k}`);
     if (el) {
@@ -1547,7 +1607,7 @@ function resetRun() {
     pitch:0,roll:0,qbTimer:0,qbCooldown:0,fireCooldown:0,
     ap: unit.baseAp, maxAp: unit.baseAp, hitFlash: 0, invulnTimer: 0,
     boost: 100, maxBoost: 100, overheated: false, boostRegenDelay: 0,
-    weapon: 1, specialWeapon: null, specialAmmo: 0, specialMaxAmmo: 0, specialCooldown: 0,
+    weapon: 1, specialWeapon: null, specialAmmo: 0, specialMaxAmmo: 0, specialCooldown: 0, twinBazReloadTimer: 0,
     ammo: unit.baseAmmo, maxAmmo: unit.baseAmmo, reloadTimer: 0, reloadMult: 1.0,
     missileCooldown: 0, missileMaxCd: BASE_MISSILE_CD, whipCooldown: 0, whipMaxCd: BASE_WHIP_CD, whipTime: 0,
     vulcanCooldown:0, vulcanSide:1, salvoTime:0, airBlend:0, dashBlend:0, reverse:1, recoilR:0,
@@ -1562,6 +1622,12 @@ function resetRun() {
   mech.boost=mech.maxBoost=unit.boost??100;
   mech.boostRegenMult=unit.regen??1;
   mech.qbCdMult=unit.dashCd??1;
+  if (unit.builtin3) {
+    mech.specialWeapon = unit.builtin3.weapon;
+    mech.specialAmmo = unit.builtin3.ammo;
+    mech.specialMaxAmmo = unit.builtin3.ammo;
+    mech.twinBazReloadTimer = 0;
+  }
   mech.beamReady=0;
   state.beamClick=false;
   // Frame player clearly near the bottom of the screen looking North toward the battlefield
@@ -1698,6 +1764,7 @@ function openWaveUpgrade() {
     apply(m) {
       m.specialWeapon = weapon.key;
       m.specialAmmo = m.specialMaxAmmo = weapon.ammo;
+      m.ap = Math.min(m.maxAp, m.ap + 250);
       m.weapon = 3;
     },
   }));
@@ -2330,6 +2397,13 @@ window.addEventListener('keydown', (e) => {
     const unit = getActiveUnit();
     if (state.unitId === 'gouf') {
       firePlayerHeatRod();
+    } else if (unit.builtin3) {
+      if (mech.specialAmmo > 0 && mech.twinBazReloadTimer <= 0) {
+        mech.weapon = 3; sfx.playHitClank();
+      } else {
+        state.waveBannerTimer = 1.1;
+        state.waveBannerText = `${t(unit.builtin3.labelKey)} CD ${mech.twinBazReloadTimer.toFixed(1)}s`;
+      }
     } else if (!unit.hasSpecialWeapons) {
       state.waveBannerTimer = 1.4;
       state.waveBannerText = t('banner.no_spec_gouf');
@@ -2395,7 +2469,10 @@ glCanvas.addEventListener('mousedown', (e) => {
         const tz = target ? (target.z + target.height * 0.45) : (state.mouseGroundZ + 14);
         fireHeatRod(mech, true, tx, ty, tz);
       } else {
-        if(getActiveUnit().vulcan) fireVulcan();
+        const u = getActiveUnit();
+        if (u.vulcan) fireVulcan();
+        else if (u.scatterBeamSub) fireScatteringBeam();
+        else if (u.sturmFaustSub) fireSturmFaust();
         else fireMissilePods();
       }
     }
@@ -2653,22 +2730,35 @@ bindTouchBtn(tbtnW2, () => {
 bindTouchBtn(tbtnW3, () => {
   if (state.countdownTimer > 0 || mech.hitstunTimer > 0 || mech.paralysisTimer > 0) return;
   state.lastSkill23Time = state.time;
+  const unit = getActiveUnit();
   if (state.unitId === 'gouf') {
     firePlayerHeatRod();
+  } else if (unit.builtin3) {
+    if (mech.specialAmmo > 0 && mech.twinBazReloadTimer <= 0) {
+      mech.weapon = 3;
+      state.touchFire3 = true;
+      fireSpecialWeapon();
+    } else {
+      state.waveBannerTimer = 1.1;
+      state.waveBannerText = `${t(unit.builtin3.labelKey)} CD ${mech.twinBazReloadTimer.toFixed(1)}s`;
+    }
   } else if (mech.specialWeapon && mech.specialAmmo > 0) {
     mech.weapon = 3;
     state.touchFire3 = true;
     fireSpecialWeapon();
   } else {
     state.waveBannerTimer = 1.3;
-    state.waveBannerText = t('banner.no_spec_yet');
+    state.waveBannerText = unit.hasSpecialWeapons ? t('banner.no_spec_yet') : t('banner.no_spec_gouf');
   }
 }, () => { state.touchFire3 = false; state.lastSkill23Time = state.time; });
 
 bindTouchBtn(tbtnSub, () => {
   state.touchSubHeld = true;
   if (state.countdownTimer > 0 || mech.hitstunTimer > 0 || mech.paralysisTimer > 0) return;
-  if (getActiveUnit().vulcan) fireVulcan();
+  const u = getActiveUnit();
+  if (u.vulcan) fireVulcan();
+  else if (u.scatterBeamSub) fireScatteringBeam();
+  else if (u.sturmFaustSub) fireSturmFaust();
   else fireMissilePods();
 }, () => { state.touchSubHeld = false; });
 
@@ -2706,6 +2796,13 @@ function updateTouchButtonsUi() {
       tbtnW3.classList.toggle('equipped', ready);
       tbtnW3.classList.toggle('dimmed', !ready);
     }
+  } else if (unit.builtin3) {
+    const ready = mech.specialAmmo > 0 && mech.twinBazReloadTimer <= 0;
+    if (tbtnW3Sub) tbtnW3Sub.textContent = ready ? (unit.builtin3.twin ? `2×${mech.specialAmmo}` : `${mech.specialAmmo}`) : `${mech.twinBazReloadTimer.toFixed(1)}s`;
+    if (tbtnW3) {
+      tbtnW3.classList.toggle('equipped', mech.weapon === 3 && ready);
+      tbtnW3.classList.toggle('dimmed', !ready);
+    }
   } else {
     const hasSpec = unit.hasSpecialWeapons && !!mech.specialWeapon && mech.specialAmmo > 0;
     if (tbtnW3Sub) tbtnW3Sub.textContent = hasSpec ? `${mech.specialAmmo}` : '';
@@ -2718,6 +2815,8 @@ function updateTouchButtonsUi() {
   // [SUB] Sub-Weapon (missile count / cooldown / ∞)
   if (tbtnSubSub) {
     if (unit.vulcan) tbtnSubSub.textContent = '∞';
+    else if (unit.scatterBeamSub) tbtnSubSub.textContent = mech.missileCooldown <= 0.01 ? '130°' : `${mech.missileCooldown.toFixed(1)}s`;
+    else if (unit.sturmFaustSub) tbtnSubSub.textContent = mech.missileCooldown <= 0.01 ? '×2' : `${mech.missileCooldown.toFixed(1)}s`;
     else tbtnSubSub.textContent = mech.missileCooldown <= 0.01 ? `${mech.missileCount}` : `${mech.missileCooldown.toFixed(1)}s`;
   }
   if (tbtnSub) tbtnSub.classList.toggle('dimmed', !unit.vulcan && mech.missileCooldown > 0.01);
@@ -2821,7 +2920,7 @@ function firePrimary() {
   mech.recoilR = 1.0;
   if(unit.beam){
     mech.beamReady=.85;
-    sfx.playBeam(unit.id==='ref_rx78');
+    sfx.playBeam(unit.id==='ref_rx78' || unit.id==='guncannon');
   }else sfx.playAutocannon();
 
   const tx = state.lockedTarget ? state.lockedTarget.x : state.mouseGroundX;
@@ -2832,6 +2931,37 @@ function firePrimary() {
   const distXY = Math.max(12, Math.hypot(tx - mx, ty - my));
   const speed = unit.beam?.range ? unit.beam.speed / Math.hypot(1,(tz-mz)/distXY) : unit.beam?.speed ?? 450;
   const vz = unit.beam ? (tz-mz)*speed/distXY : clamp((tz - mz) / Math.max(0.04, distXY / speed), -160, 160);
+
+  if (unit.explosivePrimary) {
+    // MS-09 Dom: 360mm Giant Bazooka primary explosive rocket!
+    sfx.playMetalSlugExplosion(false);
+    state.shake = Math.min(9, state.shake + 3.5);
+    const rSpd = 460;
+    const rVz = clamp((tz - mz) / Math.max(0.05, distXY / rSpd), -150, 150);
+    projectiles.push({
+      type: 'bazooka_rocket', friendly: true,
+      x: mx, y: my, z: mz, vx: Math.cos(exactAim) * rSpd, vy: Math.sin(exactAim) * rSpd, vz: rVz,
+      damage: Math.round(unit.baseDmg * mech.mgDmgMult), age: 0, life: 1.6, smokeTimer: 0,
+    });
+    addFlashLight(mx, my, mz, 1.0, 0.72, 0.28, 95, 2.5, 0.12);
+    return;
+  }
+  if (unit.shotgunPellets) {
+    // MS-18E Kampfer: High-Density 10-Pellet Shotgun Spread (+30% range)!
+    const pellets = unit.shotgunPellets;
+    const life = unit.shotgunShortRange ? 0.47 : 0.72;
+    for (let k = 0; k < pellets; k++) {
+      const spreadA = exactAim + (k - (pellets - 1) * 0.5) * 0.064 + (Math.random() - 0.5) * 0.025;
+      const pSpd = 465 + (Math.random() - 0.5) * 45;
+      projectiles.push({
+        type: 'bullet', friendly: true,
+        x: mx, y: my, z: mz, vx: Math.cos(spreadA) * pSpd, vy: Math.sin(spreadA) * pSpd, vz,
+        damage: Math.round(unit.baseDmg * mech.mgDmgMult), age: 0, life, lit: (k % 2 === 0),
+      });
+    }
+    addFlashLight(mx, my, mz, 1.0, 0.85, 0.42, 95, 2.4, 0.08);
+    return;
+  }
 
   projectiles.push({
     type: 'bullet', beam:unit.beam, friendly: true,
@@ -2867,7 +2997,7 @@ function firePrimary() {
 
 function fireVulcan() {
   if(mech.vulcanCooldown>0) return;
-  mech.vulcanCooldown=.065;
+  mech.vulcanCooldown=.085;
   mech.vulcanSide*=-1;
   const head=heroModels[state.unitId]?.inspection && combatPose(heroModels,state.unitId,playerMotion()).joints.head;
   const offset=head && transformVec3(head.r,1.65*mech.vulcanSide,1.6,2.85);
@@ -2879,10 +3009,103 @@ function fireVulcan() {
   const speed=480/Math.max(1,Math.hypot(dx,dy,dz));
   const flat=Math.hypot(dx,dy)*speed;
   projectiles.push({type:'bullet',friendly:true,vulcan:true,x,y,z,
-    vx:flat*Math.cos(yaw),vy:flat*Math.sin(yaw),vz:dz*speed,damage:9,age:0,life:.95});
+    vx:flat*Math.cos(yaw),vy:flat*Math.sin(yaw),vz:dz*speed,damage:6,age:0,life:.95});
   addParticle({x,y,z,vx:0,vy:0,vz:0,size:10.5,sprite:16,rot:yaw,age:0,life:.05,r:1.0,g:0.94,b:0.12,alpha:1,emissive:true});
   addFlashLight(x,y,z,1.0,0.90,0.10,42,1.25,0.045);
   sfx.playAutocannon(true);
+}
+
+function fireScatteringBeam() {
+  if (state.paused || mech.missileCooldown > 0) return;
+  mech.missileMaxCd = 6.0 * mech.missileCdMult;
+  mech.missileCooldown = mech.missileMaxCd;
+
+  const range = MELEE_DASH_MAX_DIST * mech.speedMult + 35 * mech.axeRangeMult + 18;
+  const halfCone = (65 * Math.PI) / 180; // 130-degree forward fan cone
+  const ox = mech.x + Math.cos(mech.aimYaw) * 10;
+  const oy = mech.y + Math.sin(mech.aimYaw) * 10;
+  const oz = mech.z + 24;
+
+  sfx.playBeam(true);
+  state.shake = Math.min(8, state.shake + 3.2);
+  addFlashLight(ox, oy, oz, 1.0, 0.94, 0.45, 165, 4.0, 0.28);
+  addWindShockwave(ox, oy, 110, 1.5, 260);
+
+  // Golden 130° Scattering Beam Flash Rays VFX
+  for (let i = 0; i < 22; i++) {
+    const u = i / 21;
+    const ang = mech.aimYaw + (u - 0.5) * (halfCone * 2);
+    const spd = 290 + (i % 3) * 55;
+    addParticle({
+      x: ox, y: oy, z: oz + (Math.random() - 0.5) * 4,
+      vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, vz: (Math.random() - 0.5) * 24,
+      drag: 1.6, size: 12 + (i % 2) * 4, growRate: 16, sprite: 16, rot: ang,
+      age: 0, life: clamp(range / spd, 0.22, 0.40),
+      r: 1.0, g: 0.95, b: 0.48, alpha: 0.96, emissive: true,
+    });
+  }
+
+  for (const t of destructibles) {
+    if (!t.isEnemy || t.hp <= 0) continue;
+    const dx = t.x - mech.x, dy = t.y - mech.y;
+    const d = Math.hypot(dx, dy) - (t.radius || 0);
+    if (d <= range) {
+      const angDiff = Math.abs(wrapAngle(Math.atan2(dy, dx) - mech.aimYaw));
+      if (angDiff <= halfCone) {
+        damageTarget(t, 50, t.x, t.y, (t.z || 0) + 18);
+        if (t.hp > 0) applyParalysis(t, false, 2.0);
+      }
+    }
+  }
+}
+
+function fireSturmFaust() {
+  if (state.paused || mech.missileCooldown > 0) return;
+  mech.missileMaxCd = BASE_MISSILE_CD * mech.missileCdMult;
+  mech.missileCooldown = mech.missileMaxCd;
+
+  const target = state.lockedTarget;
+  const aimX = target ? target.x : state.mouseGroundX;
+  const aimY = target ? target.y : state.mouseGroundY;
+  const aimZ = target ? (target.z + target.height * 0.48) : (state.mouseGroundZ + 6);
+  state.missileMarkers.push({ x: aimX, y: aimY, z: aimZ, targetRef: target, life: 0.9, maxLife: 0.9 });
+
+  for (let i = 0; i < 2; i++) {
+    delayedBlasts.push({
+      delay: i * 0.085,
+      fn: () => {
+        if (state.gameOver || state.mode !== 'playing') return;
+        sfx.playMissileLaunch();
+        const side = i === 0 ? 1 : -1;
+        const perpA = mech.aimYaw + Math.PI * 0.5;
+        const lx = mech.x + Math.cos(mech.aimYaw) * 14 + Math.cos(perpA) * 6.5 * side;
+        const ly = mech.y + Math.sin(mech.aimYaw) * 14 + Math.sin(perpA) * 6.5 * side;
+        const lz = mech.z + 21;
+        let tx = (target && target.hp > 0) ? target.x : aimX;
+        let ty = (target && target.hp > 0) ? target.y : aimY;
+        const tz = (target && target.hp > 0) ? (target.z + target.height * 0.48) : aimZ;
+        const rSpd = 490;
+        if (target && target.isEnemy && target.hp > 0) {
+          const leadT = clamp(Math.hypot(tx - lx, ty - ly) / rSpd, 0, 0.4);
+          tx += (target.vx || 0) * leadT * 0.85;
+          ty += (target.vy || 0) * leadT * 0.85;
+        }
+        const a = Math.atan2(ty - ly, tx - lx) + side * 0.025;
+        const dXY = Math.max(12, Math.hypot(tx - lx, ty - ly));
+        const vz = clamp((tz - lz) / Math.max(0.05, dXY / rSpd), -160, 160);
+        projectiles.push({
+          type: 'bazooka_rocket', friendly: true,
+          x: lx, y: ly, z: lz, vx: Math.cos(a) * rSpd, vy: Math.sin(a) * rSpd, vz,
+          damage: 215, age: 0, life: 1.5, smokeTimer: 0,
+        });
+        addFlashLight(lx, ly, lz, 1.0, 0.72, 0.30, 85, 2.2, 0.12);
+        addParticle({
+          x: lx, y: ly, z: lz, vx: -Math.cos(a) * 26, vy: -Math.sin(a) * 26, vz: 14,
+          size: 13, growRate: 12, sprite: 22, age: 0, life: 0.28, r: 1, g: 0.92, b: 0.82, alpha: 0.95,
+        });
+      },
+    });
+  }
 }
 
 function fireMissilePods() {
@@ -2939,7 +3162,7 @@ function fireMissilePods() {
           vx: Math.cos(initA) * 125, vy: Math.sin(initA) * 125, vz: 95 + (i % 3) * 16,
           targetRef: target, tx: aimX + (Math.random() - 0.5) * tightScatter,
           ty: aimY + (Math.random() - 0.5) * tightScatter, tz: aimZ + 2,
-          damage: 65, age: 0, life: 2.2, smokeTimer: 0,
+          damage: 75, age: 0, life: 2.2, smokeTimer: 0,
         });
         addParticle({
           x: launchX, y: launchY, z: launchZ,
@@ -2952,7 +3175,10 @@ function fireMissilePods() {
 }
 
 function fireSpecialWeapon() {
+  const unit = getActiveUnit();
+  const b3 = unit.builtin3;
   if (state.paused || mech.specialCooldown > 0 || !mech.specialWeapon || mech.specialAmmo <= 0) return;
+  if (b3 && mech.twinBazReloadTimer > 0) return;
 
   const [mx,my,mz]=currentMuzzle();
   const isBazooka = mech.specialWeapon === 'bazooka';
@@ -2975,16 +3201,31 @@ function fireSpecialWeapon() {
   mech.recoilR = 1.4;
 
   if (isBazooka) {
-    mech.specialCooldown = 0.85;
+    mech.specialCooldown = b3?.twin ? 0.78 : 0.85;
     sfx.playMetalSlugExplosion(false);
     state.shake = Math.min(11, state.shake + 5.2);
-    const speed = projSpeed;
+    const speed = b3?.speed || projSpeed;
     const vz = clamp((tz - mz) / Math.max(0.05, distXY / speed), -150, 150);
-    projectiles.push({
-      type: 'bazooka_rocket', friendly: true,
-      x: mx, y: my, z: mz, vx: Math.cos(aim) * speed, vy: Math.sin(aim) * speed, vz,
-      damage: 350, age: 0, life: 1.8, smokeTimer: 0,
-    });
+    if (b3?.twin) {
+      const perpX = -Math.sin(aim), perpY = Math.cos(aim);
+      const lat = b3.lat || 10.2;
+      const zOff = b3.zOff || 0;
+      for (const side of [-1, 1]) {
+        const sAim = aim + side * 0.015;
+        projectiles.push({
+          type: 'bazooka_rocket', friendly: true,
+          x: mx + perpX * lat * side, y: my + perpY * lat * side, z: mz + zOff,
+          vx: Math.cos(sAim) * speed, vy: Math.sin(sAim) * speed, vz,
+          damage: b3.dmg || 190, age: 0, life: 1.8, smokeTimer: 0,
+        });
+      }
+    } else {
+      projectiles.push({
+        type: 'bazooka_rocket', friendly: true,
+        x: mx, y: my, z: mz, vx: Math.cos(aim) * speed, vy: Math.sin(aim) * speed, vz,
+        damage: b3 ? b3.dmg : 350, age: 0, life: 1.8, smokeTimer: 0,
+      });
+    }
     addParticle({
       x: mx, y: my, z: mz, vx: Math.cos(aim) * 40, vy: Math.sin(aim) * 40, vz: 6,
       size: 22, growRate: 24, sprite: 16, rot: Math.random() * 6.28,
@@ -3014,7 +3255,7 @@ function fireSpecialWeapon() {
     projectiles.push({
       type: 'asr_slug', friendly: true,
       x: mx, y: my, z: mz, vx: Math.cos(aim) * speed, vy: Math.sin(aim) * speed, vz,
-      damage: 400, age: 0, life: 0.9, hitIds: new Set(), trailTimer: 0,
+      damage: b3 ? b3.dmg : 400, age: 0, life: 0.9, hitIds: new Set(), trailTimer: 0,
     });
     addParticle({
       x: mx, y: my, z: mz, vx: 0, vy: 0, vz: 0, size: 28, growRate: 28, sprite: 17, rot: aim,
@@ -3030,21 +3271,30 @@ function fireSpecialWeapon() {
   }
 
   if (mech.specialAmmo <= 0) {
-    const fac = FACTIONS[state.faction];
-    const usedName = mech.specialWeapon === 'bazooka'
-      ? getLocalizedHeavy(state.faction, 'A').short
-      : getLocalizedHeavy(state.faction, 'B').short;
-    delayedBlasts.push({
-      delay: 0.35,
-      fn: () => {
-        if (mech.specialAmmo <= 0) {
-          mech.specialWeapon = null;
-          if (mech.weapon === 3) mech.weapon = 1;
-          state.waveBannerTimer = 1.8;
-          state.waveBannerText = t('banner.spec_empty', { weapon: usedName, rifle: getLocalizedWeaponLabel(getActiveUnit()).rifle });
-        }
-      },
-    });
+    if (b3) {
+      mech.twinBazReloadTimer = b3.cd;
+      delayedBlasts.push({
+        delay: 0.25,
+        fn: () => {
+          if (mech.specialAmmo <= 0 && mech.weapon === 3) mech.weapon = 1;
+        },
+      });
+    } else {
+      const usedName = mech.specialWeapon === 'bazooka'
+        ? getLocalizedHeavy(state.faction, 'A').short
+        : getLocalizedHeavy(state.faction, 'B').short;
+      delayedBlasts.push({
+        delay: 0.35,
+        fn: () => {
+          if (mech.specialAmmo <= 0) {
+            mech.specialWeapon = null;
+            if (mech.weapon === 3) mech.weapon = 1;
+            state.waveBannerTimer = 1.8;
+            state.waveBannerText = t('banner.spec_empty', { weapon: usedName, rifle: getLocalizedWeaponLabel(getActiveUnit()).rifle });
+          }
+        },
+      });
+    }
   }
 }
 
@@ -3391,6 +3641,18 @@ function update(dt) {
     mech.reloadTimer -= dt;
     if (mech.reloadTimer <= 0) { mech.reloadTimer = 0; mech.ammo = mech.maxAmmo; sfx.playHitClank(); }
   }
+  if (mech.twinBazReloadTimer > 0) {
+    mech.twinBazReloadTimer -= dt;
+    if (mech.twinBazReloadTimer <= 0) {
+      const b3 = getActiveUnit().builtin3;
+      mech.twinBazReloadTimer = 0;
+      if (b3) {
+        mech.specialWeapon = b3.weapon;
+        mech.specialAmmo = mech.specialMaxAmmo = b3.ammo;
+      }
+      sfx.playHitClank();
+    }
+  }
 
   if (mech.axeSwingTime > 0) {
     mech.axeSwingTime = Math.max(0, mech.axeSwingTime - dt);
@@ -3481,14 +3743,26 @@ function update(dt) {
     if (Math.abs(moveVsAim) > Math.PI * 0.55) { desiredLegYaw = wrapAngle(moveYaw + Math.PI); strideSign = -1; }
     mech.legYaw = lerpAngle(mech.legYaw, desiredLegYaw, Math.min(1, dt * 8.5));
     if (mech.grounded && mech.qbTimer <= 0) {
-      // Deliberate 55-ton 18m Mobile Suit cadence (~2.1 heavy steps/sec)
-      mech.reverse = strideSign;
-      mech.stridePhase += dt * (2.6 + speedXY * 0.032) * strideSign;
-      const stepIdx = Math.floor((mech.stridePhase - Math.PI * 0.5) / Math.PI);
-      if (stepIdx !== mech.lastStepIndex) {
-        mech.lastStepIndex = stepIdx;
-        const sideSign = (stepIdx % 2 === 0) ? 1 : -1;
-        triggerMsFootstep(mech, true, sideSign, false);
+      if (getActiveUnit().hoverGlide) {
+        // Hover-glide MS (MS-09 Dom & MS-18E Kampfer): smooth ground thruster dust puffs, NO heavy footstep thuds!
+        if (Math.random() < 0.45) {
+          addParticle({
+            x: mech.x + (Math.random() - 0.5) * 14, y: mech.y + (Math.random() - 0.5) * 14, z: mech.z + 2,
+            vx: -mech.vx * 0.22 + (Math.random() - 0.5) * 16, vy: -mech.vy * 0.22 + (Math.random() - 0.5) * 16, vz: 10 + Math.random() * 10,
+            drag: 2.8, size: 10 + Math.random() * 4, growRate: 12, sprite: 22, age: 0, life: 0.34,
+            r: 0.85, g: 0.88, b: 0.94, alpha: 0.58,
+          });
+        }
+      } else {
+        // Deliberate 55-ton 18m Mobile Suit cadence (~2.1 heavy steps/sec)
+        mech.reverse = strideSign;
+        mech.stridePhase += dt * (2.6 + speedXY * 0.032) * strideSign;
+        const stepIdx = Math.floor((mech.stridePhase - Math.PI * 0.5) / Math.PI);
+        if (stepIdx !== mech.lastStepIndex) {
+          mech.lastStepIndex = stepIdx;
+          const sideSign = (stepIdx % 2 === 0) ? 1 : -1;
+          triggerMsFootstep(mech, true, sideSign, false);
+        }
       }
     }
   } else if (mech.grounded) {
@@ -5489,7 +5763,7 @@ function drawHud(frame) {
   const dashRatio = 1.0 - clamp(mech.meleeDashCooldown / 1.45, 0, 1);
   drawPixelGauge(ctx, s2X + 9, slotY + 54, slotW - 18, 9, dashRatio, dashReady ? (act2 ? '#ffffff' : '#aeb8c4') : '#596675', 8);
 
-  // [3] Supply Heavy Weapon (or Gouf Custom: 電熱鞭 Heat Rod!)
+  // [3] Supply Heavy Weapon (or Gouf Custom: 電熱鞭 / Kämpfer: Built-in Twin Bazooka!)
   const s3X = s2X + slotW + gap;
   const isGoufUnit = state.unitId === 'gouf';
   const hasSpec = unit.hasSpecialWeapons && !!mech.specialWeapon && mech.specialAmmo > 0;
@@ -5505,6 +5779,25 @@ function drawHud(frame) {
     ctx.font = '900 14px Consolas, monospace';
     ctx.fillText(whipReady ? 'READY' : `CD ${mech.whipCooldown.toFixed(1)}s`, s3X + 9, slotY + 44);
     drawPixelGauge(ctx, s3X + 9, slotY + 54, slotW - 18, 9, whipRatio, whipReady ? '#ffffff' : '#6e7c8c', 10);
+  } else if (unit.builtin3) {
+    const b3 = unit.builtin3;
+    const bazReady = mech.specialAmmo > 0 && mech.twinBazReloadTimer <= 0;
+    const bazRatio = bazReady
+      ? (mech.specialAmmo / Math.max(1, mech.specialMaxAmmo))
+      : (1.0 - clamp(mech.twinBazReloadTimer / b3.cd, 0, 1));
+    drawPixelBox(ctx, s3X, slotY, slotW, slotH,
+      act3 && bazReady ? '#1a232e' : '#0f141b',
+      act3 && bazReady ? '#ffffff' : (bazReady ? '#aeb8c4' : '#4a5868'),
+      '#0a0e14'
+    );
+    ctx.fillStyle = (act3 || bazReady) ? '#ffffff' : '#8a98a8';
+    ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
+    ctx.fillText(`[3] ${t(b3.labelKey)}`, s3X + 9, slotY + 20);
+    ctx.fillStyle = bazReady ? '#ffffff' : '#aeb8c4';
+    ctx.font = '900 14px Consolas, monospace';
+    const ammoTxt = b3.twin ? `2×${mech.specialAmmo} / ${mech.specialMaxAmmo * 2}` : `${mech.specialAmmo}/${mech.specialMaxAmmo}`;
+    ctx.fillText(bazReady ? ammoTxt : `CD ${mech.twinBazReloadTimer.toFixed(1)}s`, s3X + 9, slotY + 44);
+    drawPixelGauge(ctx, s3X + 9, slotY + 54, slotW - 18, 9, bazRatio, bazReady ? '#ffffff' : '#6e7c8c', bazReady ? mech.specialMaxAmmo : 8);
   } else {
     drawPixelBox(ctx, s3X, slotY, slotW, slotH,
       act3 ? '#1a232e' : '#0f141b',
@@ -5517,7 +5810,7 @@ function drawHud(frame) {
       ? getLocalizedHeavy(state.faction, 'A').short
       : getLocalizedHeavy(state.faction, 'B').short;
     ctx.fillText(
-      hasSpec ? `[3] ${specShort}` : t('hud.slot3_empty'),
+      hasSpec ? `[3] ${specShort}` : (unit.hasSpecialWeapons ? t('hud.slot3_empty') : t('hud.slot3_gouf')),
       s3X + 9, slotY + 20
     );
     if (hasSpec) {
@@ -5528,14 +5821,14 @@ function drawHud(frame) {
     } else {
       ctx.fillStyle = '#6c7a8a';
       ctx.font = '700 12px "Microsoft JhengHei", monospace';
-      ctx.fillText(t('hud.slot3_empty_sub'), s3X + 9, slotY + 44);
+      ctx.fillText(unit.hasSpecialWeapons ? t('hud.slot3_empty_sub') : t('hud.slot3_gouf_sub'), s3X + 9, slotY + 44);
     }
   }
 
-  // [RMB] Missile Pod CD (or Gouf Custom Melee Mode: 電熱鞭 Heat Rod!)
+  // [RMB] Sub-Weapon (Missile Pod / Vulcan / Heat Rod / Scattering Beam / Sturm Faust)
   const s4X = s3X + slotW + gap;
   const isGoufWhipSlot = state.unitId === 'gouf' && mech.weapon === 2;
-  const vulcan=getActiveUnit().vulcan;
+  const vulcan = unit.vulcan;
   const subCd = isGoufWhipSlot ? mech.whipCooldown : mech.missileCooldown;
   const subMax = isGoufWhipSlot ? mech.whipMaxCd : mech.missileMaxCd;
   const misReady = subCd <= 0.01;
@@ -5543,7 +5836,12 @@ function drawHud(frame) {
   drawPixelBox(ctx, s4X, slotY, slotW, slotH, misReady ? '#18202a' : '#0f141b', misReady ? '#dce4ee' : '#4a5868', '#0a0e14');
   ctx.fillStyle = misReady ? '#ffffff' : '#8a98a8';
   ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
-  ctx.fillText(vulcan ? `[RMB] ${t('wpn.vulcan')}` : isGoufWhipSlot ? `[RMB] ${t('wpn.whip')}` : `[RMB] MSL×${mech.missileCount}`, s4X + 9, slotY + 20);
+  const rmbLabel = vulcan ? `[RMB] ${t('wpn.vulcan')}`
+    : isGoufWhipSlot ? `[RMB] ${t('wpn.whip')}`
+    : unit.scatterBeamSub ? `[RMB] ${t('wpn.scatter_beam')}`
+    : unit.sturmFaustSub ? `[RMB] ${t('wpn.sturm_faust')}×2`
+    : `[RMB] MSL×${mech.missileCount}`;
+  ctx.fillText(rmbLabel, s4X + 9, slotY + 20);
   ctx.fillStyle = misReady ? '#ffffff' : '#aeb8c4';
   ctx.font = '900 14px Consolas, monospace';
   ctx.fillText(vulcan ? '∞' : misReady ? 'READY' : `CD ${subCd.toFixed(1)}s`, s4X + 9, slotY + 44);
@@ -5643,6 +5941,7 @@ function drawInspection(draws, rig, id, x, y, angle) {
 const HANGAR_WEAPONS = {
   ref_gm79: [{key:'spray',label:'光束噴槍＋盾'},{key:'rifle',label:'光束步槍＋盾'},{key:'melee',label:'光束劍'},{key:'bazooka',label:'聯邦火箭筒'}],
   ref_rx78: [{key:'rifle',label:'光束步槍＋盾'},{key:'melee',label:'光束劍＋盾'},{key:'bazooka',label:'聯邦火箭筒'}],
+  guncannon: [{key:'rifle',label:'光束步槍'},{key:'melee',label:'格鬥揮拳'},{key:'bazooka',label:'240mm 雙肩加農砲'}],
   zaku: [
     { key: 'rifle',   label: '120mm 機槍' },
     { key: 'melee',   label: '電熱斧' },
@@ -5653,6 +5952,16 @@ const HANGAR_WEAPONS = {
     { key: 'gatling', label: '75mm 格林機砲' },
     { key: 'melee',   label: '電熱軍刀' },
     { key: 'whip',    label: '電熱鞭' },
+  ],
+  dom: [
+    { key: 'rifle',   label: '巨人火箭筒' },
+    { key: 'melee',   label: '電熱軍刀' },
+  ],
+  kampfer: [
+    { key: 'rifle',   label: '霰彈槍' },
+    { key: 'melee',   label: '光束軍刀' },
+    { key: 'bazooka', label: '雙管火箭筒' },
+    { key: 'asr',     label: '鐵拳榴彈砲' },
   ],
   gm: [
     { key: 'rifle',    label: '100mm 機槍＋盾' },

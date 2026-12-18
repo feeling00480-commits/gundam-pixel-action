@@ -592,7 +592,8 @@ function buildInspection(gl,core,id,detailLevel){
   const {gltf,readAcc,glTextures,whiteTex,blackTex}=core;
   const bones=id==='saber'?{}:skeleton(id==='char'?'zaku':id);
   const limbs={},gear={}, batches=new Map();
-  const parts=id==='char'?commanderParts(gltf,readAcc):bind(id,components(id,gltf,readAcc));
+  const preSplit = id==='char'||id==='dom'||id==='kampfer'||id==='guncannon';
+  const parts=preSplit?commanderParts(gltf,readAcc):bind(id,components(id,gltf,readAcc));
 
   for (const part of parts){
     const {name,m}=part;

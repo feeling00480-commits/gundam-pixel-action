@@ -60,8 +60,18 @@ const DICT = {
 
     'unit.char.badge': 'ZEON ACE · 赤色彗星',
     'unit.char.name': 'MS-06R 夏亞專用高機動薩克 II',
-    'unit.char.weapons': '120mm 機槍 / 電熱斧 / 飛彈',
-    'unit.char.airdrop': '280mm 巴祖卡 / ASR-78 對艦砲',
+    'unit.char.weapons': '120mm 機槍 / 電熱斧 / 280mm 巴祖卡 / 飛彈',
+    'unit.char.airdrop': '無',
+
+    'unit.dom.badge': 'ZEON · 重裝氣墊型',
+    'unit.dom.name': 'MS-09 德姆',
+    'unit.dom.weapons': '巨人火箭筒 / 電熱軍刀 / 擴散光束砲',
+    'unit.dom.airdrop': '無',
+
+    'unit.kampfer.badge': 'ZEON ACE · 強襲氣墊型',
+    'unit.kampfer.name': 'MS-18E 肯普法',
+    'unit.kampfer.weapons': '霰彈槍 / 光束軍刀 / 雙管火箭筒 / 鐵拳榴彈砲',
+    'unit.kampfer.airdrop': '無',
 
     'unit.gm.badge': 'EFSF · 地球聯邦軍',
     'unit.gm.name': 'RGM-79[G] 陸戰型吉姆',
@@ -70,8 +80,8 @@ const DICT = {
 
     'unit.gundam.badge': 'EFSF ACE · 第08MS小隊',
     'unit.gundam.name': 'RX-79[G] 陸戰型鋼彈',
-    'unit.gundam.weapons': '100mm 機槍 / 光束軍刀 / 6管飛彈',
-    'unit.gundam.airdrop': '聯邦火箭筒 / 180mm 加農砲',
+    'unit.gundam.weapons': '100mm 機槍 / 光束軍刀 / 180mm 加農砲 / 6管飛彈',
+    'unit.gundam.airdrop': '無',
 
     'unit.gm79.badge': 'EFSF · 量產型',
     'unit.gm79.name': 'RGM-79 吉姆',
@@ -80,8 +90,13 @@ const DICT = {
 
     'unit.rx78.badge': 'EFSF · 試作型',
     'unit.rx78.name': 'RX-78-2 鋼彈',
-    'unit.rx78.weapons': '光束步槍 / 光束軍刀 / 60mm 火神炮',
-    'unit.rx78.airdrop': '聯邦火箭筒',
+    'unit.rx78.weapons': '光束步槍 / 光束軍刀 / 聯邦火箭筒 / 60mm 火神炮',
+    'unit.rx78.airdrop': '無',
+
+    'unit.guncannon.badge': 'EFSF · 中距離砲擊型',
+    'unit.guncannon.name': 'RX-77-2 鋼加農',
+    'unit.guncannon.weapons': '光束步槍 / 格鬥揮拳 / 240mm 雙肩加農砲 / 60mm 火神炮',
+    'unit.guncannon.airdrop': '無',
 
     // Pause / Settings / Controls
     'pause.header.main': 'PAUSE // 戰術暫停',
@@ -141,9 +156,16 @@ const DICT = {
     'wpn.gatling': '75mm 格林機砲',
     'wpn.spray': '光束噴槍',
     'wpn.beam_rifle': '光束步槍',
+    'wpn.giant_bazooka': '巨人火箭筒',
+    'wpn.shotgun': '霰彈槍',
+    'wpn.scatter_beam': '擴散光束砲',
+    'wpn.twin_bazooka': '雙管火箭筒',
+    'wpn.shoulder_cannon': '240mm 雙肩加農砲',
+    'wpn.sturm_faust': '鐵拳榴彈砲',
     'wpn.heat_hawk': '電熱斧三連斬',
     'wpn.heat_sword': '電熱軍刀三連斬',
     'wpn.beam_saber': '光束劍三連斬',
+    'wpn.fist': '重拳三連擊',
     'wpn.vulcan': '60mm 火神炮',
     'wpn.whip': '電熱鞭',
     'wpn.missiles': '齊射飛彈',
@@ -190,7 +212,7 @@ const DICT = {
     'banner.megaboss_in': 'DANGER // 大 BOSS {boss} 投入戰線！',
     'banner.boss_out': 'ACE DEFEATED // 擊破王牌頭目 {boss}！',
     'banner.megaboss_out': 'MEGA BOSS DEFEATED // 擊退大 BOSS {boss}！',
-    'banner.no_spec_gouf': '古夫特裝型無 [3] 空投武裝 — 波次升級皆為自身戰力強化！',
+    'banner.no_spec_gouf': '此機體無 [3] 空投武裝 — 波次升級皆為自身戰力強化！',
     'banner.no_spec_yet': '尚無 [3] 空投武裝 — 突破波次抽取補給取得！',
     'banner.spec_empty': '{weapon} 彈藥耗盡 — 切回 {rifle}',
 
@@ -275,8 +297,18 @@ const DICT = {
 
     'unit.char.badge': 'ZEON ACE · 赤い彗星',
     'unit.char.name': 'MS-06R シャア専用高機動型ザク II',
-    'unit.char.weapons': '120mm マシンガン / ヒート・ホーク / ミサイル',
-    'unit.char.airdrop': '280mm バズーカ / ASR-78 対艦ライフル',
+    'unit.char.weapons': '120mm マシンガン / ヒート・ホーク / 280mm バズーカ / ミサイル',
+    'unit.char.airdrop': 'なし',
+
+    'unit.dom.badge': 'ZEON · 重ホバー型',
+    'unit.dom.name': 'MS-09 ドム',
+    'unit.dom.weapons': 'ジャイアント・バズ / ヒート・サーベル / 拡散ビーム砲',
+    'unit.dom.airdrop': 'なし',
+
+    'unit.kampfer.badge': 'ZEON ACE · 強襲ホバー型',
+    'unit.kampfer.name': 'MS-18E ケンプファー',
+    'unit.kampfer.weapons': 'ショットガン / ビーム・サーベル / 連装バズーカ / シュツルム・ファウスト',
+    'unit.kampfer.airdrop': 'なし',
 
     'unit.gm.badge': 'EFSF · 地球連邦軍',
     'unit.gm.name': 'RGM-79[G] 陸戦型ジム',
@@ -285,8 +317,8 @@ const DICT = {
 
     'unit.gundam.badge': 'EFSF ACE · 第08MS小隊',
     'unit.gundam.name': 'RX-79[G] 陸戦型ガンダム',
-    'unit.gundam.weapons': '100mm マシンガン / ビーム・サーベル / 6連装ミサイル',
-    'unit.gundam.airdrop': '連邦バズーカ / 180mm キャノン',
+    'unit.gundam.weapons': '100mm マシンガン / ビーム・サーベル / 180mm キャノン / 6連装ミサイル',
+    'unit.gundam.airdrop': 'なし',
 
     'unit.gm79.badge': 'EFSF · 量産型',
     'unit.gm79.name': 'RGM-79 ジム',
@@ -295,8 +327,13 @@ const DICT = {
 
     'unit.rx78.badge': 'EFSF · 試作型',
     'unit.rx78.name': 'RX-78-2 ガンダム',
-    'unit.rx78.weapons': 'ビーム・ライフル / ビーム・サーベル / 60mm バルカン',
-    'unit.rx78.airdrop': '連邦バズーカ',
+    'unit.rx78.weapons': 'ビーム・ライフル / ビーム・サーベル / 連邦バズーカ / 60mm バルカン',
+    'unit.rx78.airdrop': 'なし',
+
+    'unit.guncannon.badge': 'EFSF · 中距離支援型',
+    'unit.guncannon.name': 'RX-77-2 ガンキャノン',
+    'unit.guncannon.weapons': 'ビーム・ライフル / 格闘パンチ / 240mm 連装キャノン / 60mm バルカン',
+    'unit.guncannon.airdrop': 'なし',
 
     'pause.header.main': 'PAUSE // 一時停止',
     'pause.header.controls': 'CONTROLS // 操作方法',
@@ -354,9 +391,16 @@ const DICT = {
     'wpn.gatling': '75mm ガトリング',
     'wpn.spray': 'ビーム・スプレーガン',
     'wpn.beam_rifle': 'ビーム・ライフル',
+    'wpn.giant_bazooka': 'ジャイアント・バズ',
+    'wpn.shotgun': 'ショットガン',
+    'wpn.scatter_beam': '拡散ビーム砲',
+    'wpn.twin_bazooka': '連装バズーカ',
+    'wpn.shoulder_cannon': '240mm 連装キャノン',
+    'wpn.sturm_faust': 'シュツルム・ファウスト',
     'wpn.heat_hawk': 'ヒート・ホーク',
     'wpn.heat_sword': 'ヒート・サーベル',
     'wpn.beam_saber': 'ビーム・サーベル',
+    'wpn.fist': '格闘パンチ',
     'wpn.vulcan': '60mm バルカン',
     'wpn.whip': 'ヒート・ロッド',
     'wpn.missiles': 'ミサイル一斉射',
@@ -401,7 +445,7 @@ const DICT = {
     'banner.megaboss_in': 'DANGER // 大ボス {boss} 戦線投入！',
     'banner.boss_out': 'ACE DEFEATED // エースボス {boss} 撃破！',
     'banner.megaboss_out': 'MEGA BOSS DEFEATED // 大ボス {boss} 撃退！',
-    'banner.no_spec_gouf': 'グフ・カスタムは [3] 投下武装なし — 機体強化特化型です！',
+    'banner.no_spec_gouf': 'この機体は [3] 投下武装なし — 機体強化特化型です！',
     'banner.no_spec_yet': '[3] 投下武装未装備 — ウェーブ補給で獲得できます！',
     'banner.spec_empty': '{weapon} 弾切れ — {rifle} に切替',
 
@@ -484,8 +528,18 @@ const DICT = {
 
     'unit.char.badge': 'ZEON ACE · RED COMET',
     'unit.char.name': "MS-06R CHAR'S HIGH MOBILITY ZAKU II",
-    'unit.char.weapons': '120mm MG / Heat Hawk / Missiles',
-    'unit.char.airdrop': '280mm Bazooka / ASR-78 Anti-Ship Rifle',
+    'unit.char.weapons': '120mm MG / Heat Hawk / 280mm Bazooka / Missiles',
+    'unit.char.airdrop': 'NONE',
+
+    'unit.dom.badge': 'ZEON · HEAVY HOVER',
+    'unit.dom.name': 'MS-09 DOM',
+    'unit.dom.weapons': 'Giant Bazooka / Heat Saber / Scattering Beam',
+    'unit.dom.airdrop': 'NONE',
+
+    'unit.kampfer.badge': 'ZEON ACE · ASSAULT HOVER',
+    'unit.kampfer.name': 'MS-18E KAMPFER',
+    'unit.kampfer.weapons': 'Shotgun / Beam Saber / Twin Bazooka / Sturm Faust',
+    'unit.kampfer.airdrop': 'NONE',
 
     'unit.gm.badge': 'EFSF · GROUND FORCE',
     'unit.gm.name': 'RGM-79[G] GM GROUND TYPE',
@@ -494,8 +548,8 @@ const DICT = {
 
     'unit.gundam.badge': 'EFSF ACE · 08TH MS TEAM',
     'unit.gundam.name': 'RX-79[G] GUNDAM GROUND TYPE',
-    'unit.gundam.weapons': '100mm MG / Beam Saber / 6-Tube Missiles',
-    'unit.gundam.airdrop': 'Hyper Bazooka / 180mm Cannon',
+    'unit.gundam.weapons': '100mm MG / Beam Saber / 180mm Cannon / 6-Tube Missiles',
+    'unit.gundam.airdrop': 'NONE',
 
     'unit.gm79.badge': 'EFSF · MASS PRODUCTION',
     'unit.gm79.name': 'RGM-79 GM',
@@ -504,8 +558,13 @@ const DICT = {
 
     'unit.rx78.badge': 'EFSF · PROTOTYPE',
     'unit.rx78.name': 'RX-78-2 GUNDAM',
-    'unit.rx78.weapons': 'Beam Rifle / Beam Saber / 60mm Vulcan',
-    'unit.rx78.airdrop': 'Hyper Bazooka',
+    'unit.rx78.weapons': 'Beam Rifle / Beam Saber / Hyper Bazooka / 60mm Vulcan',
+    'unit.rx78.airdrop': 'NONE',
+
+    'unit.guncannon.badge': 'EFSF · ARTILLERY SUPPORT',
+    'unit.guncannon.name': 'RX-77-2 GUNCANNON',
+    'unit.guncannon.weapons': 'Beam Rifle / Power Punch / Twin 240mm Cannons / 60mm Vulcan',
+    'unit.guncannon.airdrop': 'NONE',
 
     'pause.header.main': 'PAUSE // TACTICAL MENU',
     'pause.header.controls': 'CONTROLS // KEYBINDS',
@@ -563,9 +622,16 @@ const DICT = {
     'wpn.gatling': '75mm Gatling',
     'wpn.spray': 'Beam Spray',
     'wpn.beam_rifle': 'Beam Rifle',
+    'wpn.giant_bazooka': 'Giant Bazooka',
+    'wpn.shotgun': 'Shotgun',
+    'wpn.scatter_beam': 'Scatter Beam',
+    'wpn.twin_bazooka': 'Twin Bazooka',
+    'wpn.shoulder_cannon': 'Twin 240mm Cannon',
+    'wpn.sturm_faust': 'Sturm Faust',
     'wpn.heat_hawk': 'Heat Hawk',
     'wpn.heat_sword': 'Heat Sword',
     'wpn.beam_saber': 'Beam Saber',
+    'wpn.fist': 'Power Punch',
     'wpn.vulcan': '60mm Vulcan',
     'wpn.whip': 'Heat Rod',
     'wpn.missiles': 'Missile Salvo',
@@ -610,7 +676,7 @@ const DICT = {
     'banner.megaboss_in': 'DANGER // MEGA BOSS {boss} ENTERING COMBAT!',
     'banner.boss_out': 'ACE DEFEATED // {boss} DESTROYED!',
     'banner.megaboss_out': 'MEGA BOSS DEFEATED // {boss} REPELLED!',
-    'banner.no_spec_gouf': 'Gouf Custom has no [3] Airdrop — Pure Self-Buff build!',
+    'banner.no_spec_gouf': 'This unit has no [3] Airdrop — Pure Self-Buff build!',
     'banner.no_spec_yet': 'No [3] Airdrop equipped — Clear a wave to roll supply drops!',
     'banner.spec_empty': '{weapon} DEPLETED — Switching to {rifle}',
 

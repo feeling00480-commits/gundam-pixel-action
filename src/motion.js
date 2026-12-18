@@ -51,29 +51,53 @@ export function pose(id, bones, input, bladeOnly=false) {
     return p;
   };
   const base=legYaw-half, aim=aimYaw-half;
-  const gouf=id==='gouf', zaku=id==='zaku', blade=weapon===2||gouf;
+  const gouf=id==='gouf', hoverMs=id==='dom'||id==='kampfer';
+  const zaku=id==='zaku'||hoverMs, blade=weapon===2||gouf;
+  const twinBaz=id==='kampfer'&&!blade&&input.heavy==='bazooka';
+  const twinFaust=id==='kampfer'&&!blade&&input.heavy==='asr';
+  const domBaz=id==='dom'&&!blade;
+  const guncannon=id==='guncannon';
+  const gcCannon=guncannon&&!blade&&input.heavy==='bazooka';
   const goufWhip=gouf&&whip>0;
-  const federation=!zaku&&!gouf&&!blade&&!launcher;
+  const federation=!zaku&&!gouf&&!blade&&!launcher&&!guncannon;
   const efsfBaz=federation&&input.heavy==='bazooka';
   const efsfCan=federation&&input.heavy==='asr';
   const [turn,bow,bank,sweep,arm,elbow,edge,elevation,spread,drive]=
     blade&&swing>=0?sampleCut(combo,swing):rest;
-  const walk=clamp(speed/60,0,1)*(1-air)*(1-dash)*(1-Math.min(1,spread));
+  const moveBlend=clamp(speed/60,0,1)*(1-air)*(1-dash)*(1-Math.min(1,spread));
+  const walk=hoverMs?0:moveBlend;
+  const glide=hoverMs?moveBlend:0;
   const sn=Math.sin(stride), cs=Math.cos(stride)*reverse;
-  const breath=.18*(1-walk)*Math.sin(time*2.15);
-  const drop=.7+walk*(.4+1.25*sn*sn)+impact*.84+landing*3.15+dash*1.45+Math.abs(drive)*2.45;
+  const breath=hoverMs?(.55*Math.sin(time*3.6)+1.6*glide):(.18*(1-walk)*Math.sin(time*2.15));
+  const drop=id==='dom'
+    ?(0.45+glide*0.55+impact*.35+landing*1.2+dash*0.65+Math.abs(drive)*0.8)
+    :hoverMs
+    ?(2.1+glide*1.35+impact*.6+landing*2.2+dash*1.4+Math.abs(drive)*1.8)
+    :(.7+walk*(.4+1.25*sn*sn)+impact*.84+landing*3.15+dash*1.45+Math.abs(drive)*2.45);
   const pelvis=move([x,y,z],rot(base),[-cs*walk*.85,0,pivot('pelvis')[2]-drop+breath]);
   joint('pelvis',rot(base),pelvis);
   if(!bladeOnly)for(const s of [-1,1]){
     const l=s>0?'L':'R';
     const thigh='thigh'+l, shin='shin'+l, foot='foot'+l;
-    const a=pivot(thigh)[2]-pivot(shin)[2], b=pivot(shin)[2]-pivot(foot)[2];
-    const lift=Math.max(0,s*cs)**1.55*3.6*walk;
     const flight=air*(1-dash), grounded=(1-air)*(1-dash);
-    const advance=sn*s*walk*7.7+flight*(s*4-2)+dash*(s>0?5:-12)+grounded*s*drive*7;
+    if(id==='dom'){
+      // MS-09 Dom's legs are already sculpted in its iconic hover-glide crouch!
+      // Keep thigh & shin at the exact same rotation (0 knee split!), tilted gently inward (+s*0.13) for a tighter stance.
+      const tilt = -0.16*flight - 0.12*dash;
+      const tuck = s * 0.13;
+      joint(thigh, rot(base, tilt, tuck));
+      joint(shin,  rot(base, tilt - 0.10*flight, tuck));
+      joint(foot,  rot(base - s*0.04, -0.22*flight - dash*(s<0?.45:.18) - glide*.06, tuck * 0.5));
+      continue;
+    }
+    const a=pivot(thigh)[2]-pivot(shin)[2], b=pivot(shin)[2]-pivot(foot)[2];
+    const lift=hoverMs?(glide*1.2):Math.max(0,s*cs)**1.55*3.6*walk;
+    const advance=hoverMs
+      ?(glide*(s>0?2.8:-3.6)+flight*(s*3.2-2)+dash*(s>0?4:-9)+grounded*s*drive*5.5)
+      :(sn*s*walk*7.7+flight*(s*4-2)+dash*(s>0?5:-12)+grounded*s*drive*7);
     const clearance=lift+flight*(3.6+s*1.35+vertical*.65)+dash*(s>0?9:4);
     // Solve in a tilted plane to separate the boots without stretching either leg (heroic Gunpla A-stance + outward toe-out!).
-    const stance=grounded*(.105-walk*.032);
+    const stance=grounded*(id==='dom'?.022:hoverMs?.075:(.105-walk*.032));
     const cant=-s*(stance+dash*.23+flight*.14+grounded*Math.abs(drive)*.15);
     const down=Math.min((a+b-drop+breath-clearance)/Math.cos(cant),Math.sqrt(Math.max(0,(a+b)**2-advance**2))-.001);
     const d=Math.hypot(advance,down);
@@ -91,14 +115,14 @@ export function pose(id, bones, input, bladeOnly=false) {
     };
     joint(thigh,legRotation(upper));
     joint(shin,legRotation(lower));
-    const toeOut=-s*(grounded*(.24-walk*.08));
-    joint(foot,rot(base+toeOut+s*.16*dash,-.36*flight-dash*(s<0?.82:.28)));
+    const toeOut=-s*(grounded*(hoverMs?.16:(.24-walk*.08)));
+    joint(foot,rot(base+toeOut+s*.16*dash,-.36*flight-dash*(s<0?.82:.28)-glide*.12));
   }
 
   const goufMeleeGuard=gouf&&weapon===2&&swing<0&&!goufWhip;
   const meleeReady=(blade&&!gouf&&swing<0)||goufMeleeGuard;
-  const twist=(zaku&&!blade)?.62:efsfCan?.48:efsfBaz?.12:goufWhip?-.24:meleeReady?.26:turn;
-  const lean=pitch*.65-.47*dash-.1*air-.19*landing+bow+.05*recoil-(goufWhip?.10:0);
+  const twist=(twinBaz||twinFaust||gcCannon)?0:domBaz?.14:(zaku&&!blade)?.62:efsfCan?.48:efsfBaz?.12:goufWhip?-.24:meleeReady?.26:turn;
+  const lean=pitch*.65-.47*dash-.1*air-.19*landing+bow+.05*recoil-(goufWhip?.10:0)-(hoverMs?glide*.18:0);
   joint('torso',rot(aim+twist+.045*sn*walk,lean,bank+roll*.65-.045*cs*walk));
   joint('head',rot(aim+twist*.18,lean*.2));
   joint('backpack',joints.torso.r);
@@ -119,25 +143,30 @@ export function pose(id, bones, input, bladeOnly=false) {
     const idleBlade=cutting&&swing<0;
     const flare=whipping?0:s*((idleBlade?.48:.15)+(meleeGuard?.22:guard?.12:0)+.1*dash+.38*balance);
     const lowerFlare=idleBlade?s*.36:0;
-    joint('shoulder'+l,rot(aim+twist,lean,zaku?s*1.32:0));
+    joint('shoulder'+l,rot(aim+twist,lean,id==='zaku'?s*1.32:0));
     joint('upperArm'+l,rot(yaw,upper-.28*dash,s*half-flare));
     joint('forearm'+l,rot(foreYaw,lower,s*half-lowerFlare));
     const wrist=joint('hand'+l,rot(foreYaw,lower,s*half-lowerFlare));
-    const reach={ref_gm79:1.83,ref_rx78:1.56,gm:1.95,zaku:1.55,gouf:1.85,gundam:2}[id];
-    const grip=move(wrist,joints['hand'+l].r,[s*reach,0,id==='gm'?-.72:-.28]);
+    const reach={ref_gm79:1.83,ref_rx78:1.56,gm:1.95,zaku:1.55,gouf:1.85,gundam:2,dom:0.9,kampfer:0.92,guncannon:1.6}[id]??1.8;
+    const grip=id==='kampfer'
+      ? move(wrist,joints['hand'+l].r,[s*0.92,-3.22,1.24])
+      : id==='dom'
+      ? move(wrist,joints['hand'+l].r,[s*0.89,-0.19,0.30])
+      : move(wrist,joints['hand'+l].r,[s*reach,0,id==='gm'?-.72:-.28]);
     if(whipping){
       muzzle=move(wrist,joints.handR.r,[-2.6,0,-.2]);
     }
-    if(guard&&!zaku){
+    if(guard&&!zaku&&!guncannon){
       const r=rot(foreYaw,lower-half);
       equipment.shield={p:id.startsWith('ref_')?grip:move(wrist,r,[1.5,-2,0]),r};
     }
-    if(cutting){
+    if(cutting&&!guncannon){
       const name=nameForBlade(id);
-      equipment[name]={p:grip,r:rot(aim+edge,elevation-(zaku?half:0))};
+      const zBlade=id==='zaku'||id==='dom';
+      equipment[name]={p:grip,r:rot(aim+edge,elevation-(zBlade?half:0))};
     }
     if(bladeOnly)return equipment[nameForBlade(id)];
-    if(firing){
+    if(firing&&!gcCannon){
       const name=gouf?'gatling':zaku?'gun':launcher?'supplyLauncher':'rifle';
       const r=goufMeleeGuard?rot(foreYaw,lower-half):rot(yaw,.055*kick-.5*reload+.5*balance);
       equipment[name]={p:grip,r};
@@ -145,25 +174,132 @@ export function pose(id, bones, input, bladeOnly=false) {
       if(!goufWhip)muzzle=move(grip,r,tip);
     }
   }
-  if(zaku&&!blade){
-    const name=input.heavy||'gun', shoulder=name==='bazooka';
+  if(guncannon&&blade){
+    // RX-77-2 Guncannon: Bare-handed 3-hit Boxing / Power-Punch Melee (never overwrite torso after shoulders so joints stay 100% locked!)
+    if(swing>=0){
+      const punch = Math.sin(Math.PI * clamp(swing * 1.15, 0, 1));
+      const isLeft = combo === 1;
+      const isUpper = combo === 2;
+      const pSide = isLeft ? 'L' : 'R';
+      const oSide = isLeft ? 'R' : 'L';
+      const ps = isLeft ? 1 : -1;
+      const os = -ps;
+      joint('upperArm'+pSide, rot(aim - ps*0.18*punch, (isUpper ? 0.25 + 1.45*punch : 0.35 + 1.15*punch), ps*half - ps*0.18));
+      joint('forearm'+pSide,  rot(aim - ps*0.12*punch, (isUpper ? 1.65 + 0.45*punch : 1.72 - 0.18*punch), ps*half - ps*0.08));
+      joint('hand'+pSide,     rot(aim - ps*0.12*punch, (isUpper ? 1.65 + 0.45*punch : 1.72 - 0.18*punch), ps*half - ps*0.08));
+      joint('upperArm'+oSide, rot(aim + os*0.15, 0.45 - 0.30*punch, os*half - os*0.24));
+      joint('forearm'+oSide,  rot(aim + os*0.30, 1.70 - 0.15*punch, os*half - os*0.14));
+      joint('hand'+oSide,     rot(aim + os*0.30, 1.70 - 0.15*punch, os*half - os*0.14));
+    }else{
+      // Bare-handed boxing guard stance
+      for(const s of [-1, 1]){
+        const l = s>0?'L':'R';
+        joint('upperArm'+l, rot(aim + s*0.15, 0.55, s*half - s*0.22));
+        joint('forearm'+l,  rot(aim + s*0.35, 1.75, s*half - s*0.12));
+        joint('hand'+l,     rot(aim + s*0.35, 1.75, s*half - s*0.12));
+      }
+    }
+  }else if(gcCannon){
+    // RX-77-2 Guncannon: Twin 240mm Shoulder Cannons braced firing stance (keep shoulders locked to torso!)
+    for(const s of [-1, 1]){
+      const l = s>0?'L':'R';
+      joint('upperArm'+l, rot(aim, 0.12 - 0.14*recoil, s*half - s*0.28));
+      joint('forearm'+l,  rot(aim, 1.25 - 0.10*recoil, s*half - s*0.18));
+      joint('hand'+l,     rot(aim, 1.25 - 0.10*recoil, s*half - s*0.18));
+    }
+    delete equipment.rifle;
+    muzzle = move(joints.torso.p, joints.torso.r, [0, 9.5, 14.5]);
+  }else if(twinBaz){
+    // MS-18E Kampfer: Both forearms bent HIGH UP to shoulder level; bazookas tucked cleanly back over shoulders with hands on grips!
+    const bazPitch = -0.10 + 0.14*recoil - 0.05*walk - 0.08*dash;
+    const r = rot(aim, bazPitch);
+    for(const s of [-1, 1]){
+      const l = s>0?'L':'R';
+      joint('upperArm'+l, rot(aim, 0.48 - 0.12*recoil, s*half - s*0.14));
+      joint('forearm'+l,  rot(aim, 2.24 - 0.10*recoil, s*half - s*0.08));
+      joint('hand'+l,     rot(aim, 2.24 - 0.10*recoil, s*half - s*0.08));
+    }
+    const palmR = move(joints.handR.p, joints.handR.r, [-0.92, -3.22, 1.24]);
+    const palmL = move(joints.handL.p, joints.handL.r, [ 0.92, -3.22, 1.24]);
+    const pR = move(palmR, r, [ 0.6, 0.2, 3.15]);
+    const pL = move(palmL, r, [-0.6, 0.2, 3.15]);
+    delete equipment.gun;
+    equipment.bazooka  = {p:pR, r};
+    equipment.bazookaL = {p:pL, r};
+    const mid = pR.map((v,i)=>(v+pL[i])*.5);
+    muzzle = move(mid, r, [0, 18.0, 0]);
+  }else if(twinFaust){
+    // MS-18E Kampfer: Dual Sturm Fausts — one in EACH hand (round warheads pointing straight forward)!
+    const r = rot(aim, 0.04*recoil - 0.05*walk - 0.08*dash);
+    for(const s of [-1, 1]){
+      const l = s>0?'L':'R';
+      joint('upperArm'+l, rot(aim, 0.42 - 0.16*recoil, s*half - s*0.18));
+      joint('forearm'+l,  rot(aim, 1.56 - 0.10*recoil, s*half - s*0.10));
+      joint('hand'+l,     rot(aim, 1.56 - 0.10*recoil, s*half - s*0.10));
+    }
+    const palmR = move(joints.handR.p, joints.handR.r, [-0.92, -3.22, 1.24]);
+    const palmL = move(joints.handL.p, joints.handL.r, [ 0.92, -3.22, 1.24]);
+    delete equipment.gun;
+    equipment.asr    = {p:move(palmR, r, [0, 2.8, 0.8]), r};
+    equipment.faustL = {p:move(palmL, r, [0, 2.8, 0.8]), r};
+    const mid = palmR.map((v,i)=>(v+palmL[i])*.5);
+    muzzle = move(mid, r, [0, 12.0, 0.8]);
+  }else if(id==='kampfer'&&!blade){
+    // MS-18E Kampfer: Two-handed Shotgun with exact 2-pass palm-mesh compensation so BOTH actual fists lock onto grip & forend!
     const center=joints.shoulderL.p.map((v,i)=>(v+joints.shoulderR.p[i])*.5);
     const r=rot(aim,.052*recoil-.28*reload-.06*walk-.1*dash);
-    const p=move(center,rot(aim),[shoulder?-5.6:-3.75,4.35-recoil*.86,shoulder?-.35:-5.1+.4*recoil]);
+    const p=move(center,rot(aim),[-5.2, 12.6-recoil*.86, -4.4+.4*recoil]);
     const gun={p,r};
-    const front=shoulder?[1.65,4.4,0]:name==='asr'?[.4,8.8,.35]:[.5,8.7,-.24];
+    const rear=[0, -4.94, -1.99], front=[0.2, 3.2, -1.0];
+    // 2-pass compensation for Kampfer's measured hand-mesh offset [s*0.92, -3.22, +1.24]
+    for(const [side, sock] of [[-1, rear], [1, front]]){
+      const l = side<0?'R':'L';
+      holdGun(joints,bones,aim,gun,side,sock);
+      const palm = move(joints['hand'+l].p, joints['hand'+l].r, [side*0.92, -3.22, 1.24]);
+      const goal = move(p, r, sock);
+      const comp = minus(goal, minus(palm, joints['hand'+l].p));
+      holdGun(joints,bones,aim,{p:comp,r:[1,0,0,0,1,0,0,0,1]},side,[0,0,0]);
+    }
+    delete equipment.gun;
+    equipment.gun=gun;
+    muzzle=move(p,r,[0,12.0,0.5]);
+  }else if(domBaz){
+    // MS-09 Dom: 360mm Giant Bazooka tucked cleanly onto right shoulder, right forearm tilted slightly higher onto grip!
+    const r = rot(aim, -0.06 + 0.10*recoil - 0.06*walk - 0.1*dash);
+    joint('upperArmR', rot(aim, 0.58 - 0.14*recoil, -half + 0.10));
+    joint('forearmR',  rot(aim, 2.54 - 0.10*recoil, -half + 0.04));
+    joint('handR',     rot(aim, 2.54 - 0.10*recoil, -half + 0.04));
+    const palmR = move(joints.handR.p, joints.handR.r, [-0.89, -0.19, 0.30]);
+    const p = move(palmR, r, [3.2, -1.4, 5.8]);
+    delete equipment.gun;
+    equipment.gun = {p, r};
+    muzzle = move(p, r, [0, 20.0, 0.4]);
+  }else if(zaku&&!blade){
+    const name=input.heavy||'gun', shoulder=name==='bazooka'||id==='dom';
+    const center=joints.shoulderL.p.map((v,i)=>(v+joints.shoulderR.p[i])*.5);
+    const r=rot(aim,.052*recoil-.28*reload-.06*walk-.1*dash);
+    const offset = id==='kampfer'
+      ? [-8.2, 8.8-recoil*.86, -3.2+.3*recoil]
+      : id==='dom'
+      ? [-7.6, 6.4-recoil*.86, 0.2]
+      : [shoulder?-5.6:-3.75, 4.35-recoil*.86, shoulder?-.35:-5.1+.4*recoil];
+    const p=move(center,rot(aim),offset);
+    const gun={p,r};
+    const front=id==='kampfer'?[0.8,5.4,-0.6]:id==='dom'?[2.0,5.2,-1.2]:shoulder?[1.65,4.4,0]:name==='asr'?[.4,8.8,.35]:[.5,8.7,-.24];
     // Draw the stock closer during extreme lean so neither arm exceeds its reach.
     const limit=Math.abs(pivot("handL")[0]-pivot("upperArmL")[0])+1.54;
-    for(const [jointName,socket] of [["shoulderL",front],["shoulderR",[0,0,0]]]){
-      const delta=minus(move(p,r,socket),joints[jointName].p);
-      const length=Math.hypot(...delta);
-      if(length>limit)for(let i=0;i<3;i++)p[i]-=delta[i]*(1-limit/length);
+    if(id!=='kampfer'){
+      for(const [jointName,socket] of [["shoulderL",front],["shoulderR",[0,0,0]]]){
+        const delta=minus(move(p,r,socket),joints[jointName].p);
+        const length=Math.hypot(...delta);
+        if(length>limit)for(let i=0;i<3;i++)p[i]-=delta[i]*(1-limit/length);
+      }
     }
-    holdGun(joints,bones,aim,gun,-1,[0,0,0]);
+    holdGun(joints,bones,aim,gun,-1,id==='kampfer'?[0,-1.2,-0.8]:[0,0,0]);
     holdGun(joints,bones,aim,gun,1,front);
     delete equipment.gun;
     equipment[name]=gun;
-    muzzle=move(p,r,shoulder?[0,22.8,3.1]:name==='asr'?[0,41.0,2.65]:[0,21.3,1.9]);
+    muzzle=move(p,r,id==='kampfer'?[0,17.5,1.2]:shoulder?[0,22.8,3.1]:name==='asr'?[0,41.0,2.65]:[0,21.3,1.9]);
   }else if(efsfBaz){
     // EFSF Rocket Launcher: Single-handed right-shoulder carry (left arm holds shield cleanly!)
     const r=rot(aim,.052*recoil-.06*walk-.1*dash);
@@ -231,10 +367,13 @@ export function drawMotion(draws,models,id,input,outMuzzle) {
     draw(models.heavy.charShieldPod,joints.shoulderR);
   }
   for(const [name,j] of Object.entries(equipment)){
-    const source=name==='shield'&&id==='ref_rx78'?'ref_gm79':id==='char'?'zaku':name==='rifle'&&id==='ref_gm79'?'ref_rx78':name==='saber'?'refRx78Saber':id==='gm'||name==='supplyLauncher'?'gundam':id;
+    const ownGear = models[id]?.inspection?.gear;
+    const source=name==='shield'&&id==='ref_rx78'?'ref_gm79':id==='char'?'zaku':name==='rifle'&&id==='ref_gm79'?'ref_rx78':(name==='saber'&&id!=='dom')?'refRx78Saber':id==='gm'||name==='supplyLauncher'?'gundam':id;
     const gear=models[source]?.inspection?.gear;
-    const mesh=models.heavy?.[name]??(name==='efsfBazooka'?models.heavy?.bazooka:null)??gear?.[id==='gm'&&name==='shield'?'gmShield':name];
-    if(name==='saber' && input.swing>=0 && models.ref_gm79 && mesh){
+    const kampferGear = id==='kampfer' && name!=='saber' ? ((name==='bazooka'||name==='bazookaL')?ownGear?.bazooka:(name==='asr'||name==='faustL')?ownGear?.faust:ownGear?.[name]) : null;
+    const domGear = id==='dom' ? ownGear?.[name] : null;
+    const mesh=kampferGear??domGear??models.heavy?.[name]??(name==='efsfBazooka'?models.heavy?.bazooka:null)??gear?.[id==='gm'&&name==='shield'?'gmShield':name];
+    if(name==='saber' && id!=='dom' && input.swing>=0 && models.ref_gm79 && mesh){
       draw({...mesh,parts:mesh.parts.filter(part=>!part.forceEmissive)},j);
       const beam=flexBlade(models.ref_gm79,j,input.swing,input.combo||0);
       draw(beam.mesh,beam);
@@ -400,8 +539,8 @@ function bladeFrame(gm,index){
 function flexBlade(gm,hilt,t,step){
   const hit=strikes[step].hit;
   const bend=smooth(clamp(1-Math.abs(t-hit)/.31,0,1));
-  const {mesh,tip}=bladeFrame(gm,Math.round(48*bend));
-  const theta=[.56,Math.PI+.52,1.19][step];
+  const {mesh,tip}=bladeFrame(gm,Math.round(24*bend));
+  const theta=[.56+Math.PI,.52,1.19+Math.PI][step];
   const roll=rot(0,0,theta);
   const r=[0,3,6].flatMap(i=>move([0,0,0],hilt.r,roll.slice(i,i+3)));
   return {mesh,r,p:hilt.p,tip:move([0,0,0],roll,tip)};
