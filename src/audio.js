@@ -11,6 +11,12 @@ const SAMPLE_MANIFEST = {
   melee_swing:  './assets/audio/melee_swing.mp3',
 };
 
+const BGM_MANIFEST = {
+  zeon: './assets/audio/bgm_zeon.mp3',
+  efsf: './assets/audio/bgm_efsf.mp3',
+};
+const BGM_VOLUME = 0.16; // Soft background level so combat SFX stays crisp!
+
 export class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -20,6 +26,8 @@ export class SoundEngine {
     this.lastPlayed = new Map();
     this.pendingOneShot = new Map();
     this.loadingStarted = false;
+    this.bgmEl = null;
+    this.bgmFaction = null;
     this.explosionCurve = new Float32Array(256);
     for (let i = 0; i < 256; i++) {
       const x = (i / 128) - 1;
@@ -98,8 +106,43 @@ export class SoundEngine {
     return true;
   }
 
+  playBgm(faction) {
+    const url = BGM_MANIFEST[faction];
+    if (!url) return;
+    if (!this.bgmEl) {
+      this.bgmEl = new Audio();
+      this.bgmEl.loop = true;
+      this.bgmEl.preload = 'auto';
+      this.bgmEl.volume = BGM_VOLUME;
+    }
+    if (this.bgmFaction !== faction) {
+      this.bgmFaction = faction;
+      this.bgmEl.src = url;
+      this.bgmEl.currentTime = 0;
+    }
+    this.bgmEl.volume = BGM_VOLUME;
+    this.bgmEl.muted = this.muted;
+    if (!this.muted) {
+      this.bgmEl.play().catch(() => {});
+    }
+  }
+
+  stopBgm() {
+    this.bgmFaction = null;
+    if (this.bgmEl) {
+      this.bgmEl.pause();
+      this.bgmEl.currentTime = 0;
+    }
+  }
+
   toggleMute() {
     this.muted = !this.muted;
+    if (this.bgmEl) {
+      this.bgmEl.muted = this.muted;
+      if (!this.muted && this.bgmFaction) {
+        this.bgmEl.play().catch(() => {});
+      }
+    }
     return this.muted;
   }
 

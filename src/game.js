@@ -1074,6 +1074,7 @@ function closePauseMenu() {
 }
 
 function showTitleMenu() {
+  sfx.stopBgm();
   state.mode = 'title';
   state.paused = true;
   state.pauseMenuOpen = false;
@@ -1092,6 +1093,7 @@ function showTitleMenu() {
 }
 
 function showFactionSelect() {
+  sfx.stopBgm();
   state.mode = 'faction';
   state.paused = true;
   setHudVisible(false);
@@ -1102,6 +1104,7 @@ function showFactionSelect() {
 }
 
 function showUnitSelect(factionId) {
+  sfx.playBgm(factionId);
   state.mode = 'unit';
   state.faction = factionId;
   state.paused = true;
