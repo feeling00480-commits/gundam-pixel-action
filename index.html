@@ -944,7 +944,8 @@
       border-radius: 50%;
       background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.72), rgba(220, 232, 245, 0.34));
       border: 1.5px solid rgba(255, 255, 255, 0.85);
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.38);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.36);
+      will-change: transform;
     }
     #touch-btn-pause {
       position: fixed;
@@ -958,10 +959,9 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(16, 22, 30, 0.38);
+      background: rgba(14, 20, 28, 0.54);
       border: 1.5px solid rgba(255, 255, 255, 0.48);
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.38);
-      backdrop-filter: blur(2px);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.38);
       color: #ffffff;
       cursor: pointer;
     }
@@ -1003,16 +1003,16 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.14), rgba(16, 22, 30, 0.36));
-      border: 1.5px solid rgba(255, 255, 255, 0.46);
+      background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.16), rgba(14, 20, 28, 0.50));
+      border: 1.5px solid rgba(255, 255, 255, 0.48);
       box-shadow:
-        inset 0 0 12px rgba(255, 255, 255, 0.08),
-        0 3px 12px rgba(0, 0, 0, 0.42);
-      backdrop-filter: blur(2px);
+        inset 0 0 10px rgba(255, 255, 255, 0.08),
+        0 2px 8px rgba(0, 0, 0, 0.42);
       color: #ffffff;
       font-family: Consolas, "Microsoft JhengHei", monospace;
       cursor: pointer;
       position: relative;
+      contain: layout style;
       transition: transform 0.07s ease-out, background 0.07s ease-out, border-color 0.07s ease-out, opacity 0.1s linear;
     }
     .touch-btn.w-btn {
@@ -1032,7 +1032,6 @@
       stroke-width: 2;
       stroke-linecap: round;
       stroke-linejoin: round;
-      filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65));
       pointer-events: none;
     }
     .touch-btn.a-btn svg {
@@ -1115,7 +1114,7 @@
       -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
       mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
       animation: spinAutoRing 1.05s linear infinite;
-      filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.9));
+      will-change: transform;
       pointer-events: none;
     }
     #tbtn-w1.pulling {

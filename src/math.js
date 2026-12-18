@@ -4,15 +4,17 @@
 export let LOGICAL_W = 640;
 export const LOGICAL_H = 360;
 
-// Crisp 2D Pixel-Art offscreen framebuffer (dynamically adapts width to match phone/tablet/PC aspect ratio!)
+// Crisp 2D Pixel-Art offscreen framebuffer (dynamically adapts width & mobile height to match phone/tablet/PC!)
 export let FBO_W = 800;
-export const FBO_H = 450;
+export let FBO_H = 450;
 
-export function setViewportAspect(aspect) {
+export function setViewportAspect(aspect, targetFboH = FBO_H) {
   const a = clamp(Number.isFinite(aspect) ? aspect : (16 / 9), 1.15, 2.5);
-  const nextW = Math.max(512, Math.round((FBO_H * a) / 2) * 2);
-  if (nextW === FBO_W) return false;
+  const nextH = Math.max(270, Math.round(targetFboH / 2) * 2);
+  const nextW = Math.max(414, Math.round((nextH * a) / 2) * 2);
+  if (nextW === FBO_W && nextH === FBO_H) return false;
   FBO_W = nextW;
+  FBO_H = nextH;
   LOGICAL_W = LOGICAL_H * (FBO_W / FBO_H);
   return true;
 }

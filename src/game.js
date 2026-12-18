@@ -425,6 +425,23 @@ const sfx = new SoundEngine();
 let viewCssW = 1280;
 let viewCssH = 720;
 let viewDpr = 1;
+let _stateRef = null;
+
+const IS_MOBILE_DEVICE = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || Boolean(window.matchMedia?.('(pointer: coarse)').matches) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+function isMobilePerfMode() {
+  const minSide = Math.min(window.innerWidth || 1280, window.innerHeight || 720);
+  const touchActive = !!(_stateRef && (_stateRef.touchMode === 'on' || (_stateRef.touchMode === 'auto' && _stateRef.isTouchDevice)));
+  return IS_MOBILE_DEVICE || (touchActive && minSide <= 600);
+}
+function getActiveMaxParticles() {
+  return isMobilePerfMode() ? 560 : Math.min(1400, MAX_PARTICLES);
+}
+function getActiveMaxLights() {
+  return isMobilePerfMode() ? 10 : 16;
+}
+function getActiveGrassCount() {
+  return isMobilePerfMode() ? 24000 : grassField.count;
+}
 
 function getZoomPresets() {
   return isTouchUiEnabled() ? [1.2, 1.5] : [1.0, 1.2];
@@ -439,7 +456,8 @@ function resizeViewports() {
   const vh = window.visualViewport ? Math.round(window.visualViewport.height) : window.innerHeight;
   const rawAspect = vw / Math.max(1, vh);
   const clampedAspect = clamp(rawAspect, 1.15, 2.5);
-  setViewportAspect(clampedAspect);
+  const mobilePerf = isMobilePerfMode();
+  setViewportAspect(clampedAspect, mobilePerf ? 360 : 450);
 
   if (rawAspect > 2.5) {
     viewCssH = vh;
@@ -452,7 +470,7 @@ function resizeViewports() {
     viewCssW = vw;
     viewCssH = vh;
   }
-  viewDpr = Math.min(2, window.devicePixelRatio || 1);
+  viewDpr = Math.min(mobilePerf ? 1.25 : 2, window.devicePixelRatio || 1);
 
   glCanvas.width = FBO_W;
   glCanvas.height = FBO_H;
@@ -807,7 +825,7 @@ for (const sb of staticBuildings) {
     if (c.z0 < 3) buildingFootprints.push(c);
   }
 }
-const grassField = buildGrassFieldData(cityMap, buildingFootprints, 64000);
+const grassField = buildGrassFieldData(cityMap, buildingFootprints, IS_MOBILE_DEVICE ? 24000 : 64000);
 renderer.uploadGrassField(grassField.data, grassField.count);
 
 // ======================== LOAD OFFICIAL PIXEL-FILTERED PORTRAITS ========================
@@ -909,6 +927,7 @@ const state = {
   lastSkill23Time: -99,
   upgradeOpenTs: 0,
   upgradePending: false,
+  upgradeTimer: 0,
   gameOver: false,
   countdownTimer: 0,
   goFlashTimer: 0,
@@ -923,6 +942,8 @@ const state = {
   waveBannerText: '',
   activeBoss: null,
 };
+_stateRef = state;
+if (isMobilePerfMode()) resizeViewports();
 
 const mech = {
   x: MAP_CX - 18, y: MAP_CY + 8, z: 0,
@@ -968,7 +989,7 @@ let flashLights = [];
 let delayedBlasts = [];
 let floatingAsh = [];
 
-for (let i = 0; i < 115; i++) {
+for (let i = 0; i < (IS_MOBILE_DEVICE ? 44 : 115); i++) {
   floatingAsh.push({
     x: 160 + Math.random() * (WORLD_W - 320),
     y: 160 + Math.random() * (WORLD_H - 320),
@@ -976,6 +997,7 @@ for (let i = 0; i < 115; i++) {
     vx: 9 + Math.random() * 14,
     vy: 2 + Math.random() * 6,
     phase: Math.random() * Math.PI * 2,
+    size: 2.8, sprite: 22, r: 0.95, g: 0.85, b: 0.72, alpha: 0.65,
   });
 }
 
@@ -1578,6 +1600,7 @@ function resetRun() {
 
   state.paused = false;
   state.upgradePending = false;
+  state.upgradeTimer = 0;
   state.gameOver = false;
   state.shake = 0;
   state.hitstop = 0;
@@ -1846,6 +1869,7 @@ function chooseUpgrade(index) {
   const tierExtra = getTierDiffRate() > 1.5 ? 2 : (getTierDiffRate() > 1.2 ? 1 : 0);
   state.waveQuota = 5 + (state.wave - 1) * (2 + tierExtra);
   state.upgradePending = false;
+  state.upgradeTimer = 0;
   state.paused = false;
   upgOverlay.classList.remove('open');
   syncTouchUiVisibility();
@@ -1862,8 +1886,14 @@ function chooseUpgrade(index) {
 }
 
 // ======================== VFX & METAL SLUG EXPLOSIONS ========================
+let particleOverwriteCursor = 0;
 function addParticle(p) {
-  if (particles.length >= MAX_PARTICLES) particles.shift();
+  const cap = getActiveMaxParticles();
+  if (particles.length >= cap) {
+    particles[particleOverwriteCursor % cap] = p;
+    particleOverwriteCursor = (particleOverwriteCursor + 1) % cap;
+    return;
+  }
   particles.push(p);
 }
 function beamSparks(p) {
@@ -1980,7 +2010,8 @@ function spawnMetalSlugExplosion(x, y, z, big = true) {
     r: 1.0, g: 0.92, b: 0.72, alpha: 0.95, emissive: true,
   });
 
-  const lobeCount = big ? 10 : 4;
+  const mobileScale = isMobilePerfMode() ? 0.62 : 1.0;
+  const lobeCount = Math.max(3, Math.round((big ? 10 : 4) * mobileScale));
   for (let i = 0; i < lobeCount; i++) {
     const delay = i * (big ? 0.022 : 0.018);
     const ang = (i / lobeCount) * Math.PI * 2 + Math.random() * 0.6;
@@ -1998,13 +2029,14 @@ function spawnMetalSlugExplosion(x, y, z, big = true) {
           sprite: useAlt ? 24 : 0, animStart: useAlt ? 24 : 0, animFrames: useAlt ? 4 : 8,
           age: 0, life: (big ? 0.46 : 0.28) + Math.random() * 0.16,
           r: 1, g: 1, b: 1, alpha: 1, emissive: true, rot: (Math.random() - 0.5) * 0.5,
-          spawnSmokeOnEnd: big && i < 6,
+          spawnSmokeOnEnd: big && i < (isMobilePerfMode() ? 3 : 6),
         });
       },
     });
   }
 
-  for (let i = 0; i < (big ? 9 : 3); i++) {
+  const smokeCount = Math.max(2, Math.round((big ? 9 : 3) * mobileScale));
+  for (let i = 0; i < smokeCount; i++) {
     const a = Math.random() * Math.PI * 2;
     const sp = 6 + Math.random() * (big ? 20 : 9);
     addParticle({
@@ -2016,7 +2048,8 @@ function spawnMetalSlugExplosion(x, y, z, big = true) {
     });
   }
 
-  for (let i = 0; i < (big ? 22 : 8); i++) {
+  const sparkCount = Math.max(4, Math.round((big ? 22 : 8) * mobileScale));
+  for (let i = 0; i < sparkCount; i++) {
     const a = Math.random() * Math.PI * 2;
     const spd = 48 + Math.random() * (big ? 150 : 85);
     addParticle({
@@ -2026,7 +2059,8 @@ function spawnMetalSlugExplosion(x, y, z, big = true) {
     });
   }
   if (big) {
-    for (let i = 0; i < 11; i++) {
+    const debrisCount = Math.max(5, Math.round(11 * mobileScale));
+    for (let i = 0; i < debrisCount; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = 30 + Math.random() * 98;
       addParticle({
@@ -2100,10 +2134,11 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
         pickups.push({ x: t.x, y: t.y, z: Math.max(0, t.z), age: 0 });
       }
       // Wait for Boss to be defeated too if a Boss is active on this wave!
+      // Dedicated upgradeTimer prevents VFX delayedBlasts truncation from ever soft-locking wave progression!
       const bossAlive = state.activeBoss && state.activeBoss.hp > 0;
       if (state.waveKills >= state.waveQuota && !bossAlive && !state.paused && !state.gameOver && !state.upgradePending) {
         state.upgradePending = true;
-        delayedBlasts.push({ delay: 0.55, fn: () => { if (!state.gameOver && state.mode === 'playing' && state.upgradePending) openWaveUpgrade(); } });
+        state.upgradeTimer = 0.55;
       }
     }
 
@@ -2558,6 +2593,7 @@ function firePlayerHeatRod() {
 window.addEventListener('touchstart', () => {
   if (!state.isTouchDevice) {
     state.isTouchDevice = true;
+    resizeViewports();
     syncTouchUiVisibility();
   }
 }, { passive: true });
@@ -2569,6 +2605,7 @@ if (btnTouchMode) {
     state.touchMode = order[(order.indexOf(state.touchMode) + 1) % order.length];
     try { window.localStorage.setItem('gundam_pixel_touch', state.touchMode); } catch {}
     if (state.mode === 'playing') state.targetZoom = getDefaultZoom();
+    resizeViewports();
     applyI18n();
   });
 }
@@ -2778,65 +2815,78 @@ bindTouchBtn(tbtnDash, () => {
   if (state.countdownTimer <= 0) triggerQuickBoost();
 }, null);
 
+const _touchUiCache = {};
+function _setTxt(key, el, val) {
+  if (el && _touchUiCache[key] !== val) {
+    _touchUiCache[key] = val;
+    el.textContent = val;
+  }
+}
+function _setCls(key, el, cls, on) {
+  const b = !!on;
+  if (el && _touchUiCache[key] !== b) {
+    _touchUiCache[key] = b;
+    el.classList.toggle(cls, b);
+  }
+}
+function _setDisp(key, el, val) {
+  if (el && _touchUiCache[key] !== val) {
+    _touchUiCache[key] = val;
+    el.style.display = val;
+  }
+}
+
 function updateTouchButtonsUi() {
   if (!touchControlsEl || !touchControlsEl.classList.contains('active')) return;
   const unit = getActiveUnit();
 
-  // [1] Primary Weapon (numeric ammo or reload timer + rotating white ring when Auto-Fire is ON)
-  if (tbtnW1Sub) tbtnW1Sub.textContent = mech.reloadTimer > 0 ? `${mech.reloadTimer.toFixed(1)}s` : `${mech.ammo}`;
-  if (tbtnW1) {
-    tbtnW1.classList.toggle('equipped', mech.weapon === 1);
-    tbtnW1.classList.toggle('auto-fire', state.autoFireMg);
-  }
+  // [1] Primary Weapon (diff-cached: zero redundant mobile DOM mutations per frame!)
+  _setTxt('w1s', tbtnW1Sub, mech.reloadTimer > 0 ? `${mech.reloadTimer.toFixed(1)}s` : `${mech.ammo}`);
+  _setCls('w1e', tbtnW1, 'equipped', mech.weapon === 1);
+  _setCls('w1a', tbtnW1, 'auto-fire', state.autoFireMg);
 
-  // [2] Melee (pure icon, empty badge unless mid-combo)
-  if (tbtnW2Sub) tbtnW2Sub.textContent = mech.axeSwingTime > 0 ? `${mech.axeComboStep + 1}/3` : '';
-  if (tbtnW2) tbtnW2.classList.toggle('equipped', mech.weapon === 2);
+  // [2] Melee
+  _setTxt('w2s', tbtnW2Sub, mech.axeSwingTime > 0 ? `${mech.axeComboStep + 1}/3` : '');
+  _setCls('w2e', tbtnW2, 'equipped', mech.weapon === 2);
 
   // [3] Gouf = Heat Rod SVG, Others = Heavy Bazooka/Cannon SVG
   const isGouf = state.unitId === 'gouf';
-  if (tbtnW3IconHeavy) tbtnW3IconHeavy.style.display = isGouf ? 'none' : 'block';
-  if (tbtnW3IconWhip) tbtnW3IconWhip.style.display = isGouf ? 'block' : 'none';
+  _setDisp('w3ih', tbtnW3IconHeavy, isGouf ? 'none' : 'block');
+  _setDisp('w3iw', tbtnW3IconWhip, isGouf ? 'block' : 'none');
   if (isGouf) {
     const ready = mech.whipCooldown <= 0.01;
-    if (tbtnW3Sub) tbtnW3Sub.textContent = ready ? '' : `${mech.whipCooldown.toFixed(1)}s`;
-    if (tbtnW3) {
-      tbtnW3.classList.toggle('equipped', ready);
-      tbtnW3.classList.toggle('dimmed', !ready);
-    }
+    _setTxt('w3s', tbtnW3Sub, ready ? '' : `${mech.whipCooldown.toFixed(1)}s`);
+    _setCls('w3e', tbtnW3, 'equipped', ready);
+    _setCls('w3d', tbtnW3, 'dimmed', !ready);
   } else if (unit.builtin3) {
     const ready = mech.specialAmmo > 0 && mech.twinBazReloadTimer <= 0;
-    if (tbtnW3Sub) tbtnW3Sub.textContent = ready ? (unit.builtin3.twin ? `2×${mech.specialAmmo}` : `${mech.specialAmmo}`) : `${mech.twinBazReloadTimer.toFixed(1)}s`;
-    if (tbtnW3) {
-      tbtnW3.classList.toggle('equipped', mech.weapon === 3 && ready);
-      tbtnW3.classList.toggle('dimmed', !ready);
-    }
+    _setTxt('w3s', tbtnW3Sub, ready ? (unit.builtin3.twin ? `2×${mech.specialAmmo}` : `${mech.specialAmmo}`) : `${mech.twinBazReloadTimer.toFixed(1)}s`);
+    _setCls('w3e', tbtnW3, 'equipped', mech.weapon === 3 && ready);
+    _setCls('w3d', tbtnW3, 'dimmed', !ready);
   } else {
     const hasSpec = unit.hasSpecialWeapons && !!mech.specialWeapon && mech.specialAmmo > 0;
-    if (tbtnW3Sub) tbtnW3Sub.textContent = hasSpec ? `${mech.specialAmmo}` : '';
-    if (tbtnW3) {
-      tbtnW3.classList.toggle('equipped', mech.weapon === 3 && hasSpec);
-      tbtnW3.classList.toggle('dimmed', !hasSpec);
-    }
+    _setTxt('w3s', tbtnW3Sub, hasSpec ? `${mech.specialAmmo}` : '');
+    _setCls('w3e', tbtnW3, 'equipped', mech.weapon === 3 && hasSpec);
+    _setCls('w3d', tbtnW3, 'dimmed', !hasSpec);
   }
 
-  // [SUB] Sub-Weapon (missile count / cooldown / ∞)
-  if (tbtnSubSub) {
-    if (unit.vulcan) tbtnSubSub.textContent = '∞';
-    else if (unit.scatterBeamSub) tbtnSubSub.textContent = mech.missileCooldown <= 0.01 ? '130°' : `${mech.missileCooldown.toFixed(1)}s`;
-    else if (unit.sturmFaustSub) tbtnSubSub.textContent = mech.missileCooldown <= 0.01 ? '×2' : `${mech.missileCooldown.toFixed(1)}s`;
-    else tbtnSubSub.textContent = mech.missileCooldown <= 0.01 ? `${mech.missileCount}` : `${mech.missileCooldown.toFixed(1)}s`;
-  }
-  if (tbtnSub) tbtnSub.classList.toggle('dimmed', !unit.vulcan && mech.missileCooldown > 0.01);
+  // [SUB] Sub-Weapon
+  let subTxt;
+  if (unit.vulcan) subTxt = '∞';
+  else if (unit.scatterBeamSub) subTxt = mech.missileCooldown <= 0.01 ? '130°' : `${mech.missileCooldown.toFixed(1)}s`;
+  else if (unit.sturmFaustSub) subTxt = mech.missileCooldown <= 0.01 ? '×2' : `${mech.missileCooldown.toFixed(1)}s`;
+  else subTxt = mech.missileCooldown <= 0.01 ? `${mech.missileCount}` : `${mech.missileCooldown.toFixed(1)}s`;
+  _setTxt('subs', tbtnSubSub, subTxt);
+  _setCls('subd', tbtnSub, 'dimmed', !unit.vulcan && mech.missileCooldown > 0.01);
 
   // [JUMP] Jump / Hover (boost % only)
-  if (tbtnJumpSub) tbtnJumpSub.textContent = mech.overheated ? '!' : `${Math.round((mech.boost / Math.max(1, mech.maxBoost)) * 100)}%`;
-  if (tbtnJump) tbtnJump.classList.toggle('dimmed', mech.overheated);
+  _setTxt('jmps', tbtnJumpSub, mech.overheated ? '!' : `${Math.round((mech.boost / Math.max(1, mech.maxBoost)) * 100)}%`);
+  _setCls('jmpd', tbtnJump, 'dimmed', mech.overheated);
 
   // [DASH] Quick Boost Dash cooldown
   const dashDim = mech.overheated || mech.qbCooldown > 0.02 || mech.boost < 18;
-  if (tbtnDashSub) tbtnDashSub.textContent = mech.qbCooldown > 0.05 ? `${mech.qbCooldown.toFixed(1)}s` : '';
-  if (tbtnDash) tbtnDash.classList.toggle('dimmed', dashDim);
+  _setTxt('dshs', tbtnDashSub, mech.qbCooldown > 0.05 ? `${mech.qbCooldown.toFixed(1)}s` : '');
+  _setCls('dshd', tbtnDash, 'dimmed', dashDim);
 }
 
 if (btnZoom) btnZoom.addEventListener('click', toggleZoom);
@@ -3526,6 +3576,13 @@ function update(dt) {
   if (state.hitstop > 0) { state.hitstop -= dt; return; }
 
   state.waveBannerTimer = Math.max(0, state.waveBannerTimer - dt);
+  if (state.upgradeTimer > 0) {
+    state.upgradeTimer -= dt;
+    if (state.upgradeTimer <= 0) {
+      state.upgradeTimer = 0;
+      if (!state.gameOver && state.mode === 'playing' && state.upgradePending) openWaveUpgrade();
+    }
+  }
   for (let i = state.missileMarkers.length - 1; i >= 0; i--) {
     state.missileMarkers[i].life -= dt;
     if (state.missileMarkers[i].life <= 0) state.missileMarkers.splice(i, 1);
@@ -3831,7 +3888,7 @@ function update(dt) {
   for (let idx = destructibles.length - 1; idx >= 0; idx--) {
     const t = destructibles[idx];
     if (t.hp <= 0) {
-      if (t.isEnemy) destructibles.splice(idx, 1);
+      destructibles.splice(idx, 1);
       continue;
     }
     t.hitFlash = Math.max(0, t.hitFlash - dt * 7);
@@ -4020,9 +4077,8 @@ function update(dt) {
           if (t.type === 'boss_gundam') {
             t.cannonTime=.65;
             t.gatlingRecoil=1.4;
-            if(heroModels.gundam){
-              [fx,fy,fz]=pose('gundam',heroModels.gundam.inspection.bones,enemyMotion(t)).muzzle;
-            }
+            const gMuz = heroModels.gundam?.inspection ? pose('gundam', heroModels.gundam.inspection.bones, enemyMotion(t)).muzzle : null;
+            if (gMuz) [fx, fy, fz] = gMuz;
             const spd = 330;
             projectiles.push({
               type: 'tank_shell', friendly: false, damage: 46,
@@ -4328,8 +4384,14 @@ function update(dt) {
         p.x+=p.vx*travel/steps; p.y+=p.vy*travel/steps; p.z+=p.vz*travel/steps;
         if(p.z<=0||hitBuilding(p.x,p.y,p.z))break;
         if(p.friendly){
-          const target=destructibles.find(t=>t.hp>0 && p.z>=t.z-4 && p.z<=t.z+t.height+6 &&
-            (p.x-t.x)**2+(p.y-t.y)**2<(t.radius+(p.vulcan?2:4))**2);
+          const bonus = p.vulcan ? 2 : 4;
+          let target = null;
+          for (let j = 0; j < destructibles.length; j++) {
+            const t = destructibles[j];
+            if (t.hp <= 0 || p.z < t.z - 4 || p.z > t.z + t.height + 6) continue;
+            const dx = p.x - t.x, dy = p.y - t.y, r = t.radius + bonus;
+            if (dx * dx + dy * dy < r * r) { target = t; break; }
+          }
           if(target){
             damageTarget(target,p.damage,p.x,p.y,p.z,p.vulcan?6:p.beam.width*10,Math.atan2(p.vy,p.vx));
             reachedGoal=true;
@@ -4396,13 +4458,6 @@ function update(dt) {
         const dxy = Math.hypot(p.x - t.x, p.y - t.y);
         const radBonus = p.type === 'bazooka_rocket' ? 16 : (p.type === 'missile' ? 9 : 5);
         if (dxy < t.radius + radBonus && p.z >= t.z - 4 && p.z <= t.z + t.height + 6) {
-          if (p.type === 'asr_slug') {
-            p.hitIds.add(t.id);
-            damageTarget(t, p.damage, p.x, p.y, p.z, 190, Math.atan2(p.vy, p.vx));
-            spawnMetalSlugExplosion(p.x, p.y, p.z, false);
-            state.hitstop = Math.max(state.hitstop, 0.036);
-            continue;
-          }
           damageTarget(t, p.damage, p.x, p.y, p.z, p.type === 'bazooka_rocket' ? 160 : (p.type === 'missile' ? 65 : 14), Math.atan2(p.vy, p.vx));
           if (p.type === 'missile') spawnMetalSlugExplosion(p.x, p.y, p.z, false);
           if (p.type === 'bazooka_rocket') {
@@ -4438,8 +4493,13 @@ function update(dt) {
       } else if (p.type === 'asr_slug' || p.type === 'missile' || p.type === 'tank_shell') {
         spawnMetalSlugExplosion(p.x, p.y, iz, false);
         if (p.type === 'missile') {
+          let directTarget = null;
+          if (reachedGoal && p.targetRef && p.targetRef.hp > 0 && Math.hypot(p.targetRef.x - p.x, p.targetRef.y - p.y) < p.targetRef.radius + 22) {
+            directTarget = p.targetRef;
+            damageTarget(directTarget, p.damage || 75, p.x, p.y, iz, 65, Math.atan2(p.vy, p.vx));
+          }
           for (const t of destructibles) {
-            if (t.hp > 0 && Math.hypot(t.x - p.x, t.y - p.y) < 38) damageTarget(t, 45, t.x, t.y, t.z + 8);
+            if (t !== directTarget && t.hp > 0 && Math.hypot(t.x - p.x, t.y - p.y) < 38) damageTarget(t, 45, t.x, t.y, t.z + 8);
           }
         }
       } else if (iz <= 2 && cityMap.isWater(p.x, p.y)) {
@@ -4470,7 +4530,10 @@ function update(dt) {
           age: 0, life: 0.85 + Math.random() * 0.4, r: 0.95, g: 0.92, b: 0.9, alpha: 0.9,
         });
       }
-      particles.splice(i, 1);
+      // O(1) swap-and-pop removal (renderer sorts particles back-to-front anyway!)
+      const last = particles.length - 1;
+      if (i !== last) particles[i] = particles[last];
+      particles.pop();
       continue;
     }
     if (p.drag) { const f = Math.exp(-p.drag * dt); p.vx *= f; p.vy *= f; p.vz *= f; }
@@ -4901,6 +4964,23 @@ function pushBossMsDraws(voxelDraws, rig, x, y, z, legYaw, aimYaw, stride, speed
 }
 
 // ======================== ASSEMBLE RENDER FRAME ========================
+// Reusable frame scratch buffers (zero per-frame array churn -> smooth mobile GC!)
+const _frameVoxelDraws = [];
+const _frameShadows = [];
+const _frameLights = [];
+const _frameWinds = [];
+const _frameRipples = [];
+const _frameScorches = [];
+const _frameParticles = [];
+const _frameObj = {
+  camX: 0, camY: 0, zoom: 1, time: 0, lighting: null,
+  voxelDraws: _frameVoxelDraws, lights: _frameLights, winds: _frameWinds,
+  ripples: _frameRipples, shadows: _frameShadows, scorches: _frameScorches,
+  mechDownwash: { x: 0, y: 0, z: 0, strength: 0 },
+  particles: _frameParticles,
+  maxLights: 16, maxParticles: MAX_PARTICLES, grassDrawCount: 64000,
+};
+
 function buildRenderFrame() {
   const allowShake = state.mode === 'playing' && (!state.paused || state.gameOver) && state.shake > 0.1;
   const shakeX = allowShake ? (Math.random() - 0.5) * state.shake * 1.6 : 0;
@@ -4908,16 +4988,22 @@ function buildRenderFrame() {
   const camX = state.camX + shakeX;
   const camY = state.camY + shakeY;
 
-  const voxelDraws = [];
-  const shadows = [];
-  const lights = [];
-  const winds = [];
-  const renderParticles = [...particles];
+  const voxelDraws = _frameVoxelDraws; voxelDraws.length = 0;
+  const shadows = _frameShadows; shadows.length = 0;
+  const lights = _frameLights; lights.length = 0;
+  const winds = _frameWinds; winds.length = 0;
+  const culledRipples = _frameRipples; culledRipples.length = 0;
+  const culledScorches = _frameScorches; culledScorches.length = 0;
+  const renderParticles = _frameParticles; renderParticles.length = 0;
 
   // Static Ruined City Architecture (viewport-culled for 60fps across the 1536×1536 megacity!)
-  const cullX = 460 / Math.max(0.8, state.zoom * 0.85);
-  const cullY = 390 / Math.max(0.8, state.zoom * 0.85);
-  for (const sb of staticBuildings) {
+  const invZoom = 1.0 / Math.max(0.8, state.zoom * 0.85);
+  const cullX = 460 * invZoom;
+  const cullY = 390 * invZoom;
+  const fxCullX = cullX + 40;
+  const fxCullY = cullY + 40;
+  for (let i = 0; i < staticBuildings.length; i++) {
+    const sb = staticBuildings[i];
     if (Math.abs(sb.x - camX) > cullX || Math.abs(sb.y - camY) > cullY) continue;
     voxelDraws.push({ mesh: sb.mesh, x: sb.x, y: sb.y, z: sb.z, rot: sb.rot });
     if (sb.shadow) shadows.push(sb.shadow);
@@ -4949,13 +5035,13 @@ function buildRenderFrame() {
 
     // Subtle neutral gallery rim light (preserves deep arcade military palette without washing out colors!)
     lights.push({ x: hx - 25, y: hy + 30, z: 36, r: 0.92, g: 0.94, b: 0.98, radius: 135, intensity: 0.22 });
-    return {
-      camX, camY, zoom: state.zoom, time: state.time,
-      lighting: LIGHTING_PRESETS[state.lightPresetIdx],
-      voxelDraws, lights, winds, ripples, shadows, scorches,
-      mechDownwash: { x: 0, y: 0, z: 99, strength: 0 },
-      particles: [],
-    };
+    _frameObj.camX = camX; _frameObj.camY = camY; _frameObj.zoom = state.zoom; _frameObj.time = state.time;
+    _frameObj.lighting = LIGHTING_PRESETS[state.lightPresetIdx];
+    _frameObj.mechDownwash.x = 0; _frameObj.mechDownwash.y = 0; _frameObj.mechDownwash.z = 99; _frameObj.mechDownwash.strength = 0;
+    _frameObj.maxLights = getActiveMaxLights();
+    _frameObj.maxParticles = getActiveMaxParticles();
+    _frameObj.grassDrawCount = getActiveGrassCount();
+    return _frameObj;
   }
 
   // === PLAY / TITLE BACKGROUND SCENE ===
@@ -4994,7 +5080,9 @@ function buildRenderFrame() {
     });
   }
 
-  for (const pk of pickups) {
+  for (let i = 0; i < pickups.length; i++) {
+    const pk = pickups[i];
+    if (Math.abs(pk.x - camX) > cullX || Math.abs(pk.y - camY) > cullY) continue;
     const hoverZ = pk.z + 2 + Math.sin(state.time * 5 + pk.x) * 2;
     voxelDraws.push({ mesh: supplyCrateMesh, x: pk.x, y: pk.y, z: hoverZ, rot: buildRot3(state.time * 1.8) });
     lights.push({ x: pk.x, y: pk.y, z: hoverZ + 6, r: 0.35, g: 1.0, b: 0.62, radius: 48, intensity: 1.1 });
@@ -5047,13 +5135,37 @@ function buildRenderFrame() {
     }
   }
 
-  for (const w of windWaves) winds.push({ x: w.x, y: w.y, radius: w.radius, ringRadius: w.ringRadius, strength: w.strength, type: 2 });
-  for (const fl of flashLights) {
+  // Viewport-cull winds, ripples, scorches, dynamic lights, particles, projectiles & ash!
+  for (let i = 0; i < windWaves.length; i++) {
+    const w = windWaves[i];
+    if (Math.abs(w.x - camX) > fxCullX + w.radius || Math.abs(w.y - camY) > fxCullY + w.radius) continue;
+    winds.push({ x: w.x, y: w.y, radius: w.radius, ringRadius: w.ringRadius, strength: w.strength, type: 2 });
+  }
+  for (let i = 0; i < ripples.length; i++) {
+    const r = ripples[i];
+    if (Math.abs(r.x - camX) > fxCullX || Math.abs(r.y - camY) > fxCullY) continue;
+    culledRipples.push(r);
+  }
+  for (let i = 0; i < scorches.length; i++) {
+    const sc = scorches[i];
+    if (Math.abs(sc.x - camX) > fxCullX || Math.abs(sc.y - camY) > fxCullY) continue;
+    culledScorches.push(sc);
+  }
+  for (let i = 0; i < flashLights.length; i++) {
+    const fl = flashLights[i];
+    if (Math.abs(fl.x - camX) > fxCullX + fl.radius || Math.abs(fl.y - camY) > fxCullY + fl.radius) continue;
     const fade = fl.life / fl.maxLife;
     lights.push({ x: fl.x, y: fl.y, z: fl.z, r: fl.r, g: fl.g, b: fl.b, radius: fl.radius, intensity: fl.intensity * fade * (0.85 + Math.random() * 0.25) });
   }
+  for (let i = 0; i < particles.length; i++) {
+    const pt = particles[i];
+    if (Math.abs(pt.x - camX) > fxCullX || Math.abs(pt.y - camY) > fxCullY) continue;
+    renderParticles.push(pt);
+  }
 
-  for (const p of projectiles) {
+  for (let i = 0; i < projectiles.length; i++) {
+    const p = projectiles[i];
+    if (Math.abs(p.x - camX) > fxCullX || Math.abs(p.y - camY) > fxCullY) continue;
     // Exact screen-space (+X right, +Y up) flight angle — fixes diagonal double-flip distortion!
     const rot = Math.atan2(-p.vy * 0.6293 + p.vz * 0.7771, p.vx);
     if(p.beam){
@@ -5090,17 +5202,19 @@ function buildRenderFrame() {
     }
   }
 
-  for (const a of floatingAsh) {
-    renderParticles.push({ x: a.x, y: a.y, z: a.z, size: 2.8, sprite: 22, r: 0.95, g: 0.85, b: 0.72, alpha: 0.65 });
+  for (let i = 0; i < floatingAsh.length; i++) {
+    const a = floatingAsh[i];
+    if (Math.abs(a.x - camX) > cullX || Math.abs(a.y - camY) > cullY) continue;
+    renderParticles.push(a);
   }
 
-  return {
-    camX, camY, zoom: state.zoom, time: state.time,
-    lighting: getInterpolatedLighting(),
-    voxelDraws, lights, winds, ripples, shadows, scorches,
-    mechDownwash: { x: mech.x, y: mech.y, z: mech.z, strength: thrustPower },
-    particles: renderParticles,
-  };
+  _frameObj.camX = camX; _frameObj.camY = camY; _frameObj.zoom = state.zoom; _frameObj.time = state.time;
+  _frameObj.lighting = getInterpolatedLighting();
+  _frameObj.mechDownwash.x = mech.x; _frameObj.mechDownwash.y = mech.y; _frameObj.mechDownwash.z = mech.z; _frameObj.mechDownwash.strength = thrustPower;
+  _frameObj.maxLights = getActiveMaxLights();
+  _frameObj.maxParticles = getActiveMaxParticles();
+  _frameObj.grassDrawCount = getActiveGrassCount();
+  return _frameObj;
 }
 
 // ======================== RETRO PIXEL-ART HUD + BOSS BAR ========================
@@ -5444,14 +5558,18 @@ function drawHud(frame) {
     ctx.stroke();
 
     if (meleeLit) {
-      // Bright glowing melee-in-range reticle + crisp corner brackets!
+      // Bright glowing melee-in-range reticle (fast dual-stroke glow instead of slow mobile shadowBlur!)
       ctx.save();
-      ctx.shadowColor = '#ffbe42';
-      ctx.shadowBlur = 12;
+      const mr = Math.round(18 * rScale);
+      ctx.strokeStyle = 'rgba(255, 190, 66, 0.35)';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(mx, my, mr, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.strokeStyle = '#ffe57f';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(mx, my, Math.round(18 * rScale), 0, Math.PI * 2);
+      ctx.arc(mx, my, mr, 0, Math.PI * 2);
       ctx.stroke();
       const arm = Math.round(10 * crossScale), gap = Math.round(5 * crossScale);
       ctx.fillStyle = '#fff1a8';
@@ -5869,10 +5987,19 @@ glCanvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
   console.warn('[WebGL] Context lost — pausing frame updates until restored.');
 });
+glCanvas.addEventListener('webglcontextrestored', () => {
+  console.info('[WebGL] Context restored — resizing viewport.');
+  resizeViewports();
+});
+document.addEventListener('visibilitychange', () => {
+  sfx.setBackgroundHidden(document.hidden);
+  if (!document.hidden) lastTime = performance.now();
+});
 
 let loopErrorLogged = false;
 function loop(now) {
   requestAnimationFrame(loop);
+  if (document.hidden) return;
   const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
   lastTime = now;
 
@@ -5882,14 +6009,16 @@ function loop(now) {
     const fps = Math.round(fpsFrames / fpsAccum);
     fpsFrames = 0;
     fpsAccum = 0;
-    const activeRig = state.unitId === 'gouf' ? goufRig : state.unitId === 'gundam' ? gundamRig : (state.faction === 'zeon' ? zakuRig : gmRig);
-    const activeHero = heroModels[state.unitId] || (state.faction === 'zeon' ? heroModels.zaku : heroModels.gm);
-    const meshLabel = activeHero
-      ? `HERO GLB TRIS: ${activeHero.totalTris.toLocaleString()}`
-      : (activeRig.isScultaCad
-        ? `3D→2D PIXEL TRIS: ${activeRig.totalTris.toLocaleString()}`
-        : `UNIT VOXELS: ${activeRig.totalVoxels.toLocaleString()}`);
-    perfEl.textContent = `FPS: ${fps} | FBO: ${FBO_W}×${FBO_H} | ${meshLabel} | GRASS: ${grassField.count.toLocaleString()} | FX: ${particles.length}`;
+    if (perfEl && pauseSettingsPanel && pauseSettingsPanel.classList.contains('open')) {
+      const activeRig = state.unitId === 'gouf' ? goufRig : state.unitId === 'gundam' ? gundamRig : (state.faction === 'zeon' ? zakuRig : gmRig);
+      const activeHero = heroModels[state.unitId] || (state.faction === 'zeon' ? heroModels.zaku : heroModels.gm);
+      const meshLabel = activeHero
+        ? `HERO GLB TRIS: ${activeHero.totalTris.toLocaleString()}`
+        : (activeRig.isScultaCad
+          ? `3D→2D PIXEL TRIS: ${activeRig.totalTris.toLocaleString()}`
+          : `UNIT VOXELS: ${activeRig.totalVoxels.toLocaleString()}`);
+      perfEl.textContent = `FPS: ${fps} | FBO: ${FBO_W}×${FBO_H}${isMobilePerfMode() ? ' (MOBILE)' : ''} | ${meshLabel} | GRASS: ${getActiveGrassCount().toLocaleString()} | FX: ${particles.length}`;
+    }
   }
 
   try {

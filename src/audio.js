@@ -28,6 +28,9 @@ export class SoundEngine {
     this.loadingStarted = false;
     this.bgmEl = null;
     this.bgmFaction = null;
+    this._bgmWasPlayingBeforeHide = false;
+    this.activeVoices = 0;
+    this.maxVoices = 24;
     this.explosionCurve = new Float32Array(256);
     for (let i = 0; i < 256; i++) {
       const x = (i / 128) - 1;
@@ -86,6 +89,7 @@ export class SoundEngine {
     const now = this.ctx.currentTime;
     const prev = this.lastPlayed.get(key) ?? -99;
     if (minGap > 0 && now - prev < minGap) return true; // Rate-limited cleanly
+    if (this.activeVoices >= this.maxVoices) return true; // Prevent mobile audio thread overload
     this.lastPlayed.set(key, now);
 
     const src = this.ctx.createBufferSource();
@@ -102,6 +106,11 @@ export class SoundEngine {
     }
 
     src.connect(gain).connect(this.ctx.destination);
+    this.activeVoices++;
+    src.onended = () => {
+      this.activeVoices = Math.max(0, this.activeVoices - 1);
+      try { src.disconnect(); gain.disconnect(); } catch {}
+    };
     src.start(now, offset, playDur * Math.max(0.25, rate));
     return true;
   }
@@ -129,9 +138,30 @@ export class SoundEngine {
 
   stopBgm() {
     this.bgmFaction = null;
+    this._bgmWasPlayingBeforeHide = false;
     if (this.bgmEl) {
       this.bgmEl.pause();
       this.bgmEl.currentTime = 0;
+    }
+  }
+
+  setBackgroundHidden(hidden) {
+    if (hidden) {
+      if (this.bgmEl && !this.bgmEl.paused) {
+        this._bgmWasPlayingBeforeHide = true;
+        this.bgmEl.pause();
+      }
+      if (this.ctx && this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+    } else {
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      if (this._bgmWasPlayingBeforeHide && this.bgmEl && this.bgmFaction && !this.muted) {
+        this._bgmWasPlayingBeforeHide = false;
+        this.bgmEl.play().catch(() => {});
+      }
     }
   }
 

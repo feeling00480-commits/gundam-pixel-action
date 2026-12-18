@@ -19,6 +19,10 @@ export const MAX_SHADOWS = 56;
 export const MAX_SCORCHES = 36;
 export const MAX_PARTICLES = 1600;
 
+function _cmpParticleDepth(a, b) {
+  return b._d - a._d;
+}
+
 // Shared GLSL snippet: World-locked 4x4 Bayer dithering, soft highlight compression V = m / (1 + 0.68m),
 // stepped cloud shadow field, and exact oblique orthographic projection.
 const COMMON_GLSL = /* glsl */ `
@@ -144,8 +148,11 @@ void main() {
     for (int i = 0; i < ${MAX_SCORCHES}; i++) {
       if (i >= uScorchCount) break;
       vec4 sc = uScorches[i];
-      float d = length(vWorldXY - sc.xy) / max(1.0, sc.z);
-      if (d < 1.0) {
+      vec2 ds = vWorldXY - sc.xy;
+      float sr = max(1.0, sc.z);
+      float d2 = dot(ds, ds);
+      if (d2 < sr * sr) {
+        float d = sqrt(d2) / sr;
         float n = fract(sin(dot(floor(wxy * 0.5), vec2(12.9898, 78.233))) * 43758.5453);
         float s = (1.0 - d) * sc.w * (0.75 + 0.45 * n);
         scorch = max(scorch, s);
@@ -182,9 +189,10 @@ void main() {
     if (i >= uLightCount) break;
     vec3 lpos = uLightPosRad[i].xyz;
     float lrad = uLightPosRad[i].w;
-    float d = length(vec3(vWorldXY, 0.0) - lpos);
-    if (d < lrad) {
-      float att = 1.0 - d / lrad;
+    vec3 dl = vec3(vWorldXY, 0.0) - lpos;
+    float d2 = dot(dl, dl);
+    if (d2 < lrad * lrad) {
+      float att = 1.0 - sqrt(d2) / lrad;
       att = att * att * uLightColInt[i].w;
       dynLight += uLightColInt[i].rgb * att;
     }
@@ -208,28 +216,37 @@ void main() {
     for (int i = 0; i < ${MAX_RIPPLES}; i++) {
       if (i >= uRippleCount) break;
       vec4 rp = uRipples[i];
-      float dist = length(vWorldXY - rp.xy);
-      float curR = rp.z * rp.w;
-      float band = abs(dist - curR);
-      float fade = (1.0 - rp.z);
-      if (band < 2.2 && fade > 0.02) {
-        waveSum += (1.0 - band / 2.2) * fade;
-      }
-      // Secondary inner concentric ring
-      float curR2 = max(0.0, (rp.z - 0.18) * rp.w * 0.85);
-      float band2 = abs(dist - curR2);
-      if (rp.z > 0.18 && band2 < 1.6) {
-        waveSum += (1.0 - band2 / 1.6) * fade * 0.65;
+      vec2 dr = vWorldXY - rp.xy;
+      float maxR = rp.w + 3.0;
+      float d2 = dot(dr, dr);
+      if (d2 < maxR * maxR) {
+        float dist = sqrt(d2);
+        float curR = rp.z * rp.w;
+        float band = abs(dist - curR);
+        float fade = (1.0 - rp.z);
+        if (band < 2.2 && fade > 0.02) {
+          waveSum += (1.0 - band / 2.2) * fade;
+        }
+        // Secondary inner concentric ring
+        float curR2 = max(0.0, (rp.z - 0.18) * rp.w * 0.85);
+        float band2 = abs(dist - curR2);
+        if (rp.z > 0.18 && band2 < 1.6) {
+          waveSum += (1.0 - band2 / 1.6) * fade * 0.65;
+        }
       }
     }
 
     // Continuous twin-vortex downwash ripples when mech hovers/boosts over water!
-    float dMech = length(vWorldXY - uMechDownwash.xy);
-    if (uMechDownwash.w > 0.05 && dMech < 52.0) {
-      float fall = (1.0 - dMech / 52.0) * uMechDownwash.w;
-      float rings = sin(dMech * 0.62 - uTime * 14.0) * 0.5 + 0.5;
-      float dual = sin(dMech * 0.38 - uTime * 10.5 + 1.5) * 0.5 + 0.5;
-      waveSum += step(0.68, rings * 0.65 + dual * 0.35) * fall * 1.15;
+    if (uMechDownwash.w > 0.05) {
+      vec2 dm = vWorldXY - uMechDownwash.xy;
+      float dm2 = dot(dm, dm);
+      if (dm2 < 2704.0) {
+        float dMech = sqrt(dm2);
+        float fall = (1.0 - dMech / 52.0) * uMechDownwash.w;
+        float rings = sin(dMech * 0.62 - uTime * 14.0) * 0.5 + 0.5;
+        float dual = sin(dMech * 0.38 - uTime * 10.5 + 1.5) * 0.5 + 0.5;
+        waveSum += step(0.68, rings * 0.65 + dual * 0.35) * fall * 1.15;
+      }
     }
 
     // Shoreline white-cyan foam + ripple crests
@@ -405,8 +422,9 @@ void main() {
     vec3 lpos = uLightPosRad[i].xyz;
     float lrad = uLightPosRad[i].w;
     vec3 toL = lpos - vWorldPos;
-    float d = length(toL);
-    if (d < lrad) {
+    float d2 = dot(toL, toL);
+    if (d2 < lrad * lrad) {
+      float d = sqrt(d2);
       float att = 1.0 - d / lrad;
       float lnd = max(0.22, dot(N, toL / max(0.001, d)));
       dynAcc += uLightColInt[i].rgb * (att * att * uLightColInt[i].w * lnd);
@@ -588,8 +606,9 @@ void main() {
     vec3 lpos = uLightPosRad[i].xyz;
     float lrad = uLightPosRad[i].w;
     vec3 toL = lpos - vWorldPos;
-    float d = length(toL);
-    if (d < lrad) {
+    float d2 = dot(toL, toL);
+    if (d2 < lrad * lrad) {
+      float d = sqrt(d2);
       float att = 1.0 - d / lrad;
       float lnd = max(0.28, dot(N, toL / max(0.001, d)));
       dynAcc += uLightColInt[i].rgb * (att * att * uLightColInt[i].w * lnd);
@@ -823,8 +842,9 @@ void main() {
     vec3 lpos = uLightPosRad[i].xyz;
     float lrad = uLightPosRad[i].w;
     vec3 toL = lpos - vWorldPos;
-    float d = length(toL);
-    if (d < lrad) {
+    float d2 = dot(toL, toL);
+    if (d2 < lrad * lrad) {
+      float d = sqrt(d2);
       float att = 1.0 - d / lrad;
       float lnd = max(0.28, dot(N, toL / max(0.001, d)));
       dynAcc += uLightColInt[i].rgb * (att * att * uLightColInt[i].w * lnd);
@@ -865,6 +885,7 @@ uniform vec2 uCam;
 uniform float uZoom;
 uniform vec2 uRes;
 uniform float uTime;
+uniform vec2 uGrassCull;
 
 uniform int uWindCount;
 uniform vec4 uWindPosRad[${MAX_WINDS}];   // xy = pos, z = radius, w = strength
@@ -879,6 +900,12 @@ out vec2 vBendDir;
 
 void main() {
   vec2 root = iBladePos.xy;
+  // GPU Early-Out Frustum Cull: immediately discard ~82% off-screen blades BEFORE sin/cos & wind loops!
+  vec2 relCam = abs(root - uCam);
+  if (relCam.x > uGrassCull.x || relCam.y > uGrassCull.y) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   float h = iBladePos.z;
   float clump = iBladePos.w;
   float phase = iBladePhase.x;
@@ -897,9 +924,10 @@ void main() {
     float wrad = uWindPosRad[i].z;
     float wstr = uWindPosRad[i].w;
     vec2 rel = root - wpos;
-    float dist = length(rel);
+    float d2 = dot(rel, rel);
 
-    if (dist < wrad && dist > 0.001) {
+    if (d2 < wrad * wrad && d2 > 0.000001) {
+      float dist = sqrt(d2);
       vec2 dir = rel / dist;
       float wType = uWindParams[i].x;
 
@@ -1014,9 +1042,10 @@ void main() {
     if (i >= uLightCount) break;
     vec3 lpos = uLightPosRad[i].xyz;
     float lrad = uLightPosRad[i].w;
-    float d = length(vWorldPos - lpos);
-    if (d < lrad) {
-      float att = 1.0 - d / lrad;
+    vec3 dl = vWorldPos - lpos;
+    float d2 = dot(dl, dl);
+    if (d2 < lrad * lrad) {
+      float att = 1.0 - sqrt(d2) / lrad;
       // Firelight catches upper tips strongly, keeps deep roots dark green
       float tipWeight = mix(0.18, 1.35, vT * vT);
       dynAcc += uLightColInt[i].rgb * (att * att * uLightColInt[i].w * tipWeight);
@@ -1270,6 +1299,7 @@ export class PixelRenderer {
       antialias: false,
       alpha: false,
       depth: false,
+      preserveDrawingBuffer: false,
       powerPreference: 'high-performance',
     });
     if (!gl) throw new Error('WebGL2 is required');
@@ -1345,7 +1375,7 @@ export class PixelRenderer {
 
     this.grassProg = createProgram(gl, GRASS_VS, GRASS_FS);
     this.grassU = getUniforms(gl, this.grassProg, [
-      'uCam', 'uZoom', 'uRes', 'uTime',
+      'uCam', 'uZoom', 'uRes', 'uTime', 'uGrassCull',
       'uSunDir', 'uSunColor', 'uShadowTint',
       'uWindCount', 'uWindPosRad', 'uWindParams',
       'uLightCount', 'uLightPosRad', 'uLightColInt',
@@ -1364,7 +1394,10 @@ export class PixelRenderer {
     this._initVfxAtlas();
     this.emptyVao = gl.createVertexArray();
 
-    // Reusable typed arrays for uniform uploads
+    // Reusable typed arrays for uniform & clearBuffer uploads (zero per-frame GC churn!)
+    this._clearBg = new Float32Array([0.09, 0.11, 0.14, 1.0]);
+    this._clearGbuf = new Float32Array([0.5, 0.5, 0.0, 0.0]);
+    this._clearDepth = new Float32Array([1.0]);
     this.lightPosRad = new Float32Array(MAX_LIGHTS * 4);
     this.lightColInt = new Float32Array(MAX_LIGHTS * 4);
     this.windPosRad = new Float32Array(MAX_WINDS * 4);
@@ -1551,6 +1584,7 @@ export class PixelRenderer {
     const {
       camX, camY, zoom, time, lighting,
       voxelDraws, lights, winds, ripples, shadows, scorches, mechDownwash, particles,
+      maxLights = MAX_LIGHTS, maxParticles = MAX_PARTICLES, grassDrawCount = this.grassCount,
     } = frame;
 
     // Snap camera to exact FBO texel increments for 100% shimmer-free 2D pixel-art stability!
@@ -1560,7 +1594,7 @@ export class PixelRenderer {
     const snapCamY = Math.round(camY / pxStepY) * pxStepY;
 
     // Pack uniform arrays
-    const lightCount = Math.min(MAX_LIGHTS, lights.length);
+    const lightCount = Math.min(MAX_LIGHTS, maxLights, lights.length);
     for (let i = 0; i < lightCount; i++) {
       const l = lights[i];
       this.lightPosRad[i * 4 + 0] = l.x;
@@ -1617,9 +1651,12 @@ export class PixelRenderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.viewport(0, 0, FBO_W, FBO_H);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-    gl.clearBufferfv(gl.COLOR, 0, new Float32Array([lighting.bg[0], lighting.bg[1], lighting.bg[2], 1.0]));
-    gl.clearBufferfv(gl.COLOR, 1, new Float32Array([0.5, 0.5, 0.0, 0.0]));
-    gl.clearBufferfv(gl.DEPTH, 0, new Float32Array([1.0]));
+    this._clearBg[0] = lighting.bg[0];
+    this._clearBg[1] = lighting.bg[1];
+    this._clearBg[2] = lighting.bg[2];
+    gl.clearBufferfv(gl.COLOR, 0, this._clearBg);
+    gl.clearBufferfv(gl.COLOR, 1, this._clearGbuf);
+    gl.clearBufferfv(gl.DEPTH, 0, this._clearDepth);
 
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
@@ -1679,7 +1716,9 @@ export class PixelRenderer {
 
     let hasTriMeshes = false;
     let hasTexMeshes = false;
-    for (const d of voxelDraws) {
+    let lastVaoA = null;
+    for (let i = 0; i < voxelDraws.length; i++) {
+      const d = voxelDraws[i];
       if (!d.mesh) continue;
       if (d.mesh.isTriMesh) { hasTriMeshes = true; continue; }
       if (d.mesh.isTexMesh) { hasTexMeshes = true; continue; }
@@ -1689,7 +1728,10 @@ export class PixelRenderer {
       gl.uniform1f(vu.uVoxelSize, d.voxelSize ?? d.mesh.scale);
       gl.uniform1f(vu.uExplode, d.explode || 0.0);
       gl.uniform1f(vu.uHitFlash, d.hitFlash || 0.0);
-      gl.bindVertexArray(d.mesh.vao);
+      if (lastVaoA !== d.mesh.vao) {
+        gl.bindVertexArray(d.mesh.vao);
+        lastVaoA = d.mesh.vao;
+      }
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, d.mesh.count);
     }
 
@@ -1742,7 +1784,12 @@ export class PixelRenderer {
       gl.uniform1i(tu.uTex, 0);
       gl.uniform1i(tu.uEmTex, 1);
 
-      for (const d of voxelDraws) {
+      let lastTex0 = null;
+      let lastTex1 = null;
+      let lastVaoC = null;
+      let lastForceEm = -1;
+      for (let i = 0; i < voxelDraws.length; i++) {
+        const d = voxelDraws[i];
         if (!d.mesh || !d.mesh.isTexMesh || !d.mesh.parts || d.mesh.parts.length === 0) continue;
         const m = d.mesh;
         gl.uniform3f(tu.uObjPos, d.x, d.y, d.z);
@@ -1762,32 +1809,53 @@ export class PixelRenderer {
         }
         gl.uniform1f(tu.uDetailLevel, m.detailLevel ?? 0.0);
         gl.uniform1f(tu.uHitFlash, d.hitFlash || 0.0);
-        const rt = d.rigTint || [0, 0, 0, 0];
+        const rt = d.rigTint;
         gl.uniform1i(tu.uGmShield, m.gmShield ? 1 : 0);
         gl.uniform1i(tu.uIronGun, m.ironGun ? 1 : 0);
-        gl.uniform4f(tu.uRigTint, rt[0], rt[1], rt[2], rt[3]);
+        if (rt) gl.uniform4f(tu.uRigTint, rt[0], rt[1], rt[2], rt[3]);
+        else gl.uniform4f(tu.uRigTint, 0, 0, 0, 0);
 
-        for (const pt of m.parts) {
+        const parts = m.parts;
+        for (let j = 0; j < parts.length; j++) {
+          const pt = parts[j];
           gl.uniform4fv(tu.uBaseColor, pt.baseColor);
-          gl.uniform1i(tu.uForceEmissive, pt.forceEmissive || 0);
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, pt.tex);
-          gl.activeTexture(gl.TEXTURE1);
-          gl.bindTexture(gl.TEXTURE_2D, pt.emTex);
-          gl.bindVertexArray(pt.vao);
+          const fEm = pt.forceEmissive || 0;
+          if (lastForceEm !== fEm) {
+            gl.uniform1i(tu.uForceEmissive, fEm);
+            lastForceEm = fEm;
+          }
+          if (lastTex0 !== pt.tex) {
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, pt.tex);
+            lastTex0 = pt.tex;
+          }
+          if (lastTex1 !== pt.emTex) {
+            gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D, pt.emTex);
+            lastTex1 = pt.emTex;
+          }
+          if (lastVaoC !== pt.vao) {
+            gl.bindVertexArray(pt.vao);
+            lastVaoC = pt.vao;
+          }
           gl.drawArrays(gl.TRIANGLES, 0, pt.count);
         }
       }
     }
 
     // ----------------- PASS 3: DIRECTIONAL GRASS SEA -----------------
-    if (this.grassVao && this.grassCount > 0) {
+    const activeGrass = Math.min(this.grassCount, grassDrawCount);
+    if (this.grassVao && activeGrass > 0) {
       gl.useProgram(this.grassProg);
       const gru = this.grassU;
+      const invZoom = 1.0 / Math.max(0.5, zoom);
+      const gCullX = LOGICAL_W * 0.55 * invZoom + 36.0;
+      const gCullY = (LOGICAL_H * 0.55 * invZoom) / SIN_E + 44.0;
       gl.uniform2f(gru.uCam, snapCamX, snapCamY);
       gl.uniform1f(gru.uZoom, zoom);
       gl.uniform2f(gru.uRes, LOGICAL_W, LOGICAL_H);
       gl.uniform1f(gru.uTime, time);
+      gl.uniform2f(gru.uGrassCull, gCullX, gCullY);
       gl.uniform3fv(gru.uSunDir, lighting.sunDir);
       gl.uniform3fv(gru.uSunColor, lighting.sunColor);
       gl.uniform3fv(gru.uShadowTint, lighting.shadowTint);
@@ -1799,18 +1867,20 @@ export class PixelRenderer {
       gl.uniform4fv(gru.uLightColInt, this.lightColInt);
 
       gl.bindVertexArray(this.grassVao);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 15, this.grassCount);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 15, activeGrass);
     }
 
     // ----------------- PASS 4: METAL SLUG SHARED-DEPTH PIXEL VFX -----------------
-    const pCount = Math.min(MAX_PARTICLES, particles.length);
+    const pCount = Math.min(MAX_PARTICLES, maxParticles, particles.length);
     if (pCount > 0) {
-      // Sort particles back-to-front by exact physical depth for clean alpha edges
-      particles.sort((a, b) => {
-        const da = -a.y * COS_E - a.z * SIN_E;
-        const db = -b.y * COS_E - b.z * SIN_E;
-        return db - da; // larger depth_away drawn first
-      });
+      // Precompute exact physical depth once and sort back-to-front with zero closure allocation
+      if (pCount > 1) {
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          p._d = -p.y * COS_E - p.z * SIN_E;
+        }
+        particles.sort(_cmpParticleDepth);
+      }
       for (let i = 0; i < pCount; i++) {
         const p = particles[i];
         const o = i * 12;
