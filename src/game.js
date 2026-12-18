@@ -908,6 +908,7 @@ const state = {
   autoFireMg: false,
   lastSkill23Time: -99,
   upgradeOpenTs: 0,
+  upgradePending: false,
   gameOver: false,
   countdownTimer: 0,
   goFlashTimer: 0,
@@ -1576,6 +1577,7 @@ function resetRun() {
   goOverlay.classList.remove('open');
 
   state.paused = false;
+  state.upgradePending = false;
   state.gameOver = false;
   state.shake = 0;
   state.hitstop = 0;
@@ -1750,6 +1752,7 @@ function resetRun() {
 }
 
 function openWaveUpgrade() {
+  if (upgOverlay.classList.contains('open') || state.gameOver || state.mode !== 'playing') return;
   state.paused = true;
   state.shake = 0;
   state.hitstop = 0;
@@ -1842,6 +1845,7 @@ function chooseUpgrade(index) {
   state.waveKills = 0;
   const tierExtra = getTierDiffRate() > 1.5 ? 2 : (getTierDiffRate() > 1.2 ? 1 : 0);
   state.waveQuota = 5 + (state.wave - 1) * (2 + tierExtra);
+  state.upgradePending = false;
   state.paused = false;
   upgOverlay.classList.remove('open');
   syncTouchUiVisibility();
@@ -2097,8 +2101,9 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
       }
       // Wait for Boss to be defeated too if a Boss is active on this wave!
       const bossAlive = state.activeBoss && state.activeBoss.hp > 0;
-      if (state.waveKills >= state.waveQuota && !bossAlive && !state.paused && !state.gameOver) {
-        delayedBlasts.push({ delay: 0.55, fn: () => { if (!state.gameOver && state.mode === 'playing') openWaveUpgrade(); } });
+      if (state.waveKills >= state.waveQuota && !bossAlive && !state.paused && !state.gameOver && !state.upgradePending) {
+        state.upgradePending = true;
+        delayedBlasts.push({ delay: 0.55, fn: () => { if (!state.gameOver && state.mode === 'playing' && state.upgradePending) openWaveUpgrade(); } });
       }
     }
 
