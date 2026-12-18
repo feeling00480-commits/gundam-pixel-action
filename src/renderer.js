@@ -1308,6 +1308,8 @@ export class PixelRenderer {
 
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.fboW = FBO_W;
+    this.fboH = FBO_H;
 
     // 2. Compile shader programs
     this.groundProg = createProgram(gl, GROUND_VS, GROUND_FS);
@@ -1529,8 +1531,23 @@ export class PixelRenderer {
     gl.bindVertexArray(null);
   }
 
+  resizeFbo() {
+    if (this.fboW === FBO_W && this.fboH === FBO_H) return;
+    const gl = this.gl;
+    this.fboW = FBO_W;
+    this.fboH = FBO_H;
+    gl.bindTexture(gl.TEXTURE_2D, this.sceneTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, FBO_W, FBO_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindTexture(gl.TEXTURE_2D, this.gbufTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, FBO_W, FBO_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindTexture(gl.TEXTURE_2D, this.depthTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, FBO_W, FBO_H, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+  }
+
   render(frame) {
     const gl = this.gl;
+    if (this.fboW !== FBO_W || this.fboH !== FBO_H) this.resizeFbo();
     const {
       camX, camY, zoom, time, lighting,
       voxelDraws, lights, winds, ripples, shadows, scorches, mechDownwash, particles,

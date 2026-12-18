@@ -1,14 +1,21 @@
 // Core math, deterministic PRNG, value/fbm noise, and oblique 2.5D projection constants
 
 // Logical camera view span in world units (keeps tactical framing & world coordinates consistent)
-export const LOGICAL_W = 640;
+export let LOGICAL_W = 640;
 export const LOGICAL_H = 360;
 
-// Crisp 2D Pixel-Art offscreen framebuffer (800x450, 16:9, NEAREST upscaled + pixel-snapped camera!)
-// Gives authentic Metal Slug / Front Mission / lucianlamp 2D pixel-art sprites from clean Sculta 3D models,
-// while HUD & UI text render independently at sharp native resolution!
-export const FBO_W = 800;
+// Crisp 2D Pixel-Art offscreen framebuffer (dynamically adapts width to match phone/tablet/PC aspect ratio!)
+export let FBO_W = 800;
 export const FBO_H = 450;
+
+export function setViewportAspect(aspect) {
+  const a = clamp(Number.isFinite(aspect) ? aspect : (16 / 9), 1.15, 2.5);
+  const nextW = Math.max(512, Math.round((FBO_H * a) / 2) * 2);
+  if (nextW === FBO_W) return false;
+  FBO_W = nextW;
+  LOGICAL_W = LOGICAL_H * (FBO_W / FBO_H);
+  return true;
+}
 
 // World arena dimensions (+50% expanded ruined urban district: 1536x1536 -> 2.25x area!)
 export const WORLD_W = 1536;

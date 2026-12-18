@@ -6,7 +6,7 @@ import { drawMotion, pose, combatPose, strikes } from './motion.js';
 // - Armored Vehicles: M61A5 Type-61 5+ (EFSF) & HT-01B Magella Attack (ZEON)!
 
 import {
-  LOGICAL_W, LOGICAL_H, FBO_W, FBO_H, WORLD_W, WORLD_H,
+  LOGICAL_W, LOGICAL_H, FBO_W, FBO_H, WORLD_W, WORLD_H, setViewportAspect,
   clamp, lerp, wrapAngle, lerpAngle, buildRot3, transformVec3,
   screenToWorld, worldToScreen,
 } from './math.js';
@@ -367,13 +367,20 @@ function getDefaultZoom() {
 function resizeViewports() {
   const vw = window.visualViewport ? Math.round(window.visualViewport.width) : window.innerWidth;
   const vh = window.visualViewport ? Math.round(window.visualViewport.height) : window.innerHeight;
-  const aspect = 16 / 9;
-  if (vw / vh > aspect) {
+  const rawAspect = vw / Math.max(1, vh);
+  const clampedAspect = clamp(rawAspect, 1.15, 2.5);
+  setViewportAspect(clampedAspect);
+
+  if (rawAspect > 2.5) {
     viewCssH = vh;
-    viewCssW = Math.floor(vh * aspect);
-  } else {
+    viewCssW = Math.floor(vh * 2.5);
+  } else if (rawAspect < 1.15) {
     viewCssW = vw;
-    viewCssH = Math.floor(vw / aspect);
+    viewCssH = Math.floor(vw / 1.15);
+  } else {
+    // 100% edge-to-edge full screen across all modern phones (19.5:9 / 20:9), tablets (4:3 / 16:10), and PCs (16:9 / 21:9)!
+    viewCssW = vw;
+    viewCssH = vh;
   }
   viewDpr = Math.min(2, window.devicePixelRatio || 1);
 
@@ -381,6 +388,7 @@ function resizeViewports() {
   glCanvas.height = FBO_H;
   glCanvas.style.width = `${viewCssW}px`;
   glCanvas.style.height = `${viewCssH}px`;
+  if (typeof renderer !== 'undefined' && renderer) renderer.resizeFbo();
 
   hudCanvas.width = Math.round(viewCssW * viewDpr);
   hudCanvas.height = Math.round(viewCssH * viewDpr);
@@ -821,6 +829,7 @@ const state = {
   touchFire3: false,
   touchSubHeld: false,
   touchJumpHeld: false,
+  autoFireMg: false,
   gameOver: false,
   countdownTimer: 0,
   goFlashTimer: 0,
@@ -1487,6 +1496,7 @@ function resetRun() {
   state.goFlashTimer = 0;
   state.keys.clear();
   clearTouchInputs();
+  state.autoFireMg = false;
   state.mouseDownL = false;
   state.mouseDownR = false;
   syncTouchUiVisibility();
@@ -2485,11 +2495,61 @@ function bindTouchBtn(el, onDown, onUp) {
   el.addEventListener('pointercancel', release);
 }
 
-bindTouchBtn(tbtnW1, () => {
-  mech.weapon = 1;
-  state.touchFire1 = true;
-  if (state.countdownTimer <= 0 && getActiveUnit().beam) state.beamClick = true;
-}, () => { state.touchFire1 = false; });
+// [1] Primary Weapon with Drag-Down Auto-Fire Toggle for MG/Gatling units!
+if (tbtnW1) {
+  let w1Pid = null;
+  let w1StartY = 0;
+  let w1StartTs = 0;
+  let w1Toggled = false;
+  let w1PrevWeapon = 1;
+
+  tbtnW1.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    sfx.unlock();
+    if (state.mode !== 'playing' || state.paused || state.gameOver) return;
+    w1Pid = e.pointerId;
+    w1StartY = e.clientY;
+    w1StartTs = performance.now();
+    w1Toggled = false;
+    w1PrevWeapon = mech.weapon;
+    try { tbtnW1.setPointerCapture(e.pointerId); } catch {}
+    tbtnW1.classList.add('pressed');
+    mech.weapon = 1;
+    state.touchFire1 = true;
+    if (state.countdownTimer <= 0 && getActiveUnit().beam) state.beamClick = true;
+  });
+
+  tbtnW1.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== w1Pid) return;
+    if (getActiveUnit().beam) return; // Drag-down auto-fire is for MG / Gatling units
+    const dy = e.clientY - w1StartY;
+    tbtnW1.classList.toggle('pulling', dy >= 10 && !w1Toggled);
+    if (dy >= 24 && !w1Toggled) {
+      w1Toggled = true;
+      tbtnW1.classList.remove('pulling');
+      state.autoFireMg = !state.autoFireMg;
+      sfx.playHitClank();
+      updateTouchButtonsUi();
+    }
+  });
+
+  const endW1 = (e) => {
+    if (w1Pid !== null && e.pointerId !== w1Pid) return;
+    const elapsed = performance.now() - w1StartTs;
+    w1Pid = null;
+    tbtnW1.classList.remove('pressed', 'pulling');
+    state.touchFire1 = false;
+    // Quick tap on already-active Weapon 1 turns Auto-Fire OFF cleanly
+    if (!w1Toggled && state.autoFireMg && w1PrevWeapon === 1 && elapsed < 240) {
+      state.autoFireMg = false;
+      sfx.playHitClank();
+      updateTouchButtonsUi();
+    }
+  };
+  tbtnW1.addEventListener('pointerup', endW1);
+  tbtnW1.addEventListener('pointercancel', endW1);
+}
 
 bindTouchBtn(tbtnW2, () => {
   mech.weapon = 2;
@@ -2528,9 +2588,13 @@ function updateTouchButtonsUi() {
   if (!touchControlsEl || !touchControlsEl.classList.contains('active')) return;
   const unit = getActiveUnit();
 
-  // [1] Primary Weapon (numeric ammo or reload timer)
+  // [1] Primary Weapon (numeric ammo or reload timer + rotating white ring when Auto-MG is ON)
+  const isAutoMg = state.autoFireMg && !unit.beam;
   if (tbtnW1Sub) tbtnW1Sub.textContent = mech.reloadTimer > 0 ? `${mech.reloadTimer.toFixed(1)}s` : `${mech.ammo}`;
-  if (tbtnW1) tbtnW1.classList.toggle('equipped', mech.weapon === 1);
+  if (tbtnW1) {
+    tbtnW1.classList.toggle('equipped', mech.weapon === 1);
+    tbtnW1.classList.toggle('auto-fire', isAutoMg);
+  }
 
   // [2] Melee (pure icon, empty badge unless mid-combo)
   if (tbtnW2Sub) tbtnW2Sub.textContent = mech.axeSwingTime > 0 ? `${mech.axeComboStep + 1}/3` : '';
@@ -3319,11 +3383,13 @@ function update(dt) {
   mech.pitch = lerp(mech.pitch, clamp(-fwdDot * 0.22 - (wantsHover ? 0.16 : 0), -0.34, 0.20), Math.min(1, dt * 8.5));
   mech.roll = lerp(mech.roll, clamp(rightDot * 0.20, -0.26, 0.26), Math.min(1, dt * 8.5));
 
+  const autoMgShouldFire = state.autoFireMg && !getActiveUnit().beam && mech.weapon === 1 &&
+    state.lockedTarget && state.lockedTarget.isEnemy && state.lockedTarget.hp > 0;
   if((state.mouseDownR || state.touchSubHeld) && !playerIncap && getActiveUnit().vulcan) fireVulcan();
   if (getActiveUnit().beam && mech.weapon===1) {
     if((state.beamClick || state.touchFire1) && !playerIncap && mech.fireCooldown<=0 && !mech.salvoTime) firePrimary();
-  } else if ((state.mouseDownL || state.touchFire1 || state.touchFire2 || state.touchFire3) && !playerIncap) {
-    if (mech.weapon === 1 && mech.fireCooldown <= 0 && (state.mouseDownL || state.touchFire1)) firePrimary();
+  } else if ((state.mouseDownL || state.touchFire1 || state.touchFire2 || state.touchFire3 || autoMgShouldFire) && !playerIncap) {
+    if (mech.weapon === 1 && mech.fireCooldown <= 0 && (state.mouseDownL || state.touchFire1 || autoMgShouldFire)) firePrimary();
     else if (mech.weapon === 2 && mech.axeCooldown <= 0 && mech.axeSwingTime <= 0 && (state.mouseDownL || state.touchFire2)) triggerMeleeCombo();
     else if (mech.weapon === 3 && mech.specialCooldown <= 0 && (state.mouseDownL || state.touchFire3)) fireSpecialWeapon();
   }
