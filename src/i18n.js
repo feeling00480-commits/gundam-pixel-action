@@ -124,6 +124,8 @@ const DICT = {
     'touch.slash': '斬擊',
     'touch.airdrop': '空投',
     'touch.boost': '推進',
+    'rotate.title': '請將裝置轉為橫向遊玩',
+    'rotate.sub': 'ROTATE DEVICE TO LANDSCAPE',
 
     'light.0': '暖金夕陽',
     'light.1': '陰鬱鉛灰',
@@ -336,6 +338,8 @@ const DICT = {
     'touch.slash': '斬撃',
     'touch.airdrop': '投下',
     'touch.boost': 'ブースト',
+    'rotate.title': '端末を横向きにしてプレイしてください',
+    'rotate.sub': 'ROTATE DEVICE TO LANDSCAPE',
 
     'light.0': '夕焼けゴールド',
     'light.1': '曇天グレー',
@@ -543,6 +547,8 @@ const DICT = {
     'touch.slash': 'SLASH',
     'touch.airdrop': 'DROP',
     'touch.boost': 'BOOST',
+    'rotate.title': 'ROTATE DEVICE TO LANDSCAPE',
+    'rotate.sub': 'LANDSCAPE ORIENTATION RECOMMENDED',
 
     'light.0': 'Warm Sunset',
     'light.1': 'Overcast Gray',

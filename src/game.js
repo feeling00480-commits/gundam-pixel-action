@@ -359,9 +359,14 @@ let viewCssW = 1280;
 let viewCssH = 720;
 let viewDpr = 1;
 
+function getDefaultZoom() {
+  const compact = window.innerWidth < 960 || window.innerHeight < 580 || isTouchUiEnabled();
+  return compact ? 1.3 : 1.2;
+}
+
 function resizeViewports() {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
+  const vw = window.visualViewport ? Math.round(window.visualViewport.width) : window.innerWidth;
+  const vh = window.visualViewport ? Math.round(window.visualViewport.height) : window.innerHeight;
   const aspect = 16 / 9;
   if (vw / vh > aspect) {
     viewCssH = vh;
@@ -383,6 +388,8 @@ function resizeViewports() {
   hudCanvas.style.height = `${viewCssH}px`;
 }
 window.addEventListener('resize', resizeViewports);
+window.addEventListener('orientationchange', () => setTimeout(resizeViewports, 80));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', resizeViewports);
 resizeViewports();
 
 // ======================== UPLOAD ALL 6 MASTER-GRADE VOXEL UNITS ========================
@@ -1159,9 +1166,11 @@ function startGameWithFaction(factionId, unitId = null) {
   state.faction = unit.faction;
   state.unitId = unit.id;
   state.mode = 'playing';
-  state.targetZoom = 1.0;
-  btnZoom.textContent = t('set.zoom_btn', { val: '1.0' });
-  btnZoom.classList.remove('active');
+  state.targetZoom = getDefaultZoom();
+  state.zoom = state.targetZoom;
+  try { screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch {}
+  btnZoom.textContent = t('set.zoom_btn', { val: state.targetZoom.toFixed(1) });
+  btnZoom.classList.toggle('active', state.targetZoom > 1.25);
 
   const fac = FACTIONS[state.faction];
   const wl = getLocalizedWeaponLabel(unit);
@@ -2342,11 +2351,12 @@ window.addEventListener('mouseup', (e) => {
 glCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function toggleZoom() {
-  if (state.targetZoom < 1.2) state.targetZoom = 1.5;
-  else if (state.targetZoom < 1.9) state.targetZoom = 2.1;
+  if (state.targetZoom < 1.1) state.targetZoom = 1.2;
+  else if (state.targetZoom < 1.35) state.targetZoom = 1.5;
+  else if (state.targetZoom < 1.8) state.targetZoom = 2.0;
   else state.targetZoom = 1.0;
   btnZoom.textContent = t('set.zoom_btn', { val: state.targetZoom.toFixed(1) });
-  btnZoom.classList.toggle('active', state.targetZoom > 1.1);
+  btnZoom.classList.toggle('active', state.targetZoom > 1.25);
 }
 function cycleLighting() {
   state.lightPresetIdx = (state.lightPresetIdx + 1) % LIGHTING_PRESETS.length;
@@ -5016,9 +5026,16 @@ function drawHud(frame) {
     ctx.fillText(tag, sx + r + 12, sy + 2);
   }
 
+  // Screen-Space HUD Chrome: Scale cleanly with viewport so Phone/Tablet NEVER overflows or collides!
+  const hudScale = clamp(Math.min(viewCssW / 1280, viewCssH / 720), 0.42, 1.15);
+  const hudW = viewCssW / hudScale;
+  const hudH = viewCssH / hudScale;
+  ctx.save();
+  ctx.scale(hudScale, hudScale);
+
   // Top-Center Monochrome Pixel Wave Box + Active BOSS Pixel Portrait Health Bar!
   const wBoxW = 290;
-  const wBoxX = Math.round(viewCssW * 0.5 - wBoxW * 0.5);
+  const wBoxX = Math.round(hudW * 0.5 - wBoxW * 0.5);
   drawPixelBox(ctx, wBoxX, 12, wBoxW, 32, '#0c1016', '#dce4ee', '#19212c');
   ctx.font = '900 13px Consolas, "Microsoft JhengHei", monospace';
   ctx.fillStyle = '#ffffff';
@@ -5033,7 +5050,7 @@ function drawHud(frame) {
   if (state.activeBoss && state.activeBoss.hp > 0) {
     const b = state.activeBoss;
     const bw = 400, bh = 46;
-    const bxx = Math.round(viewCssW * 0.5 - bw * 0.5);
+    const bxx = Math.round(hudW * 0.5 - bw * 0.5);
     const byy = 50;
     drawPixelBox(ctx, bxx, byy, bw, bh, b.isMegaBoss ? '#240f16' : '#1c1216', b.isMegaBoss ? '#ffbe3d' : '#ff4757');
     const bPort = getPixelPortrait(b.portraitKey);
@@ -5060,7 +5077,7 @@ function drawHud(frame) {
     ctx.globalAlpha = a;
     ctx.font = '700 14px Consolas, "Microsoft JhengHei", monospace';
     const tw = Math.ceil(ctx.measureText(state.waveBannerText).width) + 32;
-    const bxx = Math.round(viewCssW * 0.5 - tw * 0.5);
+    const bxx = Math.round(hudW * 0.5 - tw * 0.5);
     const byy = (state.activeBoss && state.activeBoss.hp > 0) ? 104 : 50;
     drawPixelBox(ctx, bxx, byy, tw, 32, '#171f28', '#f5a83d');
     ctx.fillStyle = '#ffe29c';
@@ -5071,8 +5088,8 @@ function drawHud(frame) {
   // White-Text Battle Start & 3-Second Countdown Overlay
   if (state.countdownTimer > 0 || state.goFlashTimer > 0) {
     ctx.save();
-    const cx = Math.round(viewCssW * 0.5);
-    const cy = Math.round(viewCssH * 0.42);
+    const cx = Math.round(hudW * 0.5);
+    const cy = Math.round(hudH * 0.42);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
@@ -5115,10 +5132,10 @@ function drawHud(frame) {
   // Enlarged Monochrome Pixel-Military Bottom Combat Console
   // When Touch UI is active, dock compact Portrait + AP + Thruster to Top-Left so both thumbs have zero overlap!
   const touchHudMode = isTouchUiEnabled();
-  const barW = touchHudMode ? Math.min(320, Math.round(viewCssW * 0.42)) : Math.min(936, Math.round(viewCssW - 24));
+  const barW = touchHudMode ? 316 : Math.min(936, Math.round(hudW - 24));
   const barH = touchHudMode ? 84 : 94;
-  const bx = touchHudMode ? 12 : Math.round(viewCssW * 0.5 - barW * 0.5);
-  const by = touchHudMode ? 12 : (viewCssH - barH - 12);
+  const bx = touchHudMode ? 12 : Math.round(hudW * 0.5 - barW * 0.5);
+  const by = touchHudMode ? 12 : (hudH - barH - 12);
 
   drawPixelBox(ctx, bx, by, barW, barH, '#0c1016', mech.overheated ? '#ff4d4d' : '#dce4ee', '#18202b');
   // Subtle 2px pixel scanlines across console interior
@@ -5178,6 +5195,7 @@ function drawHud(frame) {
   drawPixelGauge(ctx, gx, by + (touchHudMode ? 65 : 72), gw, touchHudMode ? 9 : 11, boostRatio, mech.overheated ? '#e8483c' : (mech.isHovering ? '#ffffff' : '#9ab4cc'), 20);
 
   if (touchHudMode) {
+    ctx.restore();
     updateTouchButtonsUi();
     ctx.restore();
     return;
@@ -5285,6 +5303,7 @@ function drawHud(frame) {
   ctx.fillText(vulcan ? '∞' : misReady ? 'READY' : `CD ${subCd.toFixed(1)}s`, s4X + 9, slotY + 44);
   drawPixelGauge(ctx, s4X + 9, slotY + 54, slotW - 18, 9, misRatio, misReady ? '#ffffff' : '#6e7c8c', 10);
 
+  ctx.restore();
   updateTouchButtonsUi();
   ctx.restore();
 }
