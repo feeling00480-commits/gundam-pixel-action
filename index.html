@@ -1,0 +1,1096 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>機動戦士ガンダム MOBILE SUIT GUNDAM</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #080b0f;
+      font-family: "Consolas", "Microsoft JhengHei", "Segoe UI", monospace;
+      color: #e6edf4;
+      -webkit-font-smoothing: antialiased;
+    }
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #070a0e;
+      cursor: default;
+    }
+    #stage.playing { cursor: none; }
+    #gl-canvas {
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      background: #171c24;
+      box-shadow: 0 0 0 2px #2b3540, 0 0 48px rgba(0, 0, 0, 0.9);
+    }
+    #hud-canvas {
+      position: absolute;
+      pointer-events: none;
+    }
+
+    /* Authentic Stepped Retro-Military Pixel-Art Panels */
+    .pixel-panel {
+      position: fixed;
+      background: #11161df0;
+      border: 2px solid #596c7d;
+      box-shadow:
+        inset 0 0 0 2px #1c2530,
+        0 0 0 2px #090c10,
+        4px 4px 0 0 rgba(0, 0, 0, 0.65);
+      padding: 8px 12px;
+      font-size: 12px;
+      line-height: 1.5;
+      letter-spacing: 0.04em;
+      pointer-events: auto;
+    }
+    .hidden-hud { display: none !important; }
+
+    #top-left {
+      top: 12px;
+      left: 12px;
+      z-index: 20;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 12px 6px 6px;
+      border-left: 4px solid #6ec288;
+    }
+    #hud-portrait {
+      width: 52px;
+      height: 52px;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      border: 2px solid #5b7268;
+      background: #0d1410;
+      flex-shrink: 0;
+    }
+    #top-left .title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #a2ebb6;
+      letter-spacing: 0.08em;
+      text-shadow: 2px 2px 0 #090d11;
+    }
+    #top-left .sub {
+      color: #a6b6c7;
+      font-size: 11px;
+      margin-top: 2px;
+    }
+    #top-right {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      gap: 8px;
+      flex-wrap: nowrap;
+      justify-content: flex-end;
+    }
+    .px-btn {
+      background: #151c25;
+      border: 2px solid #56687a;
+      box-shadow:
+        inset 0 -2px 0 0 #0c1016,
+        inset 0 2px 0 0 #263240,
+        0 0 0 2px #090c10,
+        3px 3px 0 0 rgba(0, 0, 0, 0.6);
+      color: #dde8f2;
+      padding: 6px 11px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 0.04em;
+      text-shadow: 1px 1px 0 #090c10;
+    }
+    .px-btn:hover {
+      border-color: #f0ae4a;
+      background: #202a36;
+      color: #fff3d6;
+    }
+    .px-btn:active {
+      transform: translate(1px, 1px);
+      box-shadow: 0 0 0 2px #090c10, 1px 1px 0 0 rgba(0, 0, 0, 0.7);
+    }
+    .px-btn.active {
+      background: #3b2a17;
+      border-color: #f5b349;
+      color: #ffe39e;
+      box-shadow:
+        inset 0 -2px 0 0 #24190c,
+        inset 0 2px 0 0 #593f21,
+        0 0 0 2px #090c10,
+        3px 3px 0 0 rgba(0, 0, 0, 0.6);
+    }
+    #bottom-right {
+      bottom: 12px;
+      right: 12px;
+      z-index: 20;
+      pointer-events: none;
+      color: #b4c3d4;
+      font-size: 11px;
+      text-align: right;
+    }
+    #bottom-right kbd {
+      display: inline-block;
+      padding: 0 5px;
+      margin: 0 2px;
+      border: 2px solid #5a6c7e;
+      background: #1a232e;
+      box-shadow: inset 0 -1px 0 #0b0f14;
+      color: #f7dba3;
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    #perf {
+      position: fixed;
+      bottom: 12px;
+      left: 12px;
+      z-index: 20;
+      pointer-events: none;
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      color: #9cb0c4;
+      background: #10151ce8;
+      border: 2px solid #445363;
+      box-shadow: 0 0 0 2px #090c10, 3px 3px 0 0 rgba(0, 0, 0, 0.6);
+      padding: 5px 9px;
+    }
+
+    /* Retro-Military Pixel-Art Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background:
+        repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0.22) 0px,
+          rgba(0, 0, 0, 0.22) 2px,
+          rgba(8, 12, 18, 0.70) 2px,
+          rgba(8, 12, 18, 0.70) 4px
+        );
+      cursor: default;
+    }
+    .modal-backdrop.open { display: flex; }
+    /* Unified Monochrome Pixel-Art Military Modals (Matches 08th MS Team White Stencil Cover) */
+    .modal-box {
+      width: min(860px, 94vw);
+      background:
+        repeating-linear-gradient(
+          0deg,
+          rgba(255, 255, 255, 0.025) 0px,
+          rgba(255, 255, 255, 0.025) 2px,
+          rgba(0, 0, 0, 0) 2px,
+          rgba(0, 0, 0, 0) 4px
+        ),
+        #0c1016f2;
+      border: 4px solid #dce4ee;
+      box-shadow:
+        inset 0 0 0 4px #18202b,
+        inset 0 0 0 6px #06090d,
+        0 0 0 4px #06090d,
+        8px 8px 0 0 rgba(0, 0, 0, 0.86);
+      padding: 28px 30px;
+      text-align: center;
+      position: relative;
+    }
+    .modal-header-bar {
+      display: inline-block;
+      background: #141a22;
+      border: 3px solid #ffffff;
+      box-shadow: 0 0 0 2px #06090d, 4px 4px 0 0 #06090d;
+      padding: 6px 24px;
+      margin-bottom: 16px;
+      font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", Consolas, monospace;
+      font-size: 20px;
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: 0.18em;
+      text-shadow: 2px 2px 0 #05080c;
+    }
+    .modal-sub {
+      font-size: 13px;
+      color: #b4beca;
+      margin-bottom: 18px;
+      line-height: 1.5;
+    }
+
+    /* Title Menu — Official 08th MS Team White Stencil Logo + Matching Vertical Menu */
+    #title-overlay {
+      background:
+        radial-gradient(circle at 50% 48%, rgba(6, 10, 15, 0.34) 0%, rgba(4, 7, 11, 0.72) 100%);
+    }
+    .title-clean-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+    }
+    .title-logo-img {
+      width: min(680px, 82vw);
+      height: auto;
+      display: block;
+      margin-bottom: 36px;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      filter:
+        drop-shadow(4px 4px 0 #05080c)
+        drop-shadow(-1px -1px 0 #05080c)
+        drop-shadow(0 0 22px rgba(0, 0, 0, 0.72));
+      pointer-events: none;
+    }
+    .title-vertical-menu {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .title-menu-item {
+      background: transparent;
+      border: none;
+      color: #ffffff;
+      font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", "Yu Gothic", "Noto Sans TC", sans-serif;
+      font-size: clamp(26px, 2.7vw, 34px);
+      font-weight: 900;
+      letter-spacing: 0.26em;
+      padding: 8px 42px;
+      cursor: pointer;
+      text-shadow:
+        3px 3px 0 #05080c,
+        -1px -1px 0 #05080c,
+        1px -1px 0 #05080c,
+        -1px 1px 0 #05080c,
+        0 0 16px rgba(0, 0, 0, 0.85);
+      transition: transform 0.12s ease, opacity 0.12s ease, text-shadow 0.12s ease;
+      position: relative;
+      opacity: 0.94;
+    }
+    .title-menu-item::before {
+      content: "▶";
+      position: absolute;
+      left: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      opacity: 0;
+      color: #ffffff;
+      font-size: 18px;
+      text-shadow: 2px 2px 0 #05080c;
+      transition: opacity 0.12s ease;
+    }
+    .title-menu-item::after {
+      content: "";
+      position: absolute;
+      left: 36px;
+      right: 42px;
+      bottom: 2px;
+      height: 3px;
+      background: #ffffff;
+      box-shadow: 2px 2px 0 #05080c;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+    .title-menu-item:hover {
+      opacity: 1;
+      color: #ffffff;
+      transform: scale(1.05);
+      text-shadow:
+        3px 3px 0 #05080c,
+        -1px -1px 0 #05080c,
+        0 0 18px rgba(255, 255, 255, 0.65);
+    }
+    .title-menu-item:hover::before,
+    .title-menu-item:hover::after {
+      opacity: 1;
+    }
+
+    /* Step 1: Faction Emblem Select (Monochrome Pixel Military Style) */
+    #faction-overlay .modal-box {
+      width: min(920px, 94vw);
+      padding: 34px 38px 30px;
+    }
+    .emblem-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 26px;
+      margin: 14px 0 26px;
+    }
+    .emblem-card {
+      background: #11161e;
+      border: 3px solid #687686;
+      box-shadow:
+        inset 0 -4px 0 0 #090c11,
+        inset 0 4px 0 0 #202a36,
+        0 0 0 3px #06090d,
+        6px 6px 0 0 rgba(0, 0, 0, 0.82);
+      padding: 24px 22px 20px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      transition: transform 0.1s steps(2), border-color 0.1s steps(2), background 0.1s steps(2);
+    }
+    .emblem-card:hover {
+      border-color: #ffffff;
+      background: #1a222d;
+      transform: translate(-3px, -3px);
+      box-shadow:
+        inset 0 -4px 0 0 #0e131b,
+        inset 0 4px 0 0 #2e3b4c,
+        0 0 0 3px #06090d,
+        9px 9px 0 0 rgba(0, 0, 0, 0.88);
+    }
+    .emblem-img {
+      width: 288px;
+      height: 180px;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      border: 3px solid #06090d;
+      box-shadow: 0 0 0 2px #8a98a8, 4px 4px 0 rgba(0, 0, 0, 0.7);
+      background: #0a0d12;
+      object-fit: cover;
+    }
+    .emblem-card:hover .emblem-img {
+      box-shadow: 0 0 0 2px #ffffff, 4px 4px 0 rgba(0, 0, 0, 0.78);
+    }
+    .emblem-title {
+      font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 0.20em;
+      color: #ffffff;
+      text-shadow: 3px 3px 0 #05080c;
+    }
+    .emblem-sub {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: #aeb8c4;
+    }
+
+    /* Step 2: Unit Select Cards (Monochrome Pixel Military Style) */
+    #unit-overlay .modal-box {
+      width: min(980px, 94vw);
+      padding: 32px 36px 28px;
+    }
+    #unit-overlay .modal-box { max-height:94vh; overflow:auto; }
+    #unit-group-efsf .faction-card { padding:14px; gap:14px; }
+    #unit-group-efsf .faction-portrait { width:96px; height:96px; }
+    @media (max-width: 900px) {
+      #unit-group-efsf { grid-template-columns:1fr; }
+    }
+    .faction-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 22px;
+      margin: 12px 0 24px;
+    }
+    .faction-grid.hidden-group { display: none; }
+    .faction-card {
+      background: #11161e;
+      border: 3px solid #687686;
+      box-shadow:
+        inset 0 -4px 0 0 #090c11,
+        inset 0 4px 0 0 #202a36,
+        0 0 0 3px #06090d,
+        6px 6px 0 0 rgba(0, 0, 0, 0.82);
+      padding: 20px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      gap: 18px;
+      align-items: center;
+      transition: transform 0.1s steps(2), border-color 0.1s steps(2), background 0.1s steps(2);
+    }
+    .faction-card:hover {
+      border-color: #ffffff;
+      background: #1a222d;
+      transform: translate(-3px, -3px);
+      box-shadow:
+        inset 0 -4px 0 0 #0e131b,
+        inset 0 4px 0 0 #2e3b4c,
+        0 0 0 3px #06090d,
+        9px 9px 0 0 rgba(0, 0, 0, 0.88);
+    }
+    .faction-portrait {
+      width: 124px;
+      height: 124px;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      border: 3px solid #8a98a8;
+      box-shadow: 0 0 0 2px #06090d, 4px 4px 0 rgba(0, 0, 0, 0.72);
+      background: #0a0d12;
+      flex-shrink: 0;
+    }
+    .faction-card:hover .faction-portrait {
+      border-color: #ffffff;
+    }
+    .faction-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      padding: 2px 8px;
+      margin-bottom: 8px;
+      color: #ffffff;
+      background: #1c2430;
+      border: 2px solid #b4c0ce;
+      box-shadow: 2px 2px 0 #06090d;
+    }
+    .faction-name {
+      font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      color: #ffffff;
+      margin-bottom: 8px;
+      text-shadow: 2px 2px 0 #05080c;
+    }
+    .unit-stats {
+      white-space: pre-line;
+      color: #b4e5fb;
+      font: bold 12px/1.6 Consolas, "Microsoft JhengHei", monospace;
+      margin-bottom: 6px;
+    }
+    .faction-desc {
+      font-size: 12.5px;
+      color: #c2cbd6;
+      line-height: 1.65;
+    }
+    .faction-desc .boss-tag {
+      color: #ffffff;
+      font-weight: 700;
+    }
+    .px-back-btn {
+      background: #121820;
+      border: 3px solid #9aa8b8;
+      box-shadow: inset 0 -3px 0 0 #080b10, inset 0 3px 0 0 #242f3d, 0 0 0 2px #06090d, 4px 4px 0 0 rgba(0, 0, 0, 0.75);
+      color: #ffffff;
+      padding: 10px 28px;
+      font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", monospace;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      cursor: pointer;
+      text-shadow: 2px 2px 0 #05080c;
+    }
+    .px-back-btn:hover {
+      border-color: #ffffff;
+      background: #1e2733;
+      transform: translate(-1px, -1px);
+    }
+
+    /* ESC In-Battle Pause Menu (Matches 08th MS Team White Stencil Title Style) */
+    #pause-overlay {
+      background:
+        repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0.22) 0px,
+          rgba(0, 0, 0, 0.22) 2px,
+          rgba(5, 8, 12, 0.72) 2px,
+          rgba(5, 8, 12, 0.72) 4px
+        );
+    }
+    .pause-box {
+      width: min(560px, 92vw);
+      padding: 36px 40px 32px;
+    }
+    .pause-menu-list {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .pause-menu-list.hidden-group { display: none; }
+    .pause-item {
+      background: transparent;
+      border: none;
+      color: #ffffff;
+      font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 0.24em;
+      padding: 8px 38px;
+      cursor: pointer;
+      text-shadow: 3px 3px 0 #05080c, -1px -1px 0 #05080c;
+      position: relative;
+      opacity: 0.9;
+      transition: transform 0.1s steps(2), opacity 0.1s steps(2);
+    }
+    .pause-item::before {
+      content: "▶";
+      position: absolute;
+      left: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      opacity: 0;
+      color: #ffffff;
+      font-size: 16px;
+    }
+    .pause-item:hover {
+      opacity: 1;
+      transform: scale(1.05);
+      text-shadow: 3px 3px 0 #05080c, 0 0 16px rgba(255, 255, 255, 0.55);
+    }
+    .pause-item:hover::before { opacity: 1; }
+    .pause-subpanel {
+      display: none;
+      text-align: left;
+      margin-top: 12px;
+    }
+    .pause-subpanel.open { display: block; }
+    .ctrl-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+    .ctrl-row, .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      background: #121821;
+      border: 2px solid #526070;
+      box-shadow: 3px 3px 0 #05080c;
+      font-size: 13px;
+      color: #dce4ee;
+    }
+    .ctrl-key {
+      display: inline-block;
+      padding: 2px 8px;
+      background: #1c2430;
+      border: 2px solid #dce4ee;
+      color: #ffffff;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      font-weight: 900;
+      box-shadow: 2px 2px 0 #05080c;
+      white-space: nowrap;
+    }
+    .setting-row .px-btn {
+      min-width: 170px;
+      border-color: #aeb8c4;
+      background: #18202c;
+      color: #ffffff;
+    }
+    .setting-row .px-btn:hover,
+    .setting-row .px-btn.active {
+      border-color: #ffffff;
+      background: #253142;
+      color: #ffffff;
+    }
+    #perf {
+      position: static;
+      display: block;
+      margin-top: 6px;
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      color: #9fb0c2;
+      background: #0c1016;
+      border: 2px solid #455363;
+      box-shadow: none;
+      padding: 8px 10px;
+      text-align: center;
+    }
+
+    /* Hangar Showcase Overlay — Clean Monochrome Pixel Console at Bottom (Center 3D Viewport Wide Open!) */
+    #hangar-ui {
+      position: fixed;
+      inset: 0;
+      z-index: 35;
+      pointer-events: none;
+      display: none;
+    }
+    #hangar-ui.open { display: block; }
+    #hangar-topbar {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    .hangar-top-btns {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      background: rgba(12, 16, 22, 0.94);
+      border: 2px solid #9aa8b8;
+      box-shadow: 0 0 0 2px #06090d, 4px 4px 0 rgba(0, 0, 0, 0.78);
+      padding: 6px 8px;
+    }
+    #hangar-ui .px-btn {
+      background: #141a23;
+      border: 2px solid #596778;
+      color: #cbd5e1;
+      font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", Consolas, monospace;
+      font-weight: 700;
+      box-shadow: inset 0 -2px 0 #090d12, 2px 2px 0 #06090d;
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+    #hangar-ui .px-btn:hover {
+      border-color: #dce4ee;
+      background: #1f2835;
+      color: #ffffff;
+    }
+    #hangar-ui .px-btn.active {
+      border-color: #ffffff;
+      background: #283444;
+      color: #ffffff;
+      box-shadow: inset 0 -2px 0 #10161e, 0 0 0 1px #06090d, 2px 2px 0 #06090d;
+    }
+    #hangar-dock {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: 97vw;
+      pointer-events: auto;
+      background: #0d1218;
+      border: 3px solid #dce4ee;
+      box-shadow:
+        inset 0 0 0 2px #1c2430,
+        0 0 0 3px #06090d,
+        8px 8px 0 0 rgba(0, 0, 0, 0.85);
+      padding: 12px 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .hangar-tabs {
+      display: flex;
+      gap: 7px;
+      flex-wrap: nowrap;
+      justify-content: flex-start;
+      padding-bottom: 9px;
+      border-bottom: 2px solid #2b3644;
+    }
+    .hangar-main-grid {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+    .hangar-identity {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding-right: 14px;
+      border-right: 2px solid #2b3644;
+    }
+    #hangar-portrait {
+      width: 84px;
+      height: 84px;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 0 2px #06090d, 3px 3px 0 rgba(0, 0, 0, 0.72);
+      background: #0c1016;
+      flex-shrink: 0;
+    }
+    .hangar-meta {
+      max-width: 400px;
+    }
+    #hangar-faction {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      color: #c2cedb;
+      margin-bottom: 2px;
+      white-space: nowrap;
+    }
+    #hangar-name {
+      font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
+      font-size: 17px;
+      font-weight: 900;
+      color: #ffffff;
+      text-shadow: 2px 2px 0 #06090d;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+    }
+    #hangar-role {
+      font-size: 12px;
+      color: #dce4ee;
+      margin: 2px 0 5px;
+      white-space: nowrap;
+    }
+    #hangar-desc {
+      font-size: 12px;
+      color: #d2dde8;
+      line-height: 1.55;
+    }
+    .hangar-selectors {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .hangar-sel-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: nowrap;
+    }
+    .hangar-sel-label {
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      color: #ffffff;
+      background: #1c2430;
+      border: 2px solid #8a98a8;
+      padding: 5px 8px;
+      min-width: 58px;
+      text-align: center;
+      flex-shrink: 0;
+      white-space: nowrap;
+      box-shadow: 2px 2px 0 #06090d;
+    }
+    .hangar-sel-btns {
+      display: flex;
+      gap: 6px;
+      flex-wrap: nowrap;
+    }
+    .hangar-sel-btns .px-btn,
+    .hangar-tabs .px-btn {
+      white-space: nowrap;
+    }
+    .hangar-vehicle-note {
+      font-size: 12px;
+      color: #b4c0ce;
+      letter-spacing: 0.08em;
+      padding: 8px 12px;
+      background: #10161e;
+      border: 2px solid #3c4a5a;
+    }
+
+    /* Roguelite Upgrade Cards — Large Tactical Supply Drop Modal */
+    #upgrade-overlay {
+      background: rgba(8, 12, 18, 0.52);
+    }
+    #upgrade-overlay .modal-box {
+      width: min(1060px, 95vw);
+      padding: 32px 34px;
+    }
+    #upgrade-overlay .modal-header-bar {
+      font-size: 21px;
+      padding: 7px 24px;
+      margin-bottom: 12px;
+    }
+    #upgrade-overlay .modal-sub {
+      font-size: 14px;
+      margin-bottom: 24px;
+    }
+    .card-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+    .upg-card {
+      background: #18202a;
+      border: 3px solid #596c7e;
+      box-shadow:
+        inset 0 -3px 0 0 #0e131a,
+        inset 0 3px 0 0 #263342,
+        0 0 0 2px #090c10,
+        5px 5px 0 0 rgba(0, 0, 0, 0.72);
+      padding: 22px 20px;
+      min-height: 170px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .upg-card:hover {
+      transform: translate(-2px, -2px);
+      border-color: #f5b64c;
+      background: #222d3a;
+    }
+    .upg-key {
+      display: inline-block;
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffe299;
+      background: #332512;
+      border: 2px solid #e6a33e;
+      padding: 3px 10px;
+      margin-bottom: 14px;
+      text-shadow: 1px 1px 0 #090c10;
+    }
+    .upg-name {
+      font-size: 17px;
+      font-weight: 700;
+      color: #f2f7fc;
+      margin-bottom: 10px;
+      text-shadow: 2px 2px 0 #0a0e13;
+    }
+    .upg-desc {
+      font-size: 14px;
+      color: #c2d2e2;
+      line-height: 1.65;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="gl-canvas"></canvas>
+    <canvas id="hud-canvas"></canvas>
+  </div>
+
+  <!-- Clean Battlefield: All corner controls, key hints & perf telemetry live inside ESC Pause Menu! -->
+  <div id="top-left" class="hidden-hud" style="display:none !important;">
+    <img id="hud-portrait" alt="Unit Portrait" />
+    <div id="hud-unit-title"></div>
+    <div id="hud-unit-sub"></div>
+  </div>
+  <div id="top-right" class="hidden-hud" style="display:none !important;"></div>
+  <div id="bottom-right" class="hidden-hud" style="display:none !important;"></div>
+
+  <!-- 0. ESC IN-BATTLE PAUSE MENU (Monochrome Stencil Pixel Style) -->
+  <div id="pause-overlay" class="modal-backdrop">
+    <div class="modal-box pause-box">
+      <div class="modal-header-bar" id="pause-header">PAUSE // 戰術暫停</div>
+
+      <!-- Main Pause Options -->
+      <div class="pause-menu-list" id="pause-main-list">
+        <button id="btn-pause-resume" class="pause-item">繼續遊戲</button>
+        <button id="btn-pause-restart" class="pause-item">重新開始</button>
+        <button id="btn-pause-controls" class="pause-item">操作介紹</button>
+        <button id="btn-pause-settings" class="pause-item">環境設定</button>
+        <button id="btn-pause-menu" class="pause-item">返回主選單</button>
+      </div>
+
+      <!-- Sub-Panel: 操作介紹 -->
+      <div class="pause-subpanel" id="pause-controls-panel">
+        <div class="ctrl-grid">
+          <div class="ctrl-row"><span>移動 / 推進閃避</span><span><span class="ctrl-key">WASD</span> &nbsp; <span class="ctrl-key">SHIFT</span></span></div>
+          <div class="ctrl-row"><span>推進制空（按住消耗推進條）</span><span class="ctrl-key">按住 SPACE</span></div>
+          <div class="ctrl-row"><span>主射擊武裝 / 手動換彈</span><span><span class="ctrl-key">1</span> &nbsp; <span class="ctrl-key">LMB</span> &nbsp; <span class="ctrl-key">R</span></span></div>
+          <div class="ctrl-row"><span>近戰三連斬（第一刀朝滑鼠短距衝刺）</span><span><span class="ctrl-key">2</span> &nbsp; <span class="ctrl-key">LMB</span></span></div>
+          <div class="ctrl-row"><span>空投補給重武裝（古夫為全 BUFF 型）</span><span><span class="ctrl-key">3</span> &nbsp; <span class="ctrl-key">LMB</span></span></div>
+          <div class="ctrl-row"><span>副武裝（吉姆與初鋼按住連射 60mm 火神炮 / 追蹤飛彈齊射 / 古夫近戰模式為電熱鞭拉敵麻痺）</span><span class="ctrl-key">滑鼠右鍵 RMB</span></div>
+          <div class="ctrl-row" style="font-size:12px;color:#aeb8c4;"><span id="hud-keys-1">目前機體武裝配置</span></div>
+        </div>
+        <div style="text-align:center;">
+          <button id="btn-pause-ctrl-back" class="px-back-btn">← 返回暫停選單</button>
+        </div>
+      </div>
+
+      <!-- Sub-Panel: 環境設定 -->
+      <div class="pause-subpanel" id="pause-settings-panel">
+        <div class="ctrl-grid">
+          <div class="setting-row"><span>戰場鏡頭縮放</span><button id="btn-zoom" class="px-btn">[C] 縮放 1.0×</button></div>
+          <div class="setting-row"><span>戰場天候光影</span><button id="btn-light" class="px-btn">[G] 暖金夕陽</button></div>
+          <div class="setting-row"><span>戰鬥音效開關</span><button id="btn-mute" class="px-btn">[M] 音效 ON</button></div>
+          <div id="perf">FPS: -- | FBO: 800×450 | GRASS: 64,000</div>
+        </div>
+        <div style="text-align:center;">
+          <button id="btn-pause-set-back" class="px-back-btn">← 返回暫停選單</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1. TITLE / MAIN MENU OVERLAY (Official 08th MS Team Logo + Matching White Stencil Vertical Menu) -->
+  <div id="title-overlay" class="modal-backdrop open">
+    <div class="title-clean-wrap">
+      <img class="title-logo-img" src="./assets/portraits/title_logo.png?v=3" alt="機動戦士ガンダム MOBILE SUIT GUNDAM" />
+      <div class="title-vertical-menu">
+        <button id="btn-start-play" class="title-menu-item">開始遊戲</button>
+        <button id="btn-open-hangar" class="title-menu-item">機體展示庫</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2A. FACTION SELECT OVERLAY (Pixelated EFSF & ZEON Emblems, Monochrome Stencil Style) -->
+  <div id="faction-overlay" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header-bar">選擇陣營 // SELECT FACTION</div>
+      <div class="emblem-grid">
+        <div class="emblem-card" id="choose-faction-efsf">
+          <img id="emblem-efsf-img" class="emblem-img" alt="E.F.S.F. Emblem" />
+          <div class="emblem-title">地球聯邦軍</div>
+          <div class="emblem-sub">RGM-79[G] / RX-79[G] / RGM-79 / RX-78-2</div>
+        </div>
+        <div class="emblem-card" id="choose-faction-zeon">
+          <img id="emblem-zeon-img" class="emblem-img" alt="ZEON Emblem" />
+          <div class="emblem-title">吉翁公國軍</div>
+          <div class="emblem-sub">MS-06J / MS-06R / MS-07B-3</div>
+        </div>
+      </div>
+      <button id="btn-faction-back" class="px-back-btn">← 返回首頁</button>
+    </div>
+  </div>
+
+  <!-- 2B. UNIT SELECT OVERLAY (Monochrome Stencil Style) -->
+  <div id="unit-overlay" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header-bar" id="unit-select-title">選擇出擊機體 // SELECT MOBILE SUIT</div>
+      <div class="faction-grid hidden-group" id="unit-group-zeon">
+        <div class="faction-card" id="pick-zeon">
+          <img id="fac-img-zaku" class="faction-portrait" alt="MS-06J" />
+          <div>
+            <div class="faction-badge">ZEON · 吉翁公國軍</div>
+            <div class="faction-name">MS-06J 陸戰型薩克 II</div>
+            <div class="faction-desc">
+              • 120mm 機槍 / 電熱斧 / 腳部飛彈<br/>
+              • 空投：280mm 巴祖卡 / ASR-78 對艦砲<br/>
+              • <span class="boss-tag">BOSS：RX-79[G] 陸戰型鋼彈</span>
+            </div>
+          </div>
+        </div>
+        <div class="faction-card" id="pick-gouf">
+          <img id="fac-img-gouf" class="faction-portrait" alt="MS-07B-3" />
+          <div>
+            <div class="faction-badge">ZEON ACE · 吉翁王牌</div>
+            <div class="faction-name">MS-07B-3 古夫特裝型</div>
+            <div class="faction-desc">
+              • 75mm 6管格林機砲盾 / 電熱軍刀 / 電熱鞭（近戰右鍵）<br/>
+              • 無補給重武裝・全機體戰力強化 BUFF<br/>
+              • <span class="boss-tag">BOSS：RX-79[G] 陸戰型鋼彈</span>
+            </div>
+          </div>
+        </div>
+        <div class="faction-card" id="pick-char" style="grid-column:1/-1">
+          <img id="fac-img-char" class="faction-portrait" alt="MS-06R" />
+          <div>
+            <div class="faction-badge" style="color:#ff8778">ZEON ACE · 赤色彗星</div>
+            <div class="faction-name">MS-06R 夏亞專用高機動薩克 II</div>
+            <div class="faction-desc">120mm 機槍 / 電熱斧 / 飛彈<br/>空投：280mm 巴祖卡 / ASR-78 對艦砲</div>
+          </div>
+        </div>
+      </div>
+      <div class="faction-grid hidden-group" id="unit-group-efsf">
+        <div class="faction-card" id="pick-efsf">
+          <img id="fac-img-gm" class="faction-portrait" alt="RGM-79[G]" />
+          <div>
+            <div class="faction-badge">EFSF · 地球聯邦軍</div>
+            <div class="faction-name">RGM-79[G] 陸戰型吉姆</div>
+            <div class="faction-desc">
+              • 100mm 機槍＋盾 / 光束軍刀 / 6管飛彈<br/>
+              • 空投：聯邦火箭筒 / 180mm 加農砲<br/>
+              • <span class="boss-tag">BOSS：MS-07B-3 古夫特裝型</span>
+            </div>
+          </div>
+        </div>
+        <div class="faction-card" id="pick-gundam">
+          <img id="fac-img-gundam" class="faction-portrait" alt="RX-79[G]" />
+          <div>
+            <div class="faction-badge">EFSF ACE · 第08MS小隊</div>
+            <div class="faction-name">RX-79[G] 陸戰型鋼彈</div>
+            <div class="faction-desc">
+              • 100mm 機槍＋08短盾 / 光束軍刀 / 6管飛彈<br/>
+              • 空投：聯邦火箭筒 / 180mm 加農砲<br/>
+              • <span class="boss-tag">BOSS：MS-07B-3 古夫特裝型</span>
+            </div>
+          </div>
+        </div>
+        <div class="faction-card" id="pick-gm79">
+          <img id="fac-img-gm79" class="faction-portrait" alt="RGM-79" />
+          <div>
+            <div class="faction-badge">EFSF · 量產型</div>
+            <div class="faction-name">RGM-79 吉姆</div>
+            <div class="faction-desc">光束噴槍＋盾 / 光束軍刀<br/>右鍵 60mm 火神炮 ∞<br/>短光束 · 單發快射 · 24 發<br/><span class="boss-tag">出擊配備 [3] 聯邦火箭筒</span></div>
+          </div>
+        </div>
+        <div class="faction-card" id="pick-rx78">
+          <img id="fac-img-rx78" class="faction-portrait" alt="RX-78-2" />
+          <div>
+            <div class="faction-badge">EFSF · 試作型</div>
+            <div class="faction-name">RX-78-2 鋼彈</div>
+            <div class="faction-desc">光束步槍＋盾 / 光束軍刀<br/>右鍵 60mm 火神炮 ∞<br/>長條光束 · 高威力單發 · 12 發<br/><span class="boss-tag">出擊配備 [3] 聯邦火箭筒</span></div>
+          </div>
+        </div>
+      </div>
+      <button id="btn-unit-back" class="px-back-btn">← 返回選擇陣營</button>
+    </div>
+  </div>
+
+  <!-- 3. LIVE 3D PIXEL MECHA SHOWCASE HANGAR (Bottom Portrait + Direct Weapon & Action Selectors!) -->
+  <div id="hangar-ui">
+    <div id="hangar-topbar">
+      <div class="hangar-top-btns">
+        <button id="btn-hangar-back" class="px-btn">← 返回首頁</button>
+        <button id="btn-hangar-spin" class="px-btn active">自動旋轉 ON</button>
+        <button id="btn-hangar-rig" class="px-btn">骨架檢查 OFF</button>
+      </div>
+      <div id="hangar-rig-legend" style="display:none;padding:6px 8px;background:rgba(12,16,22,0.95);border:2px solid #7f8fa3;font-size:10px;line-height:1.5;color:#cbd5e1;box-shadow:3px 3px 0 #06090d;">
+        <span style="color:#ffd166;">■頭</span> <span style="color:#4ea8de;">■胸腹</span> <span style="color:#a78bfa;">■背包/貨櫃</span> <span style="color:#f4a261;">■腰胯</span>
+        <span style="color:#fb7185;">■右肩/臂</span> <span style="color:#38bdf8;">■左肩/臂(盾)</span> <span style="color:#4ade80;">■大腿</span> <span style="color:#facc15;">■小腿</span> <span style="color:#f472b6;">■獨立武器</span>
+      </div>
+    </div>
+
+    <div id="hangar-dock">
+      <div class="hangar-tabs" id="hangar-tabs"></div>
+      <div class="hangar-main-grid">
+        <div class="hangar-identity">
+          <img id="hangar-portrait" alt="Showcase Portrait" />
+          <div class="hangar-meta">
+            <div id="hangar-faction">PRINCIPALITY OF ZEON</div>
+            <div id="hangar-name">MS-06J 陸戰型薩克 II</div>
+            <div id="hangar-role">可操控主力 MS · 頭頂高 17.5m</div>
+            <div id="hangar-desc"></div>
+          </div>
+        </div>
+        <div class="hangar-selectors" id="hangar-selectors">
+          <div class="hangar-sel-row" id="hangar-weapon-row">
+            <div class="hangar-sel-label" id="hangar-weapon-label">武裝</div>
+            <div class="hangar-sel-btns" id="hangar-weapon-list"></div>
+          </div>
+          <div class="hangar-sel-row" id="hangar-action-row">
+            <div class="hangar-sel-label">動作</div>
+            <div class="hangar-sel-btns" id="hangar-action-list"></div>
+          </div>
+          <div class="hangar-vehicle-note" id="hangar-vehicle-note" style="display:none;">
+            裝甲載具展示模式 // 按住滑鼠左鍵左右拖曳即可 360° 旋轉檢視細節
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. ROGUELITE WAVE SUPPLY DROP MODAL -->
+  <div id="upgrade-overlay" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header-bar" id="upg-title">WAVE 1 突破 // 野戰補給空投</div>
+      <div class="modal-sub" id="upg-sub">選擇一項改裝強化（點擊卡片或按 Z / X / V），立即迎接下一波強襲！</div>
+      <div class="card-row" id="upg-cards"></div>
+    </div>
+  </div>
+
+  <!-- 5. GAME OVER MODAL -->
+  <div id="gameover-overlay" class="modal-backdrop">
+    <div class="modal-box" style="max-width: 480px; border-color: #e65540;">
+      <div class="modal-header-bar" id="go-title" style="background: #301715; border-color: #ff6952; color: #ff9c8a;">機體大破 // 任務中斷</div>
+      <div class="modal-sub" id="go-stats">到達波次：WAVE 1 · 擊破敵軍：0</div>
+      <div style="display:flex;gap:12px;justify-content:center;">
+        <button id="btn-retry" class="px-btn active" style="padding: 9px 20px;">[R] 同陣營再戰</button>
+        <button id="btn-go-menu" class="px-btn" style="padding: 9px 20px;">返回首頁 / 換陣營</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/game.js"></script>
+</body>
+</html>

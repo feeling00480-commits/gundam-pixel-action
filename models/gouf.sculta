@@ -1,0 +1,208 @@
+# MS-07B-3 Gouf Custom — Master-Grade Precision Sculta CAD Rig (RFV / 08th MS Team / Image-2 Reference)
+# Every leg segment, sculpted head, Heat Sword, Kite Shield & 6-Barrel Gatling is mathematically aligned!
+smooth(38)
+
+# --- Materials (Calibrated to User's Exact Gouf Custom Image-2 Arcade Pixel Reference!) ---
+def m_blue(p)     = p | mat("gouf_blue",    color=(0.34, 0.46, 0.58), metallic=0.08, roughness=0.54)
+def m_blue_hi(p)  = p | mat("gouf_blue_hi", color=(0.45, 0.58, 0.72), metallic=0.08, roughness=0.48)
+def m_blue_dk(p)  = p | mat("gouf_blue_dk", color=(0.22, 0.32, 0.44), metallic=0.10, roughness=0.56)
+def m_navy(p)     = p | mat("gouf_navy",    color=(0.15, 0.21, 0.29), metallic=0.12, roughness=0.54)
+def m_navy_dk(p)  = p | mat("gouf_navy_dk", color=(0.10, 0.14, 0.21), metallic=0.12, roughness=0.58)
+def m_frame(p)    = p | mat("gouf_frame",   color=(0.13, 0.15, 0.18), metallic=0.72, roughness=0.34)
+def m_gun(p)      = p | mat("gouf_gun",     color=(0.21, 0.24, 0.28), metallic=0.78, roughness=0.28)
+def m_gun_hi(p)   = p | mat("gouf_gun_hi",  color=(0.39, 0.43, 0.49), metallic=0.84, roughness=0.24)
+def m_steel(p)    = p | mat("gouf_steel",   color=(0.66, 0.72, 0.79), metallic=0.88, roughness=0.20)
+def m_white(p)    = p | mat("gouf_white",   color=(0.88, 0.91, 0.95), metallic=0.05, roughness=0.48)
+def m_eye(p)      = p | mat("gouf_eye",     color=(1.0, 0.12, 0.22),  emissive=(1.0, 0.12, 0.22), emissive_strength=2.2)
+def m_cockpit(p)  = p | mat("gouf_cockpit", color=(1.0, 0.45, 0.10),  emissive=(1.0, 0.45, 0.10), emissive_strength=2.2)
+
+# ======================== 1. PELVIS ========================
+pelvis__axle   = m_frame(cyl(3.8, 16.0, segs=12, axis=x))
+pelvis__core   = m_frame(cyl(5.2, 9.6, segs=12) | move(0, 0, 2.4))
+pelvis__crotch = m_navy_dk(box(6.0, 8.2, 12.0) | bevel(all, 0.8) | rot(-6, 0, 0) | move(0, 4.6, -2.4))
+pelvis__sk_fr  = m_navy(box(7.0, 3.2, 12.6) | bevel(all, 0.7) | rot(-9, -6, -8) | move(-5.6, 5.4, -3.0))
+pelvis__sk_fl  = m_navy(box(7.0, 3.2, 12.6) | bevel(all, 0.7) | rot(-9, 6, 8)   | move(5.6, 5.4, -3.0))
+pelvis__sk_sr  = m_navy(box(3.2, 11.6, 12.0) | bevel(all, 0.6) | rot(0, -10, 0) | move(-9.4, 0, -2.6))
+pelvis__sk_sl  = m_navy(box(3.2, 11.6, 12.0) | bevel(all, 0.6) | rot(0, 10, 0)  | move(9.4, 0, -2.6))
+pelvis__sk_bk  = m_navy_dk(box(17.4, 3.6, 12.4) | bevel(all, 0.7) | rot(9, 0, 0) | move(0, -6.4, -2.8))
+pelvis__hose_r = m_gun(tube([(-2.8, 7.4, 4.4), (-7.8, 6.0, 4.4), (-9.8, 0, 4.4), (-7.4, -6.2, 4.4), (-2.5, -7.0, 4.4)], r=1.4))
+pelvis__hose_l = m_gun(tube([(2.8, 7.4, 4.4),  (7.8, 6.0, 4.4),  (9.8, 0, 4.4),  (7.4, -6.2, 4.4),  (2.5, -7.0, 4.4)], r=1.4))
+
+# ======================== 2. HEROIC BELL-BOTTOM GOUF LEGS (EXACT MATH CHAIN: Hip(0,0,0) -> Knee(s*1.6,1.4,-20.0) -> Ankle(s*3.0,0.2,-37.5) -> Sole(-43.6)) ========================
+def gouf_leg_hip(s)   = sphere(4.4, segs=12, rings=8) | add(cyl(3.4, 4.8, segs=10, axis=x) | move(-s * 1.4, 0, 0.3))
+def gouf_leg_thigh(s) = cone(5.4, 4.6, 19.6, segs=16) | rot(-4, -s * 4.6, 0) | move(s * 0.8, 0.7, -10.0)
+def gouf_leg_knee(s)  = (
+  sphere(4.5, segs=12, rings=8) | move(s * 1.6, 1.4, -20.0)
+  | add(box(5.8, 3.4, 7.0) | bevel(all, 0.5) | move(s * 1.6, -2.2, -20.0))
+  | add(box(7.0, 4.6, 10.8) | bevel(all, 1.0) | rot(-10, 0, 0) | move(s * 1.6, 5.2, -19.2))
+)
+# Bell-flared shin & sculpted front shin guard BOTH transform together from Knee(s*1.6, 1.4, -20.0) -> ZERO mismatch!
+def gouf_leg_shin(s)  = (
+  revolve([(4.6, 0.0), (5.9, -4.2), (7.1, -10.2), (8.2, -15.4), (7.2, -17.4), (4.8, -17.4)], segs=16)
+  | rot(4, -s * 4.5, 0) | move(s * 1.6, 1.4, -20.0)
+)
+def gouf_leg_shinguard(s) = (
+  box(6.4, 3.0, 9.6) | bevel(all, 0.9) | move(0, 6.2, -11.4)
+  | rot(4, -s * 4.5, 0) | move(s * 1.6, 1.4, -20.0)
+)
+def gouf_leg_ankle(s) = (
+  box(10.4, 10.4, 3.4) | bevel(all, 0.7) | move(0, 0.4, 0.0)
+  | rot(0, 0, -s * 8) | move(s * 3.0, 0.2, -37.2)
+)
+def gouf_leg_foot(s)  = (
+  box(9.6, 16.8, 4.6) | bevel(all, 1.1) | rot(-6, 0, 0) | move(0, 2.2, -2.2)
+  | rot(0, 0, -s * 8) | move(s * 3.0, 0.2, -37.5)
+)
+def gouf_leg_sole(s)  = (
+  (
+    cyl(4.2, 5.0, segs=12) | move(0, 0, -1.8)
+    | add(box(11.2, 19.0, 3.2) | bevel(top_rim, 0.8) | move(0, 1.8, -4.6))
+  ) | rot(0, 0, -s * 8) | move(s * 3.0, 0.2, -37.5)
+)
+
+legR__hip   = m_frame(gouf_leg_hip(-1))
+legR__thigh = m_blue(gouf_leg_thigh(-1))
+legR__knee  = m_navy_dk(gouf_leg_knee(-1))
+legR__shin  = m_blue(gouf_leg_shin(-1))
+legR__guard = m_blue_hi(gouf_leg_shinguard(-1))
+legR__ankle = m_blue_dk(gouf_leg_ankle(-1))
+legR__foot  = m_navy_dk(gouf_leg_foot(-1))
+legR__sole  = m_frame(gouf_leg_sole(-1))
+
+legL__hip   = m_frame(gouf_leg_hip(1))
+legL__thigh = m_blue(gouf_leg_thigh(1))
+legL__knee  = m_navy_dk(gouf_leg_knee(1))
+legL__shin  = m_blue(gouf_leg_shin(1))
+legL__guard = m_blue_hi(gouf_leg_shinguard(1))
+legL__ankle = m_blue_dk(gouf_leg_ankle(1))
+legL__foot  = m_navy_dk(gouf_leg_foot(1))
+legL__sole  = m_frame(gouf_leg_sole(1))
+
+# ======================== 3. TORSO & MASTER-GRADE SCULPTED GOUF CUSTOM HEAD ========================
+torso__abdomen = m_navy_dk(cone(6.8, 8.2, 7.2, segs=14) | move(0, 0, 3.4))
+torso__chest_r = m_navy(box(10.8, 14.4, 13.6) | bevel(all, 1.4) | rot(3, -5, 8) | move(-5.4, 0.6, 12.6))
+torso__chest_l = m_navy(box(10.8, 14.4, 13.6) | bevel(all, 1.4) | rot(3, 5, -8) | move(5.4, 0.6, 12.6))
+torso__center  = m_navy_dk(box(8.8, 9.6, 9.2) | bevel(all, 1.1) | rot(-10, 0, 0) | move(0, 5.2, 14.6))
+torso__vents   = m_frame(box(4.6, 2.4, 2.8) | move(-6.6, 7.0, 17.2)
+               | add(box(4.6, 2.4, 2.8) | move(6.6, 7.0, 17.2))
+               | add(box(7.2, 6.2, 6.0) | bevel(all, 0.7) | rot(10, 0, 0) | move(0, 6.4, 9.4)))
+torso__vslit   = m_cockpit(box(3.2, 1.6, 2.0) | rot(0, 18, 14) | move(-1.9, 9.3, 10.2)
+               | add(box(3.2, 1.6, 2.0) | rot(0, -18, -14) | move(1.9, 9.3, 10.2)))
+# Twin red chest sensor LEDs flanking the cockpit (exact detail from Image-2 Gouf reference!)
+torso__leds    = m_eye(box(1.5, 1.2, 1.5) | move(-6.2, 8.4, 13.4)
+               | add(box(1.5, 1.2, 1.5) | move(6.2, 8.4, 13.4)))
+torso__sh_axle = m_frame(cyl(4.2, 30.8, segs=12, axis=x) | move(0, 0, 16.5))
+torso__neck    = m_frame(cyl(3.8, 4.8, segs=12) | move(0, 0, 20.8))
+
+# Master-Grade Sculpted Gouf Custom Helmet:
+# Aggressive flared lower Zeon brim + curved dome + tapered swept blade fin + sculpted snout + beaded cheek cables!
+_gouf_dome_raw = revolve([
+  (0.0, 31.4), (2.6, 31.1), (4.8, 29.8), (6.2, 27.8), (6.7, 25.8),
+  (7.0, 24.0), (7.8, 22.4), (7.2, 21.6), (5.2, 21.6), (0.0, 21.6)
+], segs=24)
+_gouf_vcut     = box(16.0, 9.2, 2.9) | move(0, 5.8, 24.8)
+torso__helmet  = m_blue(_gouf_dome_raw | cut(_gouf_vcut))
+# Sculpted tapered commander blade fin seated flush into helmet ridge
+torso__fin     = m_blue_hi(extrude2d([(-1.8, 0.0), (2.2, 0.0), (1.0, 8.8), (-0.4, 8.8)], -0.55, 0.55)
+               | rot(90, 0, 90) | rot(12, 0, 0) | move(0, 0.8, 29.6))
+torso__visor   = m_frame(cyl(5.2, 3.0, segs=20) | move(0, 0.4, 24.8))
+torso__eye     = m_eye(sphere(1.48, segs=12, rings=8) | scale(1.25, 0.85, 0.95) | move(0, 5.7, 24.8))
+torso__snout   = m_blue_hi(box(4.8, 6.8, 3.2) | bevel(all, 0.65) | rot(9, 0, 0) | move(0, 5.8, 22.6))
+torso__grille  = m_frame(box(2.8, 1.8, 2.1) | bevel(all, 0.25) | move(0, 9.0, 22.2))
+def gouf_cheek_pipe(s) = (
+  tube([(s * 2.2, 7.4, 22.1), (s * 5.8, 5.0, 21.9), (s * 7.0, -0.2, 22.8), (s * 4.4, -4.8, 24.0)], r=1.10)
+  | add(sphere(1.36, segs=8, rings=6) | move(s * 3.6, 6.5, 22.0))
+  | add(sphere(1.36, segs=8, rings=6) | move(s * 5.6, 5.0, 21.9))
+  | add(sphere(1.36, segs=8, rings=6) | move(s * 6.8, 2.5, 22.3))
+  | add(sphere(1.36, segs=8, rings=6) | move(s * 7.0, -0.2, 22.8))
+  | add(sphere(1.36, segs=8, rings=6) | move(s * 6.0, -2.8, 23.4))
+)
+torso__cheek_r = m_gun(gouf_cheek_pipe(-1))
+torso__cheek_l = m_gun(gouf_cheek_pipe(1))
+
+# ======================== 4. DETAILED RFV BACKPACK (seated flush against torso back) ========================
+backpack__body  = m_navy_dk(box(15.2, 8.6, 14.0) | bevel(all, 1.2) | rot(4, 0, 0) | move(0, -6.8, 13.4))
+backpack__cap   = m_frame(box(12.2, 7.0, 3.0) | bevel(all, 0.7) | rot(12, 0, 0) | move(0, -7.2, 20.2)
+                | add(box(9.6, 1.8, 4.8) | move(0, -11.2, 12.2)))
+backpack__vents = m_gun(cyl(1.9, 2.2, segs=12, axis=y) | move(-4.5, -10.8, 17.0)
+                | add(cyl(1.9, 2.2, segs=12, axis=y) | move(4.5, -10.8, 17.0))
+                | add(cone(2.1, 2.9, 5.0, segs=12) | rot(-16, 0, 0) | move(-4.5, -8.8, 4.6))
+                | add(cone(2.1, 2.9, 5.0, segs=12) | rot(-16, 0, 0) | move(4.5, -8.8, 4.6)))
+
+# ======================== CURVED CRESCENT-HORN PAULDRON MACRO ========================
+def gouf_pauldron(s) = (
+  sphere(7.4, segs=16, rings=10) | scale(1.0, 1.02, 0.90) | move(s * 2.2, 0, 3.2)
+  | add(box(14.2, 14.2, 3.2) | bevel(all, 0.7) | rot(0, s * 14, 0) | move(s * 3.0, 0, -1.8))
+  # Smooth Upward-Curving Crescent Main Horn (seated inside dome, sweeping OUT then sharply UP!)
+  | add(cone(3.2, 2.2, 6.4, segs=12)  | rot(0, s * 66, 0) | move(s * 7.8, 0, 4.8))
+  | add(cone(2.2, 1.35, 5.8, segs=12) | rot(0, s * 36, 0) | move(s * 11.8, 0, 7.8))
+  | add(cone(1.35, 0.30, 5.8, segs=12)| rot(0, s * 10, 0) | move(s * 13.8, 0, 12.2))
+  # Outward-Pointing Front & Rear Conical Spikes
+  | add(cone(2.1, 0.32, 7.6, segs=10) | rot(-46, s * 42, 0) | move(s * 7.2, 6.0, 3.4))
+  | add(cone(2.1, 0.32, 7.6, segs=10) | rot(46, s * 42, 0)  | move(s * 7.2, -6.0, 3.4))
+)
+
+# ======================== 5. RIGHT ARM (-X): LOWERED SIDE-REST HEAT SWORD (LOCAL-SPACE SWORD -> ZERO SHEAR!) ========================
+armR_sword__sh_f    = m_frame(sphere(4.4, segs=10, rings=8))
+armR_sword__sh_a    = m_blue(gouf_pauldron(-1))
+armR_sword__bicep   = m_blue_hi(tube([(0, 0, 0), (-4.5, -0.3, -11.8)], r=3.7))
+armR_sword__elbow   = m_frame(sphere(3.8, segs=10, rings=8) | move(-4.5, -0.3, -11.8))
+armR_sword__forearm = m_blue_hi(tube([(-4.5, -0.3, -11.8), (-8.4, 4.5, -24.2)], r=3.8))
+armR_sword__hand    = m_frame(sphere(3.2, segs=10, rings=8) | move(-8.4, 4.5, -24.2))
+armR_sword__rod     = m_navy_dk(box(3.2, 6.8, 8.2) | bevel(all, 0.5) | rot(14, -14, 0) | move(-9.4, 1.4, -18.0))
+# Type-D III Heat Sword: ALL pieces built around grip (0,0,0), then rotated & moved ONCE to hand (-8.4, 4.5, -24.2)!
+armR_sword__hilt    = m_gun(
+  (cyl(1.25, 8.2, segs=10, axis=x) | add(box(2.4, 4.0, 7.6) | bevel(all, 0.4) | move(-3.8, 0, 0)))
+  | rot(0, -14, -14) | move(-8.4, 4.5, -24.2)
+)
+armR_sword__blade   = m_steel(
+  (extrude2d([(0, -1.6), (-18, -1.8), (-29.5, -0.3), (-24, 1.5), (0, 1.6)], -0.65, 0.65) | rot(78, 0, 0) | move(-4.4, 0, 0))
+  | rot(0, -14, -14) | move(-8.4, 4.5, -24.2)
+)
+armR_sword__edge    = m_cockpit(
+  (extrude2d([(-1, -1.9), (-18, -2.1), (-29.5, -0.4), (-18, -1.3), (-1, -1.2)], -0.42, 0.42) | rot(78, 0, 0) | move(-4.4, 0, 0))
+  | rot(0, -14, -14) | move(-8.4, 4.5, -24.2)
+)
+
+# ======================== 6. LEFT ARM (+X): 75mm 6-BARREL GATLING SHIELD (UNIFIED SHIELD TRANSFORM!) ========================
+armL_gatling__sh_f    = m_frame(sphere(4.4, segs=10, rings=8))
+armL_gatling__sh_a    = m_blue(gouf_pauldron(1))
+armL_gatling__bicep   = m_blue_hi(tube([(0, 0, 0), (2.4, 5.6, -9.8)], r=3.7))
+armL_gatling__elbow   = m_frame(sphere(3.8, segs=10, rings=8) | move(2.4, 5.6, -9.8))
+armL_gatling__forearm = m_blue_hi(tube([(2.4, 5.6, -9.8), (1.2, 20.2, -9.0)], r=3.8))
+armL_gatling__hand    = m_frame(sphere(3.2, segs=10, rings=8) | move(1.2, 20.2, -9.0)
+                      | add(cyl(2.8, 6.6, segs=10, axis=x) | move(5.0, 14.0, -9.0))
+                      | add(cyl(2.2, 5.2, segs=10, axis=x) | move(3.8, 19.4, -10.4)))
+# 3-Barrel 35mm Forearm MG tucked atop left wrist
+armL_gatling__fmg     = m_gun(box(4.2, 7.2, 2.6) | bevel(all, 0.3) | move(1.4, 16.0, -5.4)
+                      | add(cyl(0.6, 6.2, segs=8, axis=y) | move(0.3, 21.8, -5.4))
+                      | add(cyl(0.6, 6.2, segs=8, axis=y) | move(1.4, 21.8, -5.4))
+                      | add(cyl(0.6, 6.2, segs=8, axis=y) | move(2.5, 21.8, -5.4)))
+
+# FACETED HEXAGONAL KITE SHIELD (all 4 layers built in local shield frame, then ONE shared rot+move -> ZERO shear!)
+_kite_poly = [(0.0, 17.5), (7.6, 10.5), (7.6, -11.5), (4.6, -17.5), (-4.6, -17.5), (-7.6, -11.5), (-7.6, 10.5)]
+_kite_in   = [(0.0, 15.2), (6.0, 9.2), (6.0, -10.2), (3.4, -15.2), (-3.4, -15.2), (-6.0, -10.2), (-6.0, 9.2)]
+armL_gatling__sh_bk   = m_navy_dk((extrude2d(_kite_poly, -1.6, 1.0) | rot(0, 90, 0)) | rot(4, 12, -6) | move(8.6, 16.8, -7.6))
+armL_gatling__sh_ft   = m_blue((extrude2d(_kite_in, 0.9, 2.1) | rot(0, 90, 0)) | rot(4, 12, -6) | move(8.6, 16.8, -7.6))
+armL_gatling__spine   = m_blue_hi((box(1.2, 26.0, 2.4) | bevel(all, 0.3) | move(2.2, 0, 0)) | rot(4, 12, -6) | move(8.6, 16.8, -7.6))
+armL_gatling__crest   = m_white((box(0.8, 5.2, 4.8) | bevel(all, 0.3) | move(2.4, 5.0, 0.2)) | rot(4, 12, -6) | move(8.6, 16.8, -7.6))
+armL_gatling__scab    = m_gun(cyl(1.25, 11.0, segs=10, axis=y) | move(6.2, -3.5, -8.0))
+
+# ICONIC 75mm 6-BARREL ROTARY GATLING GUN + TRANSVERSE DRUM MAG + CURVED AMMO FEED BELT!
+armL_gatling__recv    = m_gun(box(6.4, 18.0, 7.2) | bevel(all, 0.7) | move(6.0, 19.6, -13.4)
+                      | add(cyl(5.6, 6.8, segs=18, axis=x) | bevel(top_rim, 0.6) | move(0.2, 9.2, -13.2))
+                      | add(cyl(3.35, 2.4, segs=16, axis=y) | move(6.0, 35.0, -13.4))
+                      | add(cyl(3.35, 2.4, segs=16, axis=y) | move(6.0, 44.0, -13.4))
+                      | add(cyl(3.55, 3.6, segs=16, axis=y) | move(6.0, 53.0, -13.4)))
+armL_gatling__belt    = m_gun_hi(tube([(-0.8, 6.0, -16.4), (2.2, 9.2, -15.6), (5.8, 12.2, -14.2), (6.0, 15.2, -13.4)], r=1.45)
+                      | add(cyl(2.6, 1.4, segs=12, axis=x) | move(-3.5, 9.2, -13.2)))
+_barrel_one           = cyl(0.82, 28.0, segs=10, axis=y)
+armL_gatling__barrels = m_gun_hi(
+  _barrel_one | move(6.0 + 2.15, 42.0, -13.4)
+  | add(_barrel_one | move(6.0 + 1.08, 42.0, -13.4 + 1.86))
+  | add(_barrel_one | move(6.0 - 1.08, 42.0, -13.4 + 1.86))
+  | add(_barrel_one | move(6.0 - 2.15, 42.0, -13.4))
+  | add(_barrel_one | move(6.0 - 1.08, 42.0, -13.4 - 1.86))
+  | add(_barrel_one | move(6.0 + 1.08, 42.0, -13.4 - 1.86))
+  | add(cyl(1.0, 26.5, segs=10, axis=y) | move(6.0, 41.2, -13.4))
+)
