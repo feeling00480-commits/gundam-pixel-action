@@ -8,6 +8,7 @@ const SAMPLE_MANIFEST = {
   vulcan_mg:    './assets/audio/vulcan_mg.mp3',
   beam_magnum:  './assets/audio/beam_magnum.mp3',
   sortie:       './assets/audio/sortie.mp3',
+  melee_swing:  './assets/audio/melee_swing.mp3',
 };
 
 export class SoundEngine {
@@ -226,6 +227,7 @@ export class SoundEngine {
 
   playPlasmaBlade() {
     if (this.muted || !this.ctx) return;
+    if (this.playSample('melee_swing', { volume: 0.44, rate: 0.96 + Math.random() * 0.08, minGap: 0.06 })) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();

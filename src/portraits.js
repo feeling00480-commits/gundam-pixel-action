@@ -12,17 +12,20 @@ const BAYER4 = [
   15,  7, 13,  5,
 ];
 
-// Crop presets (normalized [sx, sy, sw, sh] focusing cleanly on the unit bust/head or full tank)
+// Unified 1:1 Bust-Up Portrait Presets
+// - MS units use `bust: { cx, top, h }` in normalized source coords so EVERY MS renders
+//   at the EXACT same head+chest scale & headroom (zero uneven height or letterboxing!).
+// - Tanks use `crop: [sx, sy, sw, sh]` centered cleanly in the square frame.
 export const PORTRAIT_SPECS = {
-  char: { src:'./assets/portraits/char.png', crop:[.12,.006,.76,.455], bgTop:'#36171c',bgBot:'#150b12',accent:'#ff7567' },
-  gm79: { src:'./assets/portraits/gm79.png', crop:[.11,.006,.78,.46], bgTop:'#18302f',bgBot:'#0b171c',accent:'#7cdace' },
-  rx78: { src:'./assets/portraits/rx78.png', crop:[.13,.01,.74,.48], bgTop:'#182844',bgBot:'#0c1526',accent:'#f7c650' },
-  zaku:    { src: './assets/portraits/zaku.png',    crop: [0.16, 0.03, 0.68, 0.56], bgTop: '#16281d', bgBot: '#0b140f', accent: '#6ec288' },
-  gm:      { src: './assets/portraits/gm.png',      crop: [0.16, 0.02, 0.68, 0.56], bgTop: '#29221a', bgBot: '#14110e', accent: '#e0894a' },
-  gouf:    { src: './assets/portraits/gouf.png',    crop: [0.10, 0.02, 0.80, 0.58], bgTop: '#142336', bgBot: '#0b121c', accent: '#6aa9e8' },
-  gundam:  { src: './assets/portraits/gundam.png',  crop: [0.14, 0.02, 0.72, 0.56], bgTop: '#1c2436', bgBot: '#0d121c', accent: '#f5c249' },
-  magella:     { src: './assets/portraits/magella.png',     crop: [0.02, 0.14, 0.96, 0.72], bgTop: '#242318', bgBot: '#12120c', accent: '#c9b87a' },
-  type61:      { src: './assets/portraits/type61.png',      crop: [0.02, 0.14, 0.96, 0.72], bgTop: '#22241d', bgBot: '#11120e', accent: '#b8b28e' },
+  zaku:    { src: './assets/portraits/zaku.png',    bust: { cx: 0.49, top: -0.025, h: 0.36 }, bgTop: '#16281d', bgBot: '#0b140f', accent: '#6ec288' },
+  char:    { src: './assets/portraits/char.png',    bust: { cx: 0.48, top: -0.015, h: 0.37 }, bgTop: '#36171c', bgBot: '#150b12', accent: '#ff7567' },
+  gouf:    { src: './assets/portraits/gouf.png',    bust: { cx: 0.50, top: -0.015, h: 0.38 }, bgTop: '#142336', bgBot: '#0b121c', accent: '#6aa9e8' },
+  gm:      { src: './assets/portraits/gm.png',      bust: { cx: 0.53, top: -0.025, h: 0.36 }, bgTop: '#29221a', bgBot: '#14110e', accent: '#e0894a' },
+  gundam:  { src: './assets/portraits/gundam.png',  bust: { cx: 0.48, top: -0.020, h: 0.37 }, bgTop: '#1c2436', bgBot: '#0d121c', accent: '#f5c249' },
+  gm79:    { src: './assets/portraits/gm79.png?v=2', bust: { cx: 0.50, top: -0.008, h: 0.355 }, bgTop: '#18302f', bgBot: '#0b171c', accent: '#7cdace' },
+  rx78:    { src: './assets/portraits/rx78.png',    bust: { cx: 0.51, top: -0.020, h: 0.37 }, bgTop: '#182844', bgBot: '#0c1526', accent: '#f7c650' },
+  magella: { src: './assets/portraits/magella.png', crop: [0.02, 0.04, 0.96, 0.92], bgTop: '#16281c', bgBot: '#0a140e', accent: '#8cc984' },
+  type61:  { src: './assets/portraits/type61.png',  crop: [0.02, 0.04, 0.96, 0.92], bgTop: '#22241d', bgBot: '#11120e', accent: '#b8b28e' },
   emblem_efsf: { src: './assets/portraits/emblem_efsf.jpg', crop: [0.02, 0.02, 0.96, 0.96], flag: true, w: 108, h: 68 },
   emblem_zeon: { src: './assets/portraits/emblem_zeon.jpg', crop: [0.02, 0.02, 0.96, 0.96], flag: true, w: 108, h: 68 },
 };
@@ -41,25 +44,44 @@ function pixelizeImage(img, spec, pixelSize = 72) {
   c.height = pixelSize;
   const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingEnabled = true;
-
-  // Draw cropped bust/silhouette onto temporary pixel canvas
-  const [cx, cy, cw, ch] = spec.crop;
-  const sx = img.width * cx;
-  const sy = img.height * cy;
-  const sw = img.width * cw;
-  const sh = img.height * ch;
-  // Preserve aspect ratio centered inside square pixel portrait
-  const aspect = sw / sh;
-  let dw = pixelSize, dh = pixelSize, dx = 0, dy = 0;
-  if (aspect > 1) {
-    dh = pixelSize / aspect;
-    dy = (pixelSize - dh) * 0.5;
-  } else {
-    dw = pixelSize * aspect;
-    dx = (pixelSize - dw) * 0.5;
-  }
   ctx.clearRect(0, 0, pixelSize, pixelSize);
-  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+
+  if (spec.bust) {
+    // True 1:1 square bust-up crop centered on head+chest (supports negative top/side headroom cleanly!)
+    const side = img.height * spec.bust.h;
+    const vx0 = img.width * spec.bust.cx - side * 0.5;
+    const vy0 = img.height * spec.bust.top;
+    const sx0 = Math.max(0, vx0);
+    const sy0 = Math.max(0, vy0);
+    const sx1 = Math.min(img.width, vx0 + side);
+    const sy1 = Math.min(img.height, vy0 + side);
+    if (sx1 > sx0 && sy1 > sy0) {
+      const scale = pixelSize / side;
+      ctx.drawImage(
+        img,
+        sx0, sy0, sx1 - sx0, sy1 - sy0,
+        (sx0 - vx0) * scale, (sy0 - vy0) * scale,
+        (sx1 - sx0) * scale, (sy1 - sy0) * scale
+      );
+    }
+  } else {
+    // Full-vehicle centered aspect-preserving crop (for tanks)
+    const [cx, cy, cw, ch] = spec.crop;
+    const sx = img.width * cx;
+    const sy = img.height * cy;
+    const sw = img.width * cw;
+    const sh = img.height * ch;
+    const aspect = sw / sh;
+    let dw = pixelSize, dh = pixelSize, dx = 0, dy = 0;
+    if (aspect > 1) {
+      dh = pixelSize / aspect;
+      dy = (pixelSize - dh) * 0.5;
+    } else {
+      dw = pixelSize * aspect;
+      dx = (pixelSize - dw) * 0.5;
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+  }
 
   const imgData = ctx.getImageData(0, 0, pixelSize, pixelSize);
   const d = imgData.data;
