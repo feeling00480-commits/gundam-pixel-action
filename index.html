@@ -964,25 +964,25 @@
     }
     #touch-action-pad {
       position: fixed;
-      right: max(12px, env(safe-area-inset-right));
-      bottom: max(14px, env(safe-area-inset-bottom));
+      right: max(18px, env(safe-area-inset-right));
+      bottom: max(18px, env(safe-area-inset-bottom));
       display: flex;
       flex-direction: column;
       align-items: flex-end;
-      gap: clamp(8px, 2.2vmin, 12px);
+      gap: clamp(14px, 3.6vmin, 20px);
       pointer-events: none;
     }
     .touch-row {
       display: flex;
       align-items: center;
-      gap: clamp(8px, 2.4vmin, 14px);
+      gap: clamp(14px, 3.8vmin, 22px);
       pointer-events: none;
     }
     .touch-row-top {
-      margin-right: 2px;
+      margin-right: 4px;
     }
     .touch-row-bot {
-      gap: clamp(12px, 3.2vmin, 18px);
+      gap: clamp(14px, 3.8vmin, 22px);
     }
     .touch-btn {
       pointer-events: auto;
@@ -1417,6 +1417,16 @@
             <path d="M13 29 L15 32 M18 28 L18 33 M23 29 L21 32" stroke-width="2.2"/>
           </svg>
           <span class="t-sub" id="tbtn-jump-sub">100%</span>
+        </button>
+        <!-- [DASH] Quick Boost Dash Icon -->
+        <button id="tbtn-dash" class="touch-btn a-btn" aria-label="Quick Boost Dash">
+          <svg viewBox="0 0 36 36">
+            <polyline points="11,11 19,18 11,25" stroke-width="2.6"/>
+            <polyline points="19,11 27,18 19,25" stroke-width="2.6"/>
+            <line x1="6" y1="15" x2="10" y2="15" stroke-width="2" stroke-opacity="0.75"/>
+            <line x1="6" y1="21" x2="10" y2="21" stroke-width="2" stroke-opacity="0.75"/>
+          </svg>
+          <span class="t-sub" id="tbtn-dash-sub"></span>
         </button>
       </div>
     </div>

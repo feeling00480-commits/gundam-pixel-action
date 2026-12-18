@@ -309,6 +309,7 @@ const tbtnW2 = document.getElementById('tbtn-w2');
 const tbtnW3 = document.getElementById('tbtn-w3');
 const tbtnSub = document.getElementById('tbtn-sub');
 const tbtnJump = document.getElementById('tbtn-jump');
+const tbtnDash = document.getElementById('tbtn-dash');
 const tbtnW1Sub = document.getElementById('tbtn-w1-sub');
 const tbtnW2Sub = document.getElementById('tbtn-w2-sub');
 const tbtnW3Sub = document.getElementById('tbtn-w3-sub');
@@ -316,6 +317,7 @@ const tbtnW3IconHeavy = document.getElementById('tbtn-w3-icon-heavy');
 const tbtnW3IconWhip = document.getElementById('tbtn-w3-icon-whip');
 const tbtnSubSub = document.getElementById('tbtn-sub-sub');
 const tbtnJumpSub = document.getElementById('tbtn-jump-sub');
+const tbtnDashSub = document.getElementById('tbtn-dash-sub');
 
 const titleOverlay = document.getElementById('title-overlay');
 const factionOverlay = document.getElementById('faction-overlay');
@@ -361,7 +363,7 @@ let viewDpr = 1;
 
 function getDefaultZoom() {
   const compact = window.innerWidth < 960 || window.innerHeight < 580 || isTouchUiEnabled();
-  return compact ? 1.3 : 1.2;
+  return compact ? 1.5 : 1.2;
 }
 
 function resizeViewports() {
@@ -927,7 +929,7 @@ function clearTouchInputs() {
   state.touchJumpHeld = false;
   if (touchJoyBase) touchJoyBase.classList.remove('visible');
   if (touchJoyKnob) touchJoyKnob.style.transform = 'translate(0px, 0px)';
-  [tbtnW1, tbtnW2, tbtnW3, tbtnSub, tbtnJump].forEach((b) => b && b.classList.remove('pressed'));
+  [tbtnW1, tbtnW2, tbtnW3, tbtnSub, tbtnJump, tbtnDash].forEach((b) => b && b.classList.remove('pressed'));
 }
 
 function syncTouchUiVisibility() {
@@ -2584,6 +2586,10 @@ bindTouchBtn(tbtnJump, () => {
   state.touchJumpHeld = true;
 }, () => { state.touchJumpHeld = false; });
 
+bindTouchBtn(tbtnDash, () => {
+  if (state.countdownTimer <= 0) triggerQuickBoost();
+}, null);
+
 function updateTouchButtonsUi() {
   if (!touchControlsEl || !touchControlsEl.classList.contains('active')) return;
   const unit = getActiveUnit();
@@ -2630,6 +2636,11 @@ function updateTouchButtonsUi() {
   // [JUMP] Jump / Hover (boost % only)
   if (tbtnJumpSub) tbtnJumpSub.textContent = mech.overheated ? '!' : `${Math.round((mech.boost / Math.max(1, mech.maxBoost)) * 100)}%`;
   if (tbtnJump) tbtnJump.classList.toggle('dimmed', mech.overheated);
+
+  // [DASH] Quick Boost Dash cooldown
+  const dashDim = mech.overheated || mech.qbCooldown > 0.02 || mech.boost < 18;
+  if (tbtnDashSub) tbtnDashSub.textContent = mech.qbCooldown > 0.05 ? `${mech.qbCooldown.toFixed(1)}s` : '';
+  if (tbtnDash) tbtnDash.classList.toggle('dimmed', dashDim);
 }
 
 if (btnZoom) btnZoom.addEventListener('click', toggleZoom);
@@ -2648,10 +2659,11 @@ function triggerQuickBoost() {
   mech.qbTimer = 0.24;
   mech.qbCooldown = BASE_DASH_CD * mech.qbCdMult;
 
-  let dx = (state.keys.has('KeyD') ? 1 : 0) - (state.keys.has('KeyA') ? 1 : 0);
-  let dy = (state.keys.has('KeyS') ? 1 : 0) - (state.keys.has('KeyW') ? 1 : 0);
-  if (dx === 0 && dy === 0) { dx = Math.cos(mech.aimYaw); dy = Math.sin(mech.aimYaw); }
-  else { const l = Math.hypot(dx, dy); dx /= l; dy /= l; }
+  let dx = (state.keys.has('KeyD') ? 1 : 0) - (state.keys.has('KeyA') ? 1 : 0) + state.touchMoveX;
+  let dy = (state.keys.has('KeyS') ? 1 : 0) - (state.keys.has('KeyW') ? 1 : 0) + state.touchMoveY;
+  const dl = Math.hypot(dx, dy);
+  if (dl < 0.12) { dx = Math.cos(mech.aimYaw); dy = Math.sin(mech.aimYaw); }
+  else { dx /= dl; dy /= dl; }
 
   mech.vx = dx * 290 * mech.speedMult;
   mech.vy = dy * 290 * mech.speedMult;
@@ -3213,15 +3225,21 @@ function update(dt) {
     state.mouseGroundY = curSurf.y;
     state.mouseGroundZ = curSurf.z;
 
-    let bestTarget = null;
-    let bestDist = 48;
+    // Enlarged PC Reticle Soft-Lock (+50% capture zone): any enemy covered by the reticle auto-locks!
+    const lockRadius = Math.max(54, 42 / Math.max(0.5, viewCssW / LOGICAL_W));
+    let bestEnemy = null, bestEnemyDist = lockRadius;
+    let bestProp = null, bestPropDist = lockRadius * 0.72;
     for (const t of destructibles) {
       if (t.hp <= 0) continue;
       const sp = worldToScreen(t.x, t.y, t.z + t.height * 0.5, state.camX, state.camY, state.zoom);
       const d = Math.hypot(sp.x - state.mouseScreenX, sp.y - state.mouseScreenY);
-      if (d < bestDist) { bestDist = d; bestTarget = t; }
+      if (t.isEnemy) {
+        if (d < bestEnemyDist) { bestEnemyDist = d; bestEnemy = t; }
+      } else if (d < bestPropDist) {
+        bestPropDist = d; bestProp = t;
+      }
     }
-    state.lockedTarget = bestTarget;
+    state.lockedTarget = bestEnemy || bestProp;
   }
 
   // Player Physics, Reload, Waist Twist Limit & Heavy MS Locomotion
@@ -4960,28 +4978,42 @@ function drawHud(frame) {
     ctx.strokeRect(px - r, py - r, r * 2, r * 2);
   }
 
-  // Reticle
+  // Reticle (+50% enlarged on PC so enemies inside the ring auto-lock cleanly!)
   if (!state.paused) {
     const mx = Math.round(state.mouseScreenX * sxScale);
     const my = Math.round(state.mouseScreenY * syScale);
     const locked = !!state.lockedTarget;
     const boostRatio = mech.boost / mech.maxBoost;
     const misReady = 1.0 - clamp(mech.missileCooldown / Math.max(0.1, mech.missileMaxCd), 0, 1);
+    const rScale = isTouchUiEnabled() ? 1.0 : 1.5;
+    const ringR = Math.round(26 * rScale);
 
     const isMelee = mech.weapon === 2;
     const meleeLit = isMelee && inMeleeRange;
     const meleeDim = isMelee && !inMeleeRange;
 
-    ctx.lineWidth = 2;
+    // Subtle soft-lock capture boundary on PC so player clearly sees auto-aim coverage!
+    if (!isTouchUiEnabled() && !meleeDim) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(mx, my, ringR, 0, Math.PI * 2);
+      ctx.setLineDash([4, 5]);
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = locked ? 'rgba(255, 92, 58, 0.55)' : 'rgba(242, 219, 166, 0.24)';
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.lineWidth = isTouchUiEnabled() ? 2 : 2.5;
     ctx.beginPath();
-    ctx.arc(mx, my, 26, Math.PI * 0.65, Math.PI * (0.65 + 0.7 * boostRatio));
+    ctx.arc(mx, my, ringR, Math.PI * 0.65, Math.PI * (0.65 + 0.7 * boostRatio));
     ctx.strokeStyle = meleeDim
       ? 'rgba(100, 118, 136, 0.35)'
       : (mech.overheated ? '#ff3d3d' : (mech.isHovering ? '#ffb74d' : '#72e6ff'));
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(mx, my, 26, -Math.PI * 0.35, -Math.PI * 0.35 + Math.PI * 0.7 * misReady);
+    ctx.arc(mx, my, ringR, -Math.PI * 0.35, -Math.PI * 0.35 + Math.PI * 0.7 * misReady);
     ctx.strokeStyle = meleeDim
       ? 'rgba(100, 118, 136, 0.28)'
       : (misReady >= 1 ? '#f5b041' : 'rgba(245, 176, 65, 0.35)');
@@ -4995,45 +5027,49 @@ function drawHud(frame) {
       ctx.strokeStyle = '#ffe57f';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(mx, my, 18, 0, Math.PI * 2);
+      ctx.arc(mx, my, Math.round(18 * rScale), 0, Math.PI * 2);
       ctx.stroke();
+      const arm = Math.round(10 * rScale), gap = Math.round(5 * rScale);
       ctx.fillStyle = '#fff1a8';
-      ctx.fillRect(mx - 15, my - 1, 10, 3);
-      ctx.fillRect(mx + 5, my - 1, 10, 3);
-      ctx.fillRect(mx - 1, my - 15, 3, 10);
-      ctx.fillRect(mx - 1, my + 5, 3, 10);
+      ctx.fillRect(mx - gap - arm, my - 1, arm, 3);
+      ctx.fillRect(mx + gap, my - 1, arm, 3);
+      ctx.fillRect(mx - 1, my - gap - arm, 3, arm);
+      ctx.fillRect(mx - 1, my + gap, 3, arm);
       ctx.fillRect(mx - 2, my - 2, 4, 4);
-      ctx.font = '700 10px Consolas, "Microsoft JhengHei", monospace';
+      ctx.font = '700 11px Consolas, "Microsoft JhengHei", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffe680';
-      ctx.fillText(t('hud.can_slash'), mx, my + 38);
+      ctx.fillText(t('hud.can_slash'), mx, my + ringR + 14);
       ctx.restore();
     } else if (meleeDim) {
       // Dimmed out-of-range melee reticle (cannot reach in one dash-slash)
+      const arm = Math.round(7 * rScale), gap = Math.round(5 * rScale);
       ctx.fillStyle = 'rgba(124, 140, 158, 0.48)';
-      ctx.fillRect(mx - 12, my - 1, 7, 2);
-      ctx.fillRect(mx + 5, my - 1, 7, 2);
-      ctx.fillRect(mx - 1, my - 12, 2, 7);
-      ctx.fillRect(mx - 1, my + 5, 2, 7);
+      ctx.fillRect(mx - gap - arm, my - 1, arm, 2);
+      ctx.fillRect(mx + gap, my - 1, arm, 2);
+      ctx.fillRect(mx - 1, my - gap - arm, 2, arm);
+      ctx.fillRect(mx - 1, my + gap, 2, arm);
       ctx.fillRect(mx - 1, my - 1, 2, 2);
     } else {
+      const arm = Math.round(9 * rScale), gap = Math.round(5 * rScale);
       ctx.fillStyle = locked ? '#ff5733' : '#f2dba6';
-      ctx.fillRect(mx - 14, my - 1, 9, 2);
-      ctx.fillRect(mx + 5, my - 1, 9, 2);
-      ctx.fillRect(mx - 1, my - 14, 2, 9);
-      ctx.fillRect(mx - 1, my + 5, 2, 9);
+      ctx.fillRect(mx - gap - arm, my - 1, arm, 2);
+      ctx.fillRect(mx + gap, my - 1, arm, 2);
+      ctx.fillRect(mx - 1, my - gap - arm, 2, arm);
+      ctx.fillRect(mx - 1, my + gap, 2, arm);
       ctx.fillRect(mx - 1, my - 1, 2, 2);
     }
 
     if (mech.reloadTimer > 0) {
       const rRatio = 1.0 - mech.reloadTimer / (BASE_RELOAD_DUR * mech.reloadMult);
+      const ry = my + ringR + 6;
       ctx.fillStyle = '#090c10';
-      ctx.fillRect(mx - 26, my + 30, 52, 8);
+      ctx.fillRect(mx - 26, ry, 52, 8);
       ctx.fillStyle = '#f5b041';
-      ctx.fillRect(mx - 25, my + 31, Math.round(50 * rRatio), 6);
+      ctx.fillRect(mx - 25, ry + 1, Math.round(50 * rRatio), 6);
       ctx.font = '700 10px Consolas, monospace';
       ctx.fillStyle = '#ffe094';
-      ctx.fillText('RELOAD', mx - 18, my + 48);
+      ctx.fillText('RELOAD', mx - 18, ry + 18);
     }
   }
 
