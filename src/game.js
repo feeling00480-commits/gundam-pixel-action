@@ -176,6 +176,17 @@ function getActiveUnit() {
   return PLAYABLE_UNITS[state.unitId] || PLAYABLE_UNITS.zaku;
 }
 
+function getTierDiffRate(unit = getActiveUnit()) {
+  if (unit.tier === 'Ⅲ') return 1.75;
+  if (unit.tier === 'Ⅱ') return 1.35;
+  return 1.0;
+}
+
+function getDifficultyMult(wave = state.wave) {
+  const rate = getTierDiffRate();
+  return 1.0 + Math.max(0, wave - 1) * 0.16 * rate;
+}
+
 // 6-Unit Showcase Hangar Catalog
 const HANGAR_CATALOG = [
   {
@@ -832,6 +843,7 @@ const state = {
   touchSubHeld: false,
   touchJumpHeld: false,
   autoFireMg: false,
+  upgradeOpenTs: 0,
   gameOver: false,
   countdownTimer: 0,
   goFlashTimer: 0,
@@ -854,7 +866,7 @@ const mech = {
   pitch: 0, roll: 0,
   stridePhase: 0, grounded: true,
   footImpact: 0, landingSquat: 0, lastStepIndex: 0,
-  ap: 1000, maxAp: 1000, hitFlash: 0,
+  ap: 1000, maxAp: 1000, hitFlash: 0, invulnTimer: 0,
   boost: 100, maxBoost: 100, boostRegenDelay: 0, overheated: false, isHovering: false,
   qbTimer: 0, qbCooldown: 0,
 
@@ -1344,7 +1356,8 @@ btnHangarRig.addEventListener('click', () => {
 
 // ======================== ENEMY & BOSS FACTORY ========================
 function createEnemyMs(msType, x, y, z = 0, wave = 1, perched = false) {
-  const hp = Math.round(400 + (wave - 1) * 70);
+  const diff = getDifficultyMult(wave);
+  const hp = Math.round((400 + (wave - 1) * 65) * (0.85 + 0.15 * diff));
   const a = Math.atan2(mech.y - y, mech.x - x);
   return {
     id: nextEntityId++,
@@ -1373,7 +1386,8 @@ function createEnemyMs(msType, x, y, z = 0, wave = 1, perched = false) {
 }
 
 function createEnemyTank(tankType, x, y, wave = 1) {
-  const hp = Math.round(215 + (wave - 1) * 40);
+  const diff = getDifficultyMult(wave);
+  const hp = Math.round((215 + (wave - 1) * 38) * (0.85 + 0.15 * diff));
   const a = Math.atan2(mech.y - y, mech.x - x);
   return {
     id: nextEntityId++,
@@ -1400,24 +1414,25 @@ function spawnFactionBoss(wave) {
   const isMegaBoss = state.normalBossesDefeated >= 3;
   if (isMegaBoss) state.normalBossesDefeated = 0;
 
+  const diff = getDifficultyMult(wave);
   let bossType, label, portraitKey, hp;
   if (isMegaBoss) {
     if (state.faction === 'zeon') {
       bossType = 'boss_ref_rx78';
       label = t('unit.rx78.name');
       portraitKey = 'rx78';
-      hp = Math.round(2350 + (wave - 2) * 380);
+      hp = Math.round((2350 + (wave - 2) * 380) * (0.82 + 0.18 * diff));
     } else {
       bossType = 'boss_char';
       label = t('unit.char.name');
       portraitKey = 'char';
-      hp = Math.round(2250 + (wave - 2) * 380);
+      hp = Math.round((2250 + (wave - 2) * 380) * (0.82 + 0.18 * diff));
     }
   } else {
     bossType = state.faction === 'zeon' ? 'boss_gundam' : 'boss_gouf';
     label = bossType === 'boss_gundam' ? t('unit.gundam.name') : t('unit.gouf.name');
     portraitKey = bossType === 'boss_gundam' ? 'gundam' : 'gouf';
-    hp = Math.round(1450 + (wave - 2) * 320);
+    hp = Math.round((1450 + (wave - 2) * 320) * (0.82 + 0.18 * diff));
   }
 
   const gate = SPAWN_GATES[0]; // Dramatic north avenue entry!
@@ -1523,7 +1538,7 @@ function resetRun() {
     legYaw: -Math.PI * 0.5, aimYaw: -Math.PI * 0.5,
     stridePhase: 0, footImpact: 0, landingSquat: 0, lastStepIndex: -1,
     pitch:0,roll:0,qbTimer:0,qbCooldown:0,fireCooldown:0,
-    ap: unit.baseAp, maxAp: unit.baseAp, hitFlash: 0,
+    ap: unit.baseAp, maxAp: unit.baseAp, hitFlash: 0, invulnTimer: 0,
     boost: 100, maxBoost: 100, overheated: false, boostRegenDelay: 0,
     weapon: 1, specialWeapon: null, specialAmmo: 0, specialMaxAmmo: 0, specialCooldown: 0,
     ammo: unit.baseAmmo, maxAmmo: unit.baseAmmo, reloadTimer: 0, reloadMult: 1.0,
@@ -1727,22 +1742,29 @@ function openWaveUpgrade() {
     card.addEventListener('click', () => chooseUpgrade(idx));
     upgCardsEl.appendChild(card);
   });
+  state.upgradeOpenTs = performance.now();
   upgOverlay.classList.add('open');
   syncTouchUiVisibility();
 }
 
 function chooseUpgrade(index) {
   if (!state.paused || state.gameOver || state.mode !== 'playing') return;
+  if (performance.now() - state.upgradeOpenTs < 400) return; // Anti-mis-tap guard on mobile!
   const u = state.pendingUpgrades[index];
   if (!u) return;
   u.apply(mech);
+  // Wave Clear Automatic Field Repair (+18% Max AP)
+  const waveHeal = Math.round(mech.maxAp * 0.18);
+  mech.ap = Math.min(mech.maxAp, mech.ap + waveHeal);
+  addFlashLight(mech.x, mech.y, mech.z + 18, 0.35, 1.0, 0.65, 85, 2.2, 0.28);
   mech.missileMaxCd = BASE_MISSILE_CD * mech.missileCdMult;
   mech.whipMaxCd = BASE_WHIP_CD * mech.missileCdMult;
   sfx.playQuickBoost();
 
   state.wave++;
   state.waveKills = 0;
-  state.waveQuota = 5 + (state.wave - 1) * 2;
+  const tierExtra = getTierDiffRate() > 1.5 ? 2 : (getTierDiffRate() > 1.2 ? 1 : 0);
+  state.waveQuota = 5 + (state.wave - 1) * (2 + tierExtra);
   state.paused = false;
   upgOverlay.classList.remove('open');
   syncTouchUiVisibility();
@@ -2201,8 +2223,19 @@ function fireHeatRod(caster, isPlayer, tx, ty, tz) {
 
 function damagePlayer(dmg, ix, iy, iz) {
   if (state.gameOver || state.mode !== 'playing') return;
+  if (mech.invulnTimer > 0) {
+    // Quick Boost I-Frame Dodge Spark!
+    addParticle({
+      x: mech.x, y: mech.y, z: mech.z + 20, vx: 0, vy: 0, vz: 14,
+      size: 14, growRate: 60, sprite: 20, age: 0, life: 0.14,
+      r: 0.72, g: 0.96, b: 1.0, alpha: 0.92, emissive: true,
+    });
+    return;
+  }
+  const waveDmgMult = 1.0 + Math.max(0, state.wave - 1) * 0.06 * getTierDiffRate();
+  const scaledDmg = dmg * waveDmgMult;
   // Keep fractional AP so armor works equally well against small rapid hits.
-  mech.ap = Math.max(0, Math.round(mech.ap*100 - dmg*(100-getActiveUnit().armorPct))/100);
+  mech.ap = Math.max(0, Math.round(mech.ap*100 - scaledDmg*(100-getActiveUnit().armorPct))/100);
   mech.hitFlash = 0.42;
   state.shake = Math.min(9, state.shake + (dmg >= 40 ? 4.2 : 1.6));
   sfx.playHitClank();
@@ -2497,24 +2530,28 @@ function bindTouchBtn(el, onDown, onUp) {
   el.addEventListener('pointercancel', release);
 }
 
-// [1] Primary Weapon with Drag-Down Auto-Fire Toggle for MG/Gatling units!
+// [1] Primary Weapon: Drag DOWN = Auto-Fire ON, Drag UP = Auto-Fire OFF (works for ALL primary weapons, MG + Beam!), Double-Tap = Manual Reload!
 if (tbtnW1) {
   let w1Pid = null;
   let w1StartY = 0;
-  let w1StartTs = 0;
-  let w1Toggled = false;
-  let w1PrevWeapon = 1;
+  let w1LastTapTs = 0;
+  let w1Dragged = false;
 
   tbtnW1.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();
     sfx.unlock();
     if (state.mode !== 'playing' || state.paused || state.gameOver) return;
+    const nowTs = performance.now();
+    // Double-tap Weapon 1 on mobile to manually reload!
+    if (nowTs - w1LastTapTs < 320 && mech.ammo < mech.maxAmmo && mech.reloadTimer <= 0) {
+      startReload();
+    }
+    w1LastTapTs = nowTs;
+
     w1Pid = e.pointerId;
     w1StartY = e.clientY;
-    w1StartTs = performance.now();
-    w1Toggled = false;
-    w1PrevWeapon = mech.weapon;
+    w1Dragged = false;
     try { tbtnW1.setPointerCapture(e.pointerId); } catch {}
     tbtnW1.classList.add('pressed');
     mech.weapon = 1;
@@ -2524,30 +2561,33 @@ if (tbtnW1) {
 
   tbtnW1.addEventListener('pointermove', (e) => {
     if (e.pointerId !== w1Pid) return;
-    if (getActiveUnit().beam) return; // Drag-down auto-fire is for MG / Gatling units
     const dy = e.clientY - w1StartY;
-    tbtnW1.classList.toggle('pulling', dy >= 10 && !w1Toggled);
-    if (dy >= 24 && !w1Toggled) {
-      w1Toggled = true;
-      tbtnW1.classList.remove('pulling');
-      state.autoFireMg = !state.autoFireMg;
-      sfx.playHitClank();
-      updateTouchButtonsUi();
+    tbtnW1.classList.toggle('pulling', dy >= 10 && !w1Dragged);
+    tbtnW1.classList.toggle('pulling-up', dy <= -10 && !w1Dragged);
+    if (dy >= 22 && !w1Dragged) {
+      w1Dragged = true;
+      tbtnW1.classList.remove('pulling', 'pulling-up');
+      if (!state.autoFireMg) {
+        state.autoFireMg = true;
+        sfx.playHitClank();
+        updateTouchButtonsUi();
+      }
+    } else if (dy <= -22 && !w1Dragged) {
+      w1Dragged = true;
+      tbtnW1.classList.remove('pulling', 'pulling-up');
+      if (state.autoFireMg) {
+        state.autoFireMg = false;
+        sfx.playHitClank();
+        updateTouchButtonsUi();
+      }
     }
   });
 
   const endW1 = (e) => {
     if (w1Pid !== null && e.pointerId !== w1Pid) return;
-    const elapsed = performance.now() - w1StartTs;
     w1Pid = null;
-    tbtnW1.classList.remove('pressed', 'pulling');
+    tbtnW1.classList.remove('pressed', 'pulling', 'pulling-up');
     state.touchFire1 = false;
-    // Quick tap on already-active Weapon 1 turns Auto-Fire OFF cleanly
-    if (!w1Toggled && state.autoFireMg && w1PrevWeapon === 1 && elapsed < 240) {
-      state.autoFireMg = false;
-      sfx.playHitClank();
-      updateTouchButtonsUi();
-    }
   };
   tbtnW1.addEventListener('pointerup', endW1);
   tbtnW1.addEventListener('pointercancel', endW1);
@@ -2594,12 +2634,11 @@ function updateTouchButtonsUi() {
   if (!touchControlsEl || !touchControlsEl.classList.contains('active')) return;
   const unit = getActiveUnit();
 
-  // [1] Primary Weapon (numeric ammo or reload timer + rotating white ring when Auto-MG is ON)
-  const isAutoMg = state.autoFireMg && !unit.beam;
+  // [1] Primary Weapon (numeric ammo or reload timer + rotating white ring when Auto-Fire is ON)
   if (tbtnW1Sub) tbtnW1Sub.textContent = mech.reloadTimer > 0 ? `${mech.reloadTimer.toFixed(1)}s` : `${mech.ammo}`;
   if (tbtnW1) {
     tbtnW1.classList.toggle('equipped', mech.weapon === 1);
-    tbtnW1.classList.toggle('auto-fire', isAutoMg);
+    tbtnW1.classList.toggle('auto-fire', state.autoFireMg);
   }
 
   // [2] Melee (pure icon, empty badge unless mid-combo)
@@ -2657,6 +2696,7 @@ function triggerQuickBoost() {
   if (mech.boost <= 1) mech.overheated = true;
   mech.boostRegenDelay = 0.5;
   mech.qbTimer = 0.24;
+  mech.invulnTimer = 0.20; // 0.20s Quick Boost I-Frame!
   mech.qbCooldown = BASE_DASH_CD * mech.qbCdMult;
 
   let dx = (state.keys.has('KeyD') ? 1 : 0) - (state.keys.has('KeyA') ? 1 : 0) + state.touchMoveX;
@@ -2864,21 +2904,31 @@ function fireMissilePods() {
 function fireSpecialWeapon() {
   if (state.paused || mech.specialCooldown > 0 || !mech.specialWeapon || mech.specialAmmo <= 0) return;
 
-  const tx = state.lockedTarget ? state.lockedTarget.x : state.mouseGroundX;
-  const ty = state.lockedTarget ? state.lockedTarget.y : state.mouseGroundY;
-  const tz = state.lockedTarget ? (state.lockedTarget.z + state.lockedTarget.height * 0.48) : (state.mouseGroundZ + 6);
   const [mx,my,mz]=currentMuzzle();
+  const isBazooka = mech.specialWeapon === 'bazooka';
+  const projSpeed = isBazooka ? 470 : 980;
+  let tx = state.lockedTarget ? state.lockedTarget.x : state.mouseGroundX;
+  let ty = state.lockedTarget ? state.lockedTarget.y : state.mouseGroundY;
+  const tz = state.lockedTarget ? (state.lockedTarget.z + state.lockedTarget.height * 0.48) : (state.mouseGroundZ + 6);
+  // Velocity lead prediction on moving enemy targets so Bazooka & 180mm Cannon hit reliably!
+  if (state.lockedTarget && state.lockedTarget.isEnemy && state.lockedTarget.hp > 0) {
+    const rawDist = Math.hypot(tx - mx, ty - my);
+    const leadT = clamp(rawDist / projSpeed, 0, 0.45);
+    tx += (state.lockedTarget.vx || 0) * leadT * 0.85;
+    ty += (state.lockedTarget.vy || 0) * leadT * 0.85;
+  }
   const aim = Math.atan2(ty - my, tx - mx);
+  mech.aimYaw = aim; // Snap upper body toward fired shot cleanly
   const distXY = Math.max(14, Math.hypot(tx - mx, ty - my));
 
   mech.specialAmmo--;
   mech.recoilR = 1.4;
 
-  if (mech.specialWeapon === 'bazooka') {
+  if (isBazooka) {
     mech.specialCooldown = 0.85;
     sfx.playMetalSlugExplosion(false);
     state.shake = Math.min(11, state.shake + 5.2);
-    const speed = 380;
+    const speed = projSpeed;
     const vz = clamp((tz - mz) / Math.max(0.05, distXY / speed), -150, 150);
     projectiles.push({
       type: 'bazooka_rocket', friendly: true,
@@ -3182,24 +3232,31 @@ function update(dt) {
     }
   }
 
-  // Endless 4-side reinforcement spawner
+  // Endless 4-side reinforcement spawner (scales faster with higher Tier I / II / III difficulty!)
   const activeEnemies = destructibles.reduce((acc, d) => acc + (d.isEnemy && d.hp > 0 ? 1 : 0), 0);
-  const maxActive = Math.min(10, 5 + state.wave);
+  const diffMult = getDifficultyMult(state.wave);
+  const tierBonusCap = state.wave >= 2 ? (getTierDiffRate() > 1.5 ? 2 : (getTierDiffRate() > 1.2 ? 1 : 0)) : 0;
+  const maxActive = Math.min(13, 5 + state.wave + tierBonusCap);
   state.spawnTimer -= dt;
   if (state.spawnTimer <= 0 && activeEnemies < maxActive) {
     spawnReinforcementUnit();
-    state.spawnTimer = Math.max(1.6, 4.2 - state.wave * 0.35);
+    state.spawnTimer = Math.max(1.15, (4.2 - state.wave * 0.35) / Math.sqrt(diffMult));
   }
 
   // Cursor & FCS Lock-On (or Auto-Aim when Touch Controls are active!)
   if (isTouchUiEnabled()) {
-    let bestEnemy = null;
-    let bestEnemyDist = 520;
+    // Prioritize visible on-screen live enemies first so player ALWAYS sees who auto-aim is targeting!
+    let bestVisible = null, bestVisDist = 520;
+    let bestAny = null, bestAnyDist = 520;
     for (const t of destructibles) {
       if (!t.isEnemy || t.hp <= 0) continue;
       const d = Math.hypot(t.x - mech.x, t.y - mech.y);
-      if (d < bestEnemyDist) { bestEnemyDist = d; bestEnemy = t; }
+      const sp = worldToScreen(t.x, t.y, t.z + t.height * 0.5, state.camX, state.camY, state.zoom);
+      const onScreen = sp.x >= 14 && sp.x <= LOGICAL_W - 14 && sp.y >= 14 && sp.y <= LOGICAL_H - 14;
+      if (onScreen && d < bestVisDist) { bestVisDist = d; bestVisible = t; }
+      if (d < bestAnyDist) { bestAnyDist = d; bestAny = t; }
     }
+    const bestEnemy = bestVisible || bestAny;
     if (bestEnemy) {
       state.lockedTarget = bestEnemy;
       state.mouseGroundX = bestEnemy.x;
@@ -3225,10 +3282,10 @@ function update(dt) {
     state.mouseGroundY = curSurf.y;
     state.mouseGroundZ = curSurf.z;
 
-    // Enlarged PC Reticle Soft-Lock (+50% capture zone): any enemy covered by the reticle auto-locks!
-    const lockRadius = Math.max(54, 42 / Math.max(0.5, viewCssW / LOGICAL_W));
+    // Enlarged PC Reticle Soft-Lock (ringR = 78px): any enemy inside the enlarged reticle auto-locks!
+    const lockRadius = Math.max(88, 78 / Math.max(0.45, viewCssW / LOGICAL_W));
     let bestEnemy = null, bestEnemyDist = lockRadius;
-    let bestProp = null, bestPropDist = lockRadius * 0.72;
+    let bestProp = null, bestPropDist = lockRadius * 0.58;
     for (const t of destructibles) {
       if (t.hp <= 0) continue;
       const sp = worldToScreen(t.x, t.y, t.z + t.height * 0.5, state.camX, state.camY, state.zoom);
@@ -3246,6 +3303,7 @@ function update(dt) {
   tickStaggerAndStatus(mech, dt);
   const playerIncap = mech.hitstunTimer > 0 || mech.paralysisTimer > 0;
   mech.hitFlash = Math.max(0, mech.hitFlash - dt * 11);
+  mech.invulnTimer = Math.max(0, mech.invulnTimer - dt);
   mech.footImpact = Math.max(0, mech.footImpact - dt * 5.6);
   mech.landingSquat = Math.max(0, mech.landingSquat - dt * 3.8);
   mech.qbTimer = Math.max(0, mech.qbTimer - dt);
@@ -3401,13 +3459,13 @@ function update(dt) {
   mech.pitch = lerp(mech.pitch, clamp(-fwdDot * 0.22 - (wantsHover ? 0.16 : 0), -0.34, 0.20), Math.min(1, dt * 8.5));
   mech.roll = lerp(mech.roll, clamp(rightDot * 0.20, -0.26, 0.26), Math.min(1, dt * 8.5));
 
-  const autoMgShouldFire = state.autoFireMg && !getActiveUnit().beam && mech.weapon === 1 &&
+  const autoPrimaryShouldFire = state.autoFireMg && mech.weapon === 1 &&
     state.lockedTarget && state.lockedTarget.isEnemy && state.lockedTarget.hp > 0;
   if((state.mouseDownR || state.touchSubHeld) && !playerIncap && getActiveUnit().vulcan) fireVulcan();
   if (getActiveUnit().beam && mech.weapon===1) {
-    if((state.beamClick || state.touchFire1) && !playerIncap && mech.fireCooldown<=0 && !mech.salvoTime) firePrimary();
-  } else if ((state.mouseDownL || state.touchFire1 || state.touchFire2 || state.touchFire3 || autoMgShouldFire) && !playerIncap) {
-    if (mech.weapon === 1 && mech.fireCooldown <= 0 && (state.mouseDownL || state.touchFire1 || autoMgShouldFire)) firePrimary();
+    if((state.beamClick || state.touchFire1 || autoPrimaryShouldFire) && !playerIncap && mech.fireCooldown<=0 && !mech.salvoTime) firePrimary();
+  } else if ((state.mouseDownL || state.touchFire1 || state.touchFire2 || state.touchFire3 || autoPrimaryShouldFire) && !playerIncap) {
+    if (mech.weapon === 1 && mech.fireCooldown <= 0 && (state.mouseDownL || state.touchFire1 || autoPrimaryShouldFire)) firePrimary();
     else if (mech.weapon === 2 && mech.axeCooldown <= 0 && mech.axeSwingTime <= 0 && (state.mouseDownL || state.touchFire2)) triggerMeleeCombo();
     else if (mech.weapon === 3 && mech.specialCooldown <= 0 && (state.mouseDownL || state.touchFire3)) fireSpecialWeapon();
   }
@@ -3963,6 +4021,35 @@ function update(dt) {
       }
       continue;
     }
+    // Swept multi-step movement for ultra-fast piercing 180mm Cannon & ASR-78 slugs (prevents tunneling!)
+    if (p.type === 'asr_slug' && p.friendly) {
+      const spd = Math.hypot(p.vx, p.vy, p.vz);
+      const steps = clamp(Math.ceil((spd * dt) / 8), 1, 10);
+      let blocked = false;
+      for (let s = 0; s < steps; s++) {
+        p.x += (p.vx * dt) / steps;
+        p.y += (p.vy * dt) / steps;
+        p.z += (p.vz * dt) / steps;
+        for (const t of destructibles) {
+          if (t.hp <= 0 || p.hitIds.has(t.id)) continue;
+          const dxy = Math.hypot(p.x - t.x, p.y - t.y);
+          if (dxy < t.radius + 14 && p.z >= t.z - 6 && p.z <= t.z + t.height + 10) {
+            p.hitIds.add(t.id);
+            damageTarget(t, p.damage, p.x, p.y, p.z, 190, Math.atan2(p.vy, p.vx));
+            spawnMetalSlugExplosion(p.x, p.y, p.z, false);
+            state.hitstop = Math.max(state.hitstop, 0.036);
+          }
+        }
+        if (p.z <= 0 || hitBuilding(p.x, p.y, p.z)) {
+          spawnMetalSlugExplosion(p.x, p.y, Math.max(1, p.z), false);
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) projectiles.splice(i, 1);
+      continue;
+    }
+
     p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
 
     let hit = reachedGoal;
@@ -3971,7 +4058,7 @@ function update(dt) {
         if (t.hp <= 0) continue;
         if (p.hitIds && p.hitIds.has(t.id)) continue;
         const dxy = Math.hypot(p.x - t.x, p.y - t.y);
-        const radBonus = p.type === 'bazooka_rocket' ? 10 : (p.type === 'missile' ? 8 : (p.type === 'asr_slug' ? 7 : 4));
+        const radBonus = p.type === 'bazooka_rocket' ? 16 : (p.type === 'missile' ? 9 : 5);
         if (dxy < t.radius + radBonus && p.z >= t.z - 4 && p.z <= t.z + t.height + 6) {
           if (p.type === 'asr_slug') {
             p.hitIds.add(t.id);
@@ -4985,8 +5072,9 @@ function drawHud(frame) {
     const locked = !!state.lockedTarget;
     const boostRatio = mech.boost / mech.maxBoost;
     const misReady = 1.0 - clamp(mech.missileCooldown / Math.max(0.1, mech.missileMaxCd), 0, 1);
-    const rScale = isTouchUiEnabled() ? 1.0 : 1.5;
+    const rScale = isTouchUiEnabled() ? 1.0 : 3.0;
     const ringR = Math.round(26 * rScale);
+    const crossScale = isTouchUiEnabled() ? 1.0 : 1.75;
 
     const isMelee = mech.weapon === 2;
     const meleeLit = isMelee && inMeleeRange;
@@ -5029,7 +5117,7 @@ function drawHud(frame) {
       ctx.beginPath();
       ctx.arc(mx, my, Math.round(18 * rScale), 0, Math.PI * 2);
       ctx.stroke();
-      const arm = Math.round(10 * rScale), gap = Math.round(5 * rScale);
+      const arm = Math.round(10 * crossScale), gap = Math.round(5 * crossScale);
       ctx.fillStyle = '#fff1a8';
       ctx.fillRect(mx - gap - arm, my - 1, arm, 3);
       ctx.fillRect(mx + gap, my - 1, arm, 3);
@@ -5043,7 +5131,7 @@ function drawHud(frame) {
       ctx.restore();
     } else if (meleeDim) {
       // Dimmed out-of-range melee reticle (cannot reach in one dash-slash)
-      const arm = Math.round(7 * rScale), gap = Math.round(5 * rScale);
+      const arm = Math.round(7 * crossScale), gap = Math.round(5 * crossScale);
       ctx.fillStyle = 'rgba(124, 140, 158, 0.48)';
       ctx.fillRect(mx - gap - arm, my - 1, arm, 2);
       ctx.fillRect(mx + gap, my - 1, arm, 2);
@@ -5051,7 +5139,7 @@ function drawHud(frame) {
       ctx.fillRect(mx - 1, my + gap, 2, arm);
       ctx.fillRect(mx - 1, my - 1, 2, 2);
     } else {
-      const arm = Math.round(9 * rScale), gap = Math.round(5 * rScale);
+      const arm = Math.round(9 * crossScale), gap = Math.round(5 * crossScale);
       ctx.fillStyle = locked ? '#ff5733' : '#f2dba6';
       ctx.fillRect(mx - gap - arm, my - 1, arm, 2);
       ctx.fillRect(mx + gap, my - 1, arm, 2);
@@ -5135,18 +5223,20 @@ function drawHud(frame) {
   ctx.save();
   ctx.scale(hudScale, hudScale);
 
-  // Top-Center Monochrome Pixel Wave Box + Active BOSS Pixel Portrait Health Bar!
-  const wBoxW = 290;
+  // Top-Center Monochrome Pixel Wave Box + Tier Difficulty Badge + Active BOSS Pixel Portrait Health Bar!
+  const wBoxW = 356;
   const wBoxX = Math.round(hudW * 0.5 - wBoxW * 0.5);
   drawPixelBox(ctx, wBoxX, 12, wBoxW, 32, '#0c1016', '#dce4ee', '#19212c');
   ctx.font = '900 13px Consolas, "Microsoft JhengHei", monospace';
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(`WAVE ${state.wave}`, wBoxX + 14, 32);
+  ctx.fillText(`WAVE ${state.wave}`, wBoxX + 12, 32);
+  ctx.fillStyle = '#ffd36b';
+  ctx.fillText(`${unit.tier} ${getDifficultyMult(state.wave).toFixed(1)}×`, wBoxX + 82, 32);
   ctx.fillStyle = '#cbd5e1';
-  ctx.fillText(t('hud.kills', { cur: state.waveKills, max: state.waveQuota }), wBoxX + 94, 32);
+  ctx.fillText(t('hud.kills', { cur: state.waveKills, max: state.waveQuota }), wBoxX + 150, 32);
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'right';
-  ctx.fillText(t('hud.total', { total: state.totalKills }), wBoxX + wBoxW - 14, 32);
+  ctx.fillText(t('hud.total', { total: state.totalKills }), wBoxX + wBoxW - 12, 32);
   ctx.textAlign = 'left';
 
   if (state.activeBoss && state.activeBoss.hp > 0) {
