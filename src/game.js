@@ -804,6 +804,9 @@ const state = {
   zoom: 1.0,
   targetZoom: 1.0,
   lightPresetIdx: 0,
+  lightFrom: null,
+  lightBlend: 1.0,
+  lightFadeDur: 2.8,
   camX: MAP_CX,
   camY: MAP_CY,
   mouseScreenX: LOGICAL_W * 0.65,
@@ -2004,6 +2007,11 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
       state.waveBannerText = t.isMegaBoss
         ? t('banner.megaboss_out', { boss: t.label })
         : t('banner.boss_out', { boss: t.label });
+      // Smoothly cross-fade to a random different battlefield lighting preset after every Boss defeat!
+      const otherLights = LIGHTING_PRESETS.map((_, i) => i).filter((i) => i !== state.lightPresetIdx);
+      if (otherLights.length > 0) {
+        transitionToLighting(otherLights[Math.floor(Math.random() * otherLights.length)], 3.0);
+      }
     } else if (t.isMs || isFuel || t.type === 'truck' || t.type === 'bus' || t.type === 'apc') {
       delayedBlasts.push({
         delay: 0.14,
@@ -2405,9 +2413,46 @@ function toggleZoom() {
   btnZoom.textContent = t('set.zoom_btn', { val: state.targetZoom.toFixed(1) });
   btnZoom.classList.toggle('active', state.targetZoom > lo + 0.05);
 }
+function cloneLighting(p) {
+  return {
+    bg: [...p.bg],
+    sunDir: [...p.sunDir],
+    sunColor: [...p.sunColor],
+    ambColor: [...p.ambColor],
+    shadowTint: [...p.shadowTint],
+    vignetteTint: [...p.vignetteTint],
+    exposure: p.exposure,
+  };
+}
+
+function getInterpolatedLighting() {
+  const target = LIGHTING_PRESETS[state.lightPresetIdx] || LIGHTING_PRESETS[0];
+  if (!state.lightFrom || state.lightBlend >= 1.0) return target;
+  const u = clamp(state.lightBlend, 0, 1);
+  const s = u * u * (3 - 2 * u); // Smoothstep ease-in-out
+  const a = state.lightFrom;
+  const lerp3 = (v0, v1) => [lerp(v0[0], v1[0], s), lerp(v0[1], v1[1], s), lerp(v0[2], v1[2], s)];
+  return {
+    bg: lerp3(a.bg, target.bg),
+    sunDir: normalize3(lerp3(a.sunDir, target.sunDir)),
+    sunColor: lerp3(a.sunColor, target.sunColor),
+    ambColor: lerp3(a.ambColor, target.ambColor),
+    shadowTint: lerp3(a.shadowTint, target.shadowTint),
+    vignetteTint: lerp3(a.vignetteTint, target.vignetteTint),
+    exposure: lerp(a.exposure, target.exposure, s),
+  };
+}
+
+function transitionToLighting(nextIdx, dur = 2.8) {
+  state.lightFrom = cloneLighting(getInterpolatedLighting());
+  state.lightPresetIdx = nextIdx % LIGHTING_PRESETS.length;
+  state.lightBlend = 0;
+  state.lightFadeDur = Math.max(0.2, dur);
+  if (btnLight) btnLight.textContent = `[G] ${t(`light.${state.lightPresetIdx}`)}`;
+}
+
 function cycleLighting() {
-  state.lightPresetIdx = (state.lightPresetIdx + 1) % LIGHTING_PRESETS.length;
-  btnLight.textContent = `[G] ${t(`light.${state.lightPresetIdx}`)}`;
+  transitionToLighting((state.lightPresetIdx + 1) % LIGHTING_PRESETS.length, 0.9);
 }
 function toggleMute() {
   const m = sfx.toggleMute();
@@ -4769,7 +4814,7 @@ function buildRenderFrame() {
 
   return {
     camX, camY, zoom: state.zoom, time: state.time,
-    lighting: LIGHTING_PRESETS[state.lightPresetIdx],
+    lighting: getInterpolatedLighting(),
     voxelDraws, lights, winds, ripples, shadows, scorches,
     mechDownwash: { x: mech.x, y: mech.y, z: mech.z, strength: thrustPower },
     particles: renderParticles,
@@ -5542,6 +5587,9 @@ function loop(now) {
   }
 
   try {
+    if (state.lightBlend < 1.0) {
+      state.lightBlend = Math.min(1.0, state.lightBlend + dt / Math.max(0.1, state.lightFadeDur));
+    }
     update(dt);
     const frame = buildRenderFrame();
     renderer.render(frame);
