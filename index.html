@@ -332,6 +332,18 @@
     .title-menu-item:hover::after {
       opacity: 1;
     }
+    #title-version-stamp {
+      position: fixed;
+      right: max(16px, env(safe-area-inset-right));
+      bottom: max(12px, env(safe-area-inset-bottom));
+      font-family: Consolas, "Microsoft JhengHei", monospace;
+      font-size: clamp(11px, 2.4vmin, 13px);
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      color: rgba(226, 234, 242, 0.82);
+      text-shadow: 2px 2px 0 #05080c, -1px -1px 0 #05080c;
+      pointer-events: none;
+    }
 
     /* Step 1: Faction Emblem Select (Monochrome Pixel Military Style) */
     #faction-overlay .modal-box {
@@ -1502,6 +1514,7 @@
         <button id="btn-open-hangar" class="title-menu-item" data-i18n="menu.hangar">機體展示庫</button>
       </div>
     </div>
+    <div id="title-version-stamp">V1.0 · 2026-12-18</div>
   </div>
 
   <!-- 2A. FACTION SELECT OVERLAY (Pixelated EFSF & ZEON Emblems, Monochrome Stencil Style) -->
