@@ -27,6 +27,7 @@ import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './port
 import { loadScultaGlb } from './glb_loader.js';
 import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js';
 import { SoundEngine } from './audio.js';
+import { t, getLang, setLang } from './i18n.js';
 
 const MAX_HOVER_ALTITUDE = 42;
 const MAX_WAIST_TWIST = (70 * Math.PI) / 180; // ±70° (140° total waist twist!)
@@ -296,6 +297,25 @@ const btnZoom = document.getElementById('btn-zoom');
 const btnLight = document.getElementById('btn-light');
 const btnMenu = document.getElementById('btn-menu');
 const btnMute = document.getElementById('btn-mute');
+const btnTouchMode = document.getElementById('btn-touch-mode');
+
+const touchControlsEl = document.getElementById('touch-controls');
+const touchJoyZone = document.getElementById('touch-joy-zone');
+const touchJoyBase = document.getElementById('touch-joy-base');
+const touchJoyKnob = document.getElementById('touch-joy-knob');
+const touchBtnPause = document.getElementById('touch-btn-pause');
+const tbtnW1 = document.getElementById('tbtn-w1');
+const tbtnW2 = document.getElementById('tbtn-w2');
+const tbtnW3 = document.getElementById('tbtn-w3');
+const tbtnSub = document.getElementById('tbtn-sub');
+const tbtnJump = document.getElementById('tbtn-jump');
+const tbtnW1Sub = document.getElementById('tbtn-w1-sub');
+const tbtnW2Sub = document.getElementById('tbtn-w2-sub');
+const tbtnW3Sub = document.getElementById('tbtn-w3-sub');
+const tbtnW3IconHeavy = document.getElementById('tbtn-w3-icon-heavy');
+const tbtnW3IconWhip = document.getElementById('tbtn-w3-icon-whip');
+const tbtnSubSub = document.getElementById('tbtn-sub-sub');
+const tbtnJumpSub = document.getElementById('tbtn-jump-sub');
 
 const titleOverlay = document.getElementById('title-overlay');
 const factionOverlay = document.getElementById('faction-overlay');
@@ -779,6 +799,21 @@ const state = {
   paused: false,
   pauseMenuOpen: false,
   pauseSubPanel: 'main', // 'main' | 'controls' | 'settings'
+  settingsFromTitle: false,
+  touchMode: (() => {
+    try {
+      const s = window.localStorage.getItem('gundam_pixel_touch');
+      return (s === 'on' || s === 'off' || s === 'auto') ? s : 'auto';
+    } catch { return 'auto'; }
+  })(),
+  isTouchDevice: ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || Boolean(window.matchMedia?.('(pointer: coarse)').matches),
+  touchMoveX: 0,
+  touchMoveY: 0,
+  touchFire1: false,
+  touchFire2: false,
+  touchFire3: false,
+  touchSubHeld: false,
+  touchJumpHeld: false,
   gameOver: false,
   countdownTimer: 0,
   goFlashTimer: 0,
@@ -786,6 +821,7 @@ const state = {
   waveKills: 0,
   waveQuota: 5,
   totalKills: 0,
+  normalBossesDefeated: 0,
   spawnTimer: 1.8,
   pendingUpgrades: [],
   waveBannerTimer: 0,
@@ -861,8 +897,33 @@ const SPAWN_GATES = [
 ];
 
 // ======================== UI MODE NAVIGATION (TITLE / FACTION / HANGAR / PLAY) ========================
+function isTouchUiEnabled() {
+  return state.touchMode === 'on' || (state.touchMode === 'auto' && state.isTouchDevice);
+}
+
+function clearTouchInputs() {
+  state.touchMoveX = 0;
+  state.touchMoveY = 0;
+  state.touchFire1 = false;
+  state.touchFire2 = false;
+  state.touchFire3 = false;
+  state.touchSubHeld = false;
+  state.touchJumpHeld = false;
+  if (touchJoyBase) touchJoyBase.classList.remove('visible');
+  if (touchJoyKnob) touchJoyKnob.style.transform = 'translate(0px, 0px)';
+  [tbtnW1, tbtnW2, tbtnW3, tbtnSub, tbtnJump].forEach((b) => b && b.classList.remove('pressed'));
+}
+
+function syncTouchUiVisibility() {
+  if (!touchControlsEl) return;
+  const show = isTouchUiEnabled() && state.mode === 'playing' && !state.paused && !state.gameOver && !state.pauseMenuOpen;
+  touchControlsEl.classList.toggle('active', show);
+  if (!show) clearTouchInputs();
+}
+
 function setHudVisible(vis) {
-  stageEl.classList.toggle('playing', vis && !state.pauseMenuOpen);
+  stageEl.classList.toggle('playing', vis && !state.pauseMenuOpen && !isTouchUiEnabled());
+  syncTouchUiVisibility();
 }
 
 function showPausePanel(panel) {
@@ -871,13 +932,26 @@ function showPausePanel(panel) {
   pauseControlsPanel.classList.toggle('open', panel === 'controls');
   pauseSettingsPanel.classList.toggle('open', panel === 'settings');
   pauseHeader.textContent =
-    panel === 'controls' ? 'CONTROLS // 操作介紹' :
-    panel === 'settings' ? 'SETTINGS // 環境設定' :
-    'PAUSE // 戰術暫停';
+    panel === 'controls' ? t('pause.header.controls') :
+    panel === 'settings' ? t('pause.header.settings') :
+    t('pause.header.main');
+  const setBackBtn = document.getElementById('btn-pause-set-back');
+  if (setBackBtn) {
+    setBackBtn.textContent = state.settingsFromTitle ? t('pause.back_title') : t('pause.back_pause');
+  }
+}
+
+function openTitleSettings() {
+  state.settingsFromTitle = true;
+  state.pauseMenuOpen = true;
+  titleOverlay.classList.remove('open');
+  showPausePanel('settings');
+  pauseOverlay.classList.add('open');
 }
 
 function openPauseMenu() {
   if (state.mode !== 'playing' || state.gameOver || upgOverlay.classList.contains('open')) return;
+  state.settingsFromTitle = false;
   state.pauseMenuOpen = true;
   state.paused = true;
   state.shake = 0;
@@ -888,21 +962,28 @@ function openPauseMenu() {
   showPausePanel('main');
   pauseOverlay.classList.add('open');
   stageEl.classList.remove('playing');
+  syncTouchUiVisibility();
 }
 
 function closePauseMenu() {
+  const fromTitle = state.settingsFromTitle;
   state.pauseMenuOpen = false;
+  state.settingsFromTitle = false;
   pauseOverlay.classList.remove('open');
-  if (state.mode === 'playing' && !state.gameOver && !upgOverlay.classList.contains('open')) {
+  if (fromTitle && state.mode === 'title') {
+    titleOverlay.classList.add('open');
+  } else if (state.mode === 'playing' && !state.gameOver && !upgOverlay.classList.contains('open')) {
     state.paused = false;
-    stageEl.classList.add('playing');
+    stageEl.classList.toggle('playing', !isTouchUiEnabled());
   }
+  syncTouchUiVisibility();
 }
 
 function showTitleMenu() {
   state.mode = 'title';
   state.paused = true;
   state.pauseMenuOpen = false;
+  state.settingsFromTitle = false;
   state.shake = 0;
   state.hitstop = 0;
   state.targetZoom = 1.0;
@@ -937,9 +1018,7 @@ function showUnitSelect(factionId) {
   hangarUi.classList.remove('open');
 
   const isZeon = factionId === 'zeon';
-  unitSelectTitle.textContent = isZeon
-    ? '吉翁公國軍 // 選擇出擊機體'
-    : '地球聯邦軍 // 選擇出擊機體';
+  unitSelectTitle.textContent = t('unit.header');
   unitGroupZeon.classList.toggle('hidden-group', !isZeon);
   unitGroupEfsf.classList.toggle('hidden-group', isZeon);
 }
@@ -977,11 +1056,13 @@ function renderHangarSelectors() {
 
   // Rig Check T-Pose mode (for Hero MS)
   if (isHeroMs && state.hangarRigMode > 0) {
-    const rigChoices = item.id === 'gm' ? ['握拳', '步槍＋盾', '光束劍＋盾', '飛彈發射器＋盾'] : ['標準 T-POSE'];
+    const rigChoices = item.id === 'gm'
+      ? [t('hangar.rig.fist'), t('hangar.rig.rifle'), t('hangar.rig.saber'), t('hangar.rig.launcher')]
+      : [t('hangar.rig.tpose')];
     if (state.hangarPose >= rigChoices.length) state.hangarPose = 0;
     hangarWeaponRowEl.style.display = 'flex';
     hangarActionRowEl.style.display = 'none';
-    hangarWeaponLabelEl.textContent = '骨架';
+    hangarWeaponLabelEl.textContent = t('hangar.label.rig');
     rigChoices.forEach((label, idx) => {
       const b = document.createElement('button');
       b.className = 'px-btn' + (state.hangarPose === idx ? ' active' : '');
@@ -1003,7 +1084,7 @@ function renderHangarSelectors() {
     }
     hangarWeaponRowEl.style.display = 'flex';
     hangarActionRowEl.style.display = 'flex';
-    hangarWeaponLabelEl.textContent = '武裝';
+    hangarWeaponLabelEl.textContent = t('hangar.label.weapon');
 
     weapons.forEach((w) => {
       const b = document.createElement('button');
@@ -1018,18 +1099,18 @@ function renderHangarSelectors() {
 
     const isMelee = state.hangarWeapon === 'melee';
     const actions = [
-      { key: 'idle',   label: '警戒待機' },
-      { key: 'attack', label: isMelee ? '三連斬演武' : '射擊演武' },
-      { key: 'walk',   label: '步行' },
-      { key: 'air',    label: '起跳飛行' },
-      { key: 'dash',   label: '推進衝刺' },
+      { key: 'idle',   label: t('hangar.act.idle') },
+      { key: 'attack', label: isMelee ? t('hangar.act.attack_melee') : t('hangar.act.attack_gun') },
+      { key: 'walk',   label: t('hangar.act.walk') },
+      { key: 'air',    label: t('hangar.act.air') },
+      { key: 'dash',   label: t('hangar.act.dash') },
     ];
     if (item.id.startsWith('ref_') && !isMelee && state.hangarWeapon!=='bazooka') {
-      actions[0].label='01 持槍待機';
-      actions[1].label='02 射擊';
-      actions.splice(2,0,{key:'alternate',label:'00 射擊'});
+      actions[0].label = t('hangar.act.ref_idle');
+      actions[1].label = t('hangar.act.ref_shoot');
+      actions.splice(2, 0, { key: 'alternate', label: t('hangar.act.ref_alt') });
     }
-    if (item.id==='ref_gm79' && isMelee) actions.splice(2,0,{key:'draw',label:'03 左手拔刀'});
+    if (item.id==='ref_gm79' && isMelee) actions.splice(2, 0, { key: 'draw', label: t('hangar.act.ref_draw') });
     if (!actions.some(a=>a.key===state.hangarAction)) state.hangarAction='idle';
     actions.forEach((a) => {
       const b = document.createElement('button');
@@ -1079,16 +1160,17 @@ function startGameWithFaction(factionId, unitId = null) {
   state.unitId = unit.id;
   state.mode = 'playing';
   state.targetZoom = 1.0;
-  btnZoom.textContent = '[C] 縮放 1.0×';
+  btnZoom.textContent = t('set.zoom_btn', { val: '1.0' });
   btnZoom.classList.remove('active');
 
   const fac = FACTIONS[state.faction];
+  const wl = getLocalizedWeaponLabel(unit);
   topLeftEl.style.borderLeftColor = unit.accent;
-  hudUnitTitle.textContent = unit.unitName;
+  hudUnitTitle.textContent = getLocalizedUnitName(unit.id);
   hudUnitTitle.style.color = unit.titleColor;
-  hudUnitSub.textContent = `${fac.name} · FHD 1920×1080 像素渲染引擎 · 迎擊 ${fac.enemyName}`;
-  const slot3Hint = unit.hasSpecialWeapons ? `&nbsp; <kbd>3</kbd> 補給重武裝` : '';
-  hudKeys1.innerHTML = `<kbd>1</kbd> ${unit.rifleLabel} (<kbd>R</kbd> 換彈) &nbsp; <kbd>2</kbd> ${unit.meleeLabel} ${slot3Hint} &nbsp; <kbd>RMB</kbd> ${unit.vulcan?"60mm 火神炮 ∞":"齊射飛彈"}`;
+  hudUnitSub.textContent = `${t(`fac.${state.faction}`)} · FHD 1920×1080`;
+  const slot3Hint = unit.hasSpecialWeapons ? `&nbsp; <kbd>3</kbd> ${t('upg.tag.weapon')}` : '';
+  hudKeys1.innerHTML = `<kbd>1</kbd> ${wl.rifle} (<kbd>R</kbd>) &nbsp; <kbd>2</kbd> ${wl.melee} ${slot3Hint} &nbsp; <kbd>RMB</kbd> ${unit.vulcan ? t('wpn.vulcan') + ' ∞' : t('wpn.missiles')}`;
   refreshActivePortraitDom();
 
   titleOverlay.classList.remove('open');
@@ -1103,15 +1185,118 @@ function startGameWithFaction(factionId, unitId = null) {
   sfx.playSortie();
 }
 
+function getLocalizedUnitName(unitId) {
+  const keyMap = { zaku: 'zaku', gouf: 'gouf', char: 'char', gm: 'gm', gundam: 'gundam', ref_gm79: 'gm79', ref_rx78: 'rx78' };
+  const k = keyMap[unitId];
+  return k ? t(`unit.${k}.name`) : unitId;
+}
+
+function getLocalizedWeaponLabel(unit) {
+  const rMap = {
+    '120mm MG': 'wpn.120mg',
+    '100mm MG': 'wpn.100mg',
+    '75mm 格林機砲': 'wpn.gatling',
+    '光束噴槍': 'wpn.spray',
+    '光束步槍': 'wpn.beam_rifle',
+  };
+  const mMap = {
+    '電熱斧三連斬': 'wpn.heat_hawk',
+    '電熱軍刀三連斬': 'wpn.heat_sword',
+    '光束劍三連斬': 'wpn.beam_saber',
+  };
+  return {
+    rifle: t(rMap[unit.rifleLabel] || unit.rifleLabel),
+    melee: t(mMap[unit.meleeLabel] || unit.meleeLabel),
+  };
+}
+
+function getLocalizedHeavy(factionId, which) {
+  if (factionId === 'zeon') {
+    return which === 'A'
+      ? { key: 'bazooka', name: t('wpn.zaku_bazooka'), short: t('wpn.zaku_bazooka_short'), ammo: 6, desc: t('wpn.zaku_bazooka_desc') }
+      : { key: 'asr', name: t('wpn.zaku_asr'), short: t('wpn.zaku_asr_short'), ammo: 5, desc: t('wpn.zaku_asr_desc') };
+  }
+  return which === 'A'
+    ? { key: 'bazooka', name: t('wpn.efsf_bazooka'), short: t('wpn.efsf_bazooka_short'), ammo: 6, desc: t('wpn.efsf_bazooka_desc') }
+    : { key: 'asr', name: t('wpn.efsf_cannon'), short: t('wpn.efsf_cannon_short'), ammo: 5, desc: t('wpn.efsf_cannon_desc') };
+}
+
+function applyI18n() {
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (key) el.textContent = t(key);
+  });
+
+  // Update simplified unit card weapon descriptions
+  const unitKeys = ['zaku', 'gouf', 'char', 'gm', 'gundam', 'gm79', 'rx78'];
+  for (const k of unitKeys) {
+    const el = document.getElementById(`desc-${k}`);
+    if (el) {
+      el.innerHTML = `• ${t('unit.weapons_prefix')}${t(`unit.${k}.weapons`)}<br/>• ${t('unit.airdrop_prefix')}${t(`unit.${k}.airdrop`)}`;
+    }
+  }
+
+  // Update Language toggle button active state
+  const curLang = getLang();
+  document.querySelectorAll('[data-lang]').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-lang') === curLang);
+  });
+
+  // Update Settings buttons
+  if (btnTouchMode) {
+    btnTouchMode.textContent = t(`set.touch.${state.touchMode}`);
+    btnTouchMode.classList.toggle('active', state.touchMode === 'on');
+  }
+  if (btnZoom) btnZoom.textContent = t('set.zoom_btn', { val: state.targetZoom.toFixed(1) });
+  if (btnLight) btnLight.textContent = `[G] ${t(`light.${state.lightPresetIdx}`)}`;
+  if (btnMute) btnMute.textContent = t('set.mute_btn', { val: sfx.muted ? 'OFF' : 'ON' });
+  syncTouchUiVisibility();
+
+  // Update Pause header & back button
+  if (pauseOverlay.classList.contains('open')) {
+    showPausePanel(state.pauseSubPanel);
+  } else {
+    pauseHeader.textContent = t('pause.header.main');
+  }
+
+  // Update Hangar top buttons & selectors
+  if (btnHangarSpin) btnHangarSpin.textContent = t('hangar.spin', { val: state.hangarAutoSpin ? 'ON' : 'OFF' });
+  if (btnHangarRig) btnHangarRig.textContent = t(`hangar.rig.${state.hangarRigMode}`);
+  if (state.mode === 'hangar') {
+    selectHangarUnit(state.hangarIdx);
+  }
+
+  // Update Controls loadout hint when playing
+  if (state.mode === 'playing') {
+    const unit = getActiveUnit();
+    const wl = getLocalizedWeaponLabel(unit);
+    const slot3Hint = unit.hasSpecialWeapons ? `&nbsp; <kbd>3</kbd> ${t('upg.tag.weapon')}` : '';
+    hudKeys1.innerHTML = `<kbd>1</kbd> ${wl.rifle} (<kbd>R</kbd>) &nbsp; <kbd>2</kbd> ${wl.melee} ${slot3Hint} &nbsp; <kbd>RMB</kbd> ${unit.vulcan ? t('wpn.vulcan') + ' ∞' : t('wpn.missiles')}`;
+  }
+}
+
 document.getElementById('btn-pause-resume').addEventListener('click', () => { sfx.unlock(); closePauseMenu(); });
 document.getElementById('btn-pause-restart').addEventListener('click', () => { sfx.unlock(); closePauseMenu(); resetRun(); });
 document.getElementById('btn-pause-controls').addEventListener('click', () => { sfx.unlock(); showPausePanel('controls'); });
 document.getElementById('btn-pause-settings').addEventListener('click', () => { sfx.unlock(); showPausePanel('settings'); });
 document.getElementById('btn-pause-menu').addEventListener('click', () => { sfx.unlock(); showTitleMenu(); });
 document.getElementById('btn-pause-ctrl-back').addEventListener('click', () => { sfx.unlock(); showPausePanel('main'); });
-document.getElementById('btn-pause-set-back').addEventListener('click', () => { sfx.unlock(); showPausePanel('main'); });
+document.getElementById('btn-pause-set-back').addEventListener('click', () => {
+  sfx.unlock();
+  if (state.settingsFromTitle) closePauseMenu();
+  else showPausePanel('main');
+});
+
+document.querySelectorAll('[data-lang]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    sfx.unlock();
+    setLang(btn.getAttribute('data-lang'));
+    applyI18n();
+  });
+});
 
 document.getElementById('btn-start-play').addEventListener('click', () => { sfx.unlock(); showFactionSelect(); });
+document.getElementById('btn-open-settings').addEventListener('click', () => { sfx.unlock(); openTitleSettings(); });
 document.getElementById('btn-open-hangar').addEventListener('click', () => { sfx.unlock(); openHangar(); });
 document.getElementById('btn-faction-back').addEventListener('click', showTitleMenu);
 document.getElementById('choose-faction-efsf').addEventListener('click', () => { sfx.unlock(); showUnitSelect('efsf'); });
@@ -1120,24 +1305,19 @@ document.getElementById('btn-unit-back').addEventListener('click', () => { sfx.u
 for(const unit of Object.values(PLAYABLE_UNITS)){
   const key=({zaku:'zeon',gm:'efsf'})[unit.id] ?? unit.portraitKey;
   const card=document.getElementById('pick-'+key);
-  const stats=document.createElement('div');
-  stats.className='unit-stats';
-  stats.textContent=`級別 ${unit.tier} · AP ${unit.baseAp} · 減傷 ${unit.armorPct}%\n移速 ${Math.round(unit.speed*100)}% · 推進 ${unit.boost} · 衝刺冷卻 ${(BASE_DASH_CD*unit.dashCd).toFixed(2)} 秒`;
-  card.querySelector('.faction-name').after(stats);
   card.addEventListener('click',()=>{sfx.unlock();startGameWithFaction(unit.faction,unit.id);});
 }
 document.getElementById('btn-hangar-back').addEventListener('click', showTitleMenu);
 btnHangarSpin.addEventListener('click', () => {
   state.hangarAutoSpin = !state.hangarAutoSpin;
-  btnHangarSpin.textContent = `自動旋轉 ${state.hangarAutoSpin ? 'ON' : 'OFF'}`;
+  btnHangarSpin.textContent = t('hangar.spin', { val: state.hangarAutoSpin ? 'ON' : 'OFF' });
   btnHangarSpin.classList.toggle('active', state.hangarAutoSpin);
 });
 btnHangarRig.addEventListener('click', () => {
   state.hangarRigMode = (state.hangarRigMode + 1) % 3;
   if (state.hangarRigMode !== 2) state.hangarPose = 0;
   renderHangarSelectors();
-  const labels = ['骨架檢查 OFF', '骨架檢查: T-POSE', '骨架檢查: T-POSE+著色'];
-  btnHangarRig.textContent = labels[state.hangarRigMode];
+  btnHangarRig.textContent = t(`hangar.rig.${state.hangarRigMode}`);
   btnHangarRig.classList.toggle('active', state.hangarRigMode > 0);
   hangarRigLegend.style.display = state.hangarRigMode === 2 ? 'block' : 'none';
 });
@@ -1197,20 +1377,42 @@ function createEnemyTank(tankType, x, y, wave = 1) {
 }
 
 function spawnFactionBoss(wave) {
-  const bossType = state.faction === 'zeon' ? 'boss_gundam' : 'boss_gouf';
+  const isMegaBoss = state.normalBossesDefeated >= 3;
+  if (isMegaBoss) state.normalBossesDefeated = 0;
+
+  let bossType, label, portraitKey, hp;
+  if (isMegaBoss) {
+    if (state.faction === 'zeon') {
+      bossType = 'boss_ref_rx78';
+      label = t('unit.rx78.name');
+      portraitKey = 'rx78';
+      hp = Math.round(2350 + (wave - 2) * 380);
+    } else {
+      bossType = 'boss_char';
+      label = t('unit.char.name');
+      portraitKey = 'char';
+      hp = Math.round(2250 + (wave - 2) * 380);
+    }
+  } else {
+    bossType = state.faction === 'zeon' ? 'boss_gundam' : 'boss_gouf';
+    label = bossType === 'boss_gundam' ? t('unit.gundam.name') : t('unit.gouf.name');
+    portraitKey = bossType === 'boss_gundam' ? 'gundam' : 'gouf';
+    hp = Math.round(1450 + (wave - 2) * 320);
+  }
+
   const gate = SPAWN_GATES[0]; // Dramatic north avenue entry!
   const sx = MAP_CX + (Math.random() - 0.5) * 90;
   const sy = gate.y + 30;
-  const hp = Math.round(1450 + (wave - 2) * 320);
   const a = Math.atan2(mech.y - sy, mech.x - sx);
 
   const boss = {
     id: nextEntityId++,
     type: bossType,
-    label: bossType === 'boss_gundam' ? 'RX-79[G] 陸戰型鋼彈' : 'MS-07B-3 古夫特裝型',
-    portraitKey: bossType === 'boss_gundam' ? 'gundam' : 'gouf',
+    label,
+    portraitKey,
     isEnemy: true,
     isBoss: true,
+    isMegaBoss,
     isMs: true,
     x: sx, y: sy, z: 0, vx: 0, vy: 0,
     hp, maxHp: hp,
@@ -1219,22 +1421,24 @@ function spawnFactionBoss(wave) {
     stride: 0,
     footImpact: 0, lastStepIndex: 0,
     strafeDir: 1, strafeTimer: 1.1,
-    fireCd: 1.3, burstLeft: 0, burstCd: 0,
-    heavyCd: 3.4,
+    fireCd: 1.2, burstLeft: 0, burstCd: 0,
+    heavyCd: isMegaBoss ? 2.6 : 3.4,
     whipCd: 4.5, whipTime: 0,
     slashTime: 0, slashDur: 0.56, slashHitDone: false,
     gatlingRecoil: 0,
     muzzlePos: { x: sx, y: sy, z: 22 },
-    evadeCd: 1.8, evadeTimer: 0,
+    evadeCd: isMegaBoss ? 1.25 : 1.8, evadeTimer: 0,
     smokeCd: 0, hitFlash: 0,
     hitstunTimer: 0, paralysisTimer: 0,
     meleeHitChain: 0, meleeChainWindow: 0, stunImmuneTimer: 0, statusVfxTimer: 0,
   };
   destructibles.push(boss);
   state.activeBoss = boss;
-  addWindShockwave(sx, sy, 120, 1.8, 280);
-  state.waveBannerTimer = 3.2;
-  state.waveBannerText = `WARNING // 王牌頭目 ${boss.label} 強襲降臨！`;
+  addWindShockwave(sx, sy, isMegaBoss ? 160 : 120, isMegaBoss ? 2.2 : 1.8, 280);
+  state.waveBannerTimer = 3.5;
+  state.waveBannerText = isMegaBoss
+    ? t('banner.megaboss_in', { boss: boss.label })
+    : t('banner.boss_in', { boss: boss.label });
   sfx.playBossWarning();
 }
 
@@ -1273,12 +1477,15 @@ function resetRun() {
   state.countdownTimer = 3.0;
   state.goFlashTimer = 0;
   state.keys.clear();
+  clearTouchInputs();
   state.mouseDownL = false;
   state.mouseDownR = false;
+  syncTouchUiVisibility();
   state.wave = 1;
   state.waveKills = 0;
   state.waveQuota = 5; // Crisp pace -> Boss arrives right at Wave 2!
   state.totalKills = 0;
+  state.normalBossesDefeated = 0;
   state.spawnTimer = 2.8;
   state.activeBoss = null;
   state.missileMarkers = [];
@@ -1312,10 +1519,6 @@ function resetRun() {
   mech.boost=mech.maxBoost=unit.boost??100;
   mech.boostRegenMult=unit.regen??1;
   mech.qbCdMult=unit.dashCd??1;
-  if(unit.bazookaOnly){
-    mech.specialWeapon='bazooka';
-    mech.specialAmmo=mech.specialMaxAmmo=FACTIONS.efsf.heavyA.ammo;
-  }
   mech.beamReady=0;
   state.beamClick=false;
   // Frame player clearly near the bottom of the screen looking North toward the battlefield
@@ -1442,19 +1645,28 @@ function openWaveUpgrade() {
   state.mouseDownR = false;
   const fac = FACTIONS[state.faction];
   const unit = getActiveUnit();
+  const heavyA = getLocalizedHeavy(state.faction, 'A');
+  const heavyB = getLocalizedHeavy(state.faction, 'B');
 
-  const heavyDrops = (unit.bazookaOnly ? [fac.heavyA] : [fac.heavyA,fac.heavyB]).map(weapon=>({
-    id: weapon===fac.heavyA?'drop_a':'drop_b', isWeaponDrop:true,
-    name: `【重武裝】${weapon.name}`,
-    desc: unit.bazookaOnly ? `補滿 [3] 聯邦火箭筒至 ${weapon.ammo} 發。` : weapon.desc,
-    apply(m){
-      m.specialWeapon=weapon.key;
-      m.specialAmmo=m.specialMaxAmmo=weapon.ammo;
-      m.weapon=3;
+  const heavyDrops = (unit.bazookaOnly ? [heavyA] : [heavyA, heavyB]).map((weapon, wi) => ({
+    id: wi === 0 ? 'drop_a' : 'drop_b', isWeaponDrop: true,
+    name: `${t('upg.drop_prefix')}${weapon.name}`,
+    desc: unit.bazookaOnly ? t('wpn.efsf_bazooka_only_desc', { ammo: weapon.ammo }) : weapon.desc,
+    apply(m) {
+      m.specialWeapon = weapon.key;
+      m.specialAmmo = m.specialMaxAmmo = weapon.ammo;
+      m.weapon = 3;
     },
   }));
 
-  const shuffledPassives = UPGRADE_POOL.filter(u=>!unit.vulcan || u.id!=='missile_salvo').sort(() => Math.random() - 0.5);
+  const shuffledPassives = UPGRADE_POOL
+    .filter((u) => !unit.vulcan || u.id !== 'missile_salvo')
+    .map((u) => ({
+      ...u,
+      name: t(`upg.${u.id}.name`),
+      desc: t(`upg.${u.id}.desc`),
+    }))
+    .sort(() => Math.random() - 0.5);
   const picks = [];
   if (unit.hasSpecialWeapons && Math.random() < 0.80) {
     picks.push(heavyDrops[Math.floor(Math.random() * heavyDrops.length)], shuffledPassives[0], shuffledPassives[1]);
@@ -1466,10 +1678,16 @@ function openWaveUpgrade() {
 
   const nextWave = state.wave + 1;
   const bossNext = (nextWave % 2 === 0);
-  upgTitle.textContent = `WAVE ${state.wave} 突破 // ${fac.name}野戰補給空投`;
+  const isMegaNext = state.normalBossesDefeated >= 3;
+  const nextBossName = isMegaNext
+    ? (state.faction === 'zeon' ? t('unit.rx78.name') : t('unit.char.name'))
+    : (state.faction === 'zeon' ? t('unit.gundam.name') : t('unit.gouf.name'));
+  upgTitle.textContent = t('upg.title', { wave: state.wave, faction: t(`fac.${state.faction}`) });
   document.getElementById('upg-sub').textContent = bossNext
-    ? `警告：下一波 WAVE ${nextWave} 將遭遇王牌頭目「${fac.bossName}」！請選擇改裝強化（Z / X / V）`
-    : '選擇一項改裝強化（點擊卡片或按 Z / X / V），立即迎接下一波強襲！';
+    ? (isMegaNext
+      ? t('upg.sub.megaboss', { wave: nextWave, boss: nextBossName })
+      : t('upg.sub.boss', { wave: nextWave, boss: nextBossName }))
+    : t('upg.sub.normal');
 
   const keyLabels = ['Z', 'X', 'V'];
   upgCardsEl.innerHTML = '';
@@ -1481,7 +1699,7 @@ function openWaveUpgrade() {
       card.style.background = '#261a18';
     }
     card.innerHTML = `
-      <div class="upg-key" style="${u.isWeaponDrop ? 'background:#451c14;border-color:#ff7b47;color:#ffc4a8;' : ''}">[${keyLabels[idx]}] ${u.isWeaponDrop ? '空投重武裝 [3]' : '選擇改裝'}</div>
+      <div class="upg-key" style="${u.isWeaponDrop ? 'background:#451c14;border-color:#ff7b47;color:#ffc4a8;' : ''}">[${keyLabels[idx]}] ${u.isWeaponDrop ? t('upg.tag.weapon') : t('upg.tag.passive')}</div>
       <div class="upg-name">${u.name}</div>
       <div class="upg-desc">${u.desc}</div>
     `;
@@ -1489,6 +1707,7 @@ function openWaveUpgrade() {
     upgCardsEl.appendChild(card);
   });
   upgOverlay.classList.add('open');
+  syncTouchUiVisibility();
 }
 
 function chooseUpgrade(index) {
@@ -1505,6 +1724,7 @@ function chooseUpgrade(index) {
   state.waveQuota = 5 + (state.wave - 1) * 2;
   state.paused = false;
   upgOverlay.classList.remove('open');
+  syncTouchUiVisibility();
 
   if (state.wave % 2 === 0 && (!state.activeBoss || state.activeBoss.hp <= 0)) {
     spawnFactionBoss(state.wave);
@@ -1512,7 +1732,7 @@ function chooseUpgrade(index) {
     spawnReinforcementUnit();
   } else {
     state.waveBannerTimer = 2.4;
-    state.waveBannerText = `WAVE ${state.wave} // ${FACTIONS[state.faction].enemyName}增援從四周湧入！`;
+    state.waveBannerText = t('banner.waveN', { wave: state.wave, enemy: t(`fac.enemy.${state.faction}`) });
     for (let i = 0; i < 3; i++) spawnReinforcementUnit();
   }
 }
@@ -1547,9 +1767,11 @@ function addRipple(x, y, maxRadius = 38) {
   ripples.push({ x, y, age: 0, maxRadius, speed: 1.45 });
 }
 function addWindShockwave(x, y, maxRadius = 100, strength = 1.65, speed = 260) {
-  windWaves.push({ x, y, radius: maxRadius, ringRadius: 4, strength, speed, maxLife: maxRadius / speed, age: 0 });
+  if (windWaves.length >= 32) windWaves.shift();
+  windWaves.push({ x, y, radius: maxRadius, ringRadius: 4, strength, speed, maxLife: maxRadius / Math.max(1, speed), age: 0 });
 }
 function addFlashLight(x, y, z, r, g, b, radius, intensity, life) {
+  if (flashLights.length >= 48) flashLights.shift();
   flashLights.push({ x, y, z, r, g, b, radius, intensity, maxLife: life, life });
 }
 function addScorch(x, y, radius, strength = 0.85) {
@@ -1723,6 +1945,7 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
     if (t.isBoss) {
       // Epic 3-stage Boss Metal Slug Detonation + Guaranteed Supply Crate + Bonus Progress!
       state.activeBoss = null;
+      if (!t.isMegaBoss) state.normalBossesDefeated++;
       for (let b = 1; b <= 3; b++) {
         delayedBlasts.push({
           delay: b * 0.16,
@@ -1730,8 +1953,10 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
         });
       }
       pickups.push({ x: t.x, y: t.y, z: 0, age: 0 });
-      state.waveBannerTimer = 2.6;
-      state.waveBannerText = `ACE DEFEATED // 擊破王牌頭目 ${t.label}！`;
+      state.waveBannerTimer = 2.8;
+      state.waveBannerText = t.isMegaBoss
+        ? t('banner.megaboss_out', { boss: t.label })
+        : t('banner.boss_out', { boss: t.label });
     } else if (t.isMs || isFuel || t.type === 'truck' || t.type === 'bus' || t.type === 'apc') {
       delayedBlasts.push({
         delay: 0.14,
@@ -1976,9 +2201,10 @@ function damagePlayer(dmg, ix, iy, iz) {
     spawnMetalSlugExplosion(mech.x, mech.y, mech.z + 18, true);
     const fac = FACTIONS[state.faction];
     const unit = getActiveUnit();
-    goTitle.textContent = `${unit.unitName.split(' ')[0]} 裝甲大破 // 任務中斷`;
-    goStats.textContent = `機體：${unit.unitName} · 到達波次：WAVE ${state.wave} · 累計擊破：${state.totalKills}`;
+    goTitle.textContent = t('go.title', { code: unit.unitName.split(' ')[0] });
+    goStats.textContent = t('go.stats', { unit: getLocalizedUnitName(unit.id), wave: state.wave, kills: state.totalKills });
     goOverlay.classList.add('open');
+    syncTouchUiVisibility();
   }
 }
 
@@ -1993,6 +2219,10 @@ window.addEventListener('keydown', (e) => {
   sfx.unlock();
   const code = e.code;
 
+  if (state.mode === 'title' && state.settingsFromTitle && code === 'Escape') {
+    closePauseMenu();
+    return;
+  }
   if (state.mode === 'hangar') {
     if (code === 'ArrowLeft' || code === 'KeyA') selectHangarUnit((state.hangarIdx + HANGAR_CATALOG.length - 1) % HANGAR_CATALOG.length);
     else if (code === 'ArrowRight' || code === 'KeyD') selectHangarUnit((state.hangarIdx + 1) % HANGAR_CATALOG.length);
@@ -2032,14 +2262,16 @@ window.addEventListener('keydown', (e) => {
     mech.weapon = 2; sfx.playHitClank();
   } else if (code === 'Digit3' || code === 'Numpad3') {
     const unit = getActiveUnit();
-    if (!unit.hasSpecialWeapons) {
+    if (state.unitId === 'gouf') {
+      firePlayerHeatRod();
+    } else if (!unit.hasSpecialWeapons) {
       state.waveBannerTimer = 1.4;
-      state.waveBannerText = '古夫特裝型無 [3] 補給重武裝 — 波次升級皆為自身戰力強化！';
+      state.waveBannerText = t('banner.no_spec_gouf');
     } else if (mech.specialWeapon && mech.specialAmmo > 0) {
       mech.weapon = 3; sfx.playHitClank();
     } else {
       state.waveBannerTimer = 1.3;
-      state.waveBannerText = '尚無 [3] 補給重武裝 — 突破波次抽取空投取得！';
+      state.waveBannerText = t('banner.no_spec_yet');
     }
   } else if (code === 'KeyR') {
     startReload();
@@ -2070,7 +2302,7 @@ glCanvas.addEventListener('mousemove', (e) => {
   state.mouseScreenY = ((e.clientY - rect.top) / rect.height) * LOGICAL_H;
   if (state.mode === 'hangar' && e.buttons === 1) {
     state.hangarAutoSpin = false;
-    btnHangarSpin.textContent = '自動旋轉 OFF';
+    btnHangarSpin.textContent = t('hangar.spin', { val: 'OFF' });
     btnHangarSpin.classList.remove('active');
     state.hangarAngle += e.movementX * 0.015;
   }
@@ -2113,17 +2345,217 @@ function toggleZoom() {
   if (state.targetZoom < 1.2) state.targetZoom = 1.5;
   else if (state.targetZoom < 1.9) state.targetZoom = 2.1;
   else state.targetZoom = 1.0;
-  btnZoom.textContent = `[C] 縮放 ${state.targetZoom.toFixed(1)}×`;
+  btnZoom.textContent = t('set.zoom_btn', { val: state.targetZoom.toFixed(1) });
   btnZoom.classList.toggle('active', state.targetZoom > 1.1);
 }
 function cycleLighting() {
   state.lightPresetIdx = (state.lightPresetIdx + 1) % LIGHTING_PRESETS.length;
-  btnLight.textContent = `[G] ${LIGHTING_PRESETS[state.lightPresetIdx].name}`;
+  btnLight.textContent = `[G] ${t(`light.${state.lightPresetIdx}`)}`;
 }
 function toggleMute() {
   const m = sfx.toggleMute();
-  btnMute.textContent = `[M] 音效 ${m ? 'OFF' : 'ON'}`;
+  btnMute.textContent = t('set.mute_btn', { val: m ? 'OFF' : 'ON' });
   btnMute.classList.toggle('active', m);
+}
+
+function firePlayerHeatRod() {
+  if (state.paused || state.countdownTimer > 0 || mech.hitstunTimer > 0 || mech.paralysisTimer > 0) return;
+  const target = (state.lockedTarget && state.lockedTarget.hp > 0) ? state.lockedTarget : null;
+  const tx = target ? target.x : state.mouseGroundX;
+  const ty = target ? target.y : state.mouseGroundY;
+  const tz = target ? (target.z + target.height * 0.45) : (state.mouseGroundZ + 14);
+  fireHeatRod(mech, true, tx, ty, tz);
+}
+
+// ======================== MOBILE / TABLET TOUCH CONTROLS ========================
+window.addEventListener('touchstart', () => {
+  if (!state.isTouchDevice) {
+    state.isTouchDevice = true;
+    syncTouchUiVisibility();
+  }
+}, { passive: true });
+
+if (btnTouchMode) {
+  btnTouchMode.addEventListener('click', () => {
+    sfx.unlock();
+    const order = ['auto', 'on', 'off'];
+    state.touchMode = order[(order.indexOf(state.touchMode) + 1) % order.length];
+    try { window.localStorage.setItem('gundam_pixel_touch', state.touchMode); } catch {}
+    applyI18n();
+  });
+}
+
+if (touchBtnPause) {
+  touchBtnPause.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    sfx.unlock();
+    openPauseMenu();
+  });
+}
+
+// Left Floating Transparent Joystick (spawns wherever thumb touches on left half)
+let joyPointerId = null;
+let joyOriginX = 0;
+let joyOriginY = 0;
+const JOY_MAX_R = 46;
+
+if (touchJoyZone && touchJoyBase && touchJoyKnob) {
+  touchJoyZone.addEventListener('pointerdown', (e) => {
+    if (joyPointerId !== null) return;
+    if (state.mode !== 'playing' || state.paused || state.gameOver) return;
+    e.preventDefault();
+    sfx.unlock();
+    joyPointerId = e.pointerId;
+    joyOriginX = e.clientX;
+    joyOriginY = e.clientY;
+    touchJoyZone.setPointerCapture(e.pointerId);
+    touchJoyBase.style.left = `${joyOriginX}px`;
+    touchJoyBase.style.top = `${joyOriginY}px`;
+    touchJoyKnob.style.transform = 'translate(0px, 0px)';
+    touchJoyBase.classList.add('visible');
+    state.touchMoveX = 0;
+    state.touchMoveY = 0;
+  });
+
+  touchJoyZone.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== joyPointerId) return;
+    e.preventDefault();
+    let dx = e.clientX - joyOriginX;
+    let dy = e.clientY - joyOriginY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > JOY_MAX_R) {
+      dx = (dx / dist) * JOY_MAX_R;
+      dy = (dy / dist) * JOY_MAX_R;
+    }
+    touchJoyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    const norm = Math.min(1, dist / JOY_MAX_R);
+    if (norm < 0.14) {
+      state.touchMoveX = 0;
+      state.touchMoveY = 0;
+    } else {
+      state.touchMoveX = dx / JOY_MAX_R;
+      state.touchMoveY = dy / JOY_MAX_R;
+    }
+  });
+
+  const endJoy = (e) => {
+    if (e.pointerId !== joyPointerId) return;
+    joyPointerId = null;
+    state.touchMoveX = 0;
+    state.touchMoveY = 0;
+    touchJoyBase.classList.remove('visible');
+    touchJoyKnob.style.transform = 'translate(0px, 0px)';
+  };
+  touchJoyZone.addEventListener('pointerup', endJoy);
+  touchJoyZone.addEventListener('pointercancel', endJoy);
+}
+
+// Right Fixed 5-Button Action Pad (Upper 3: WPN 1/2/3, Lower 2: SUB / JUMP)
+function bindTouchBtn(el, onDown, onUp) {
+  if (!el) return;
+  let activePid = null;
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    sfx.unlock();
+    if (state.mode !== 'playing' || state.paused || state.gameOver) return;
+    activePid = e.pointerId;
+    try { el.setPointerCapture(e.pointerId); } catch {}
+    el.classList.add('pressed');
+    onDown?.();
+  });
+  const release = (e) => {
+    if (activePid !== null && e.pointerId !== activePid) return;
+    activePid = null;
+    el.classList.remove('pressed');
+    onUp?.();
+  };
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+}
+
+bindTouchBtn(tbtnW1, () => {
+  mech.weapon = 1;
+  state.touchFire1 = true;
+  if (state.countdownTimer <= 0 && getActiveUnit().beam) state.beamClick = true;
+}, () => { state.touchFire1 = false; });
+
+bindTouchBtn(tbtnW2, () => {
+  mech.weapon = 2;
+  state.touchFire2 = true;
+  if (state.countdownTimer <= 0 && mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
+    triggerMeleeCombo();
+  }
+}, () => { state.touchFire2 = false; });
+
+bindTouchBtn(tbtnW3, () => {
+  if (state.countdownTimer > 0 || mech.hitstunTimer > 0 || mech.paralysisTimer > 0) return;
+  if (state.unitId === 'gouf') {
+    firePlayerHeatRod();
+  } else if (mech.specialWeapon && mech.specialAmmo > 0) {
+    mech.weapon = 3;
+    state.touchFire3 = true;
+    fireSpecialWeapon();
+  } else {
+    state.waveBannerTimer = 1.3;
+    state.waveBannerText = t('banner.no_spec_yet');
+  }
+}, () => { state.touchFire3 = false; });
+
+bindTouchBtn(tbtnSub, () => {
+  state.touchSubHeld = true;
+  if (state.countdownTimer > 0 || mech.hitstunTimer > 0 || mech.paralysisTimer > 0) return;
+  if (getActiveUnit().vulcan) fireVulcan();
+  else fireMissilePods();
+}, () => { state.touchSubHeld = false; });
+
+bindTouchBtn(tbtnJump, () => {
+  state.touchJumpHeld = true;
+}, () => { state.touchJumpHeld = false; });
+
+function updateTouchButtonsUi() {
+  if (!touchControlsEl || !touchControlsEl.classList.contains('active')) return;
+  const unit = getActiveUnit();
+
+  // [1] Primary Weapon (numeric ammo or reload timer)
+  if (tbtnW1Sub) tbtnW1Sub.textContent = mech.reloadTimer > 0 ? `${mech.reloadTimer.toFixed(1)}s` : `${mech.ammo}`;
+  if (tbtnW1) tbtnW1.classList.toggle('equipped', mech.weapon === 1);
+
+  // [2] Melee (pure icon, empty badge unless mid-combo)
+  if (tbtnW2Sub) tbtnW2Sub.textContent = mech.axeSwingTime > 0 ? `${mech.axeComboStep + 1}/3` : '';
+  if (tbtnW2) tbtnW2.classList.toggle('equipped', mech.weapon === 2);
+
+  // [3] Gouf = Heat Rod SVG, Others = Heavy Bazooka/Cannon SVG
+  const isGouf = state.unitId === 'gouf';
+  if (tbtnW3IconHeavy) tbtnW3IconHeavy.style.display = isGouf ? 'none' : 'block';
+  if (tbtnW3IconWhip) tbtnW3IconWhip.style.display = isGouf ? 'block' : 'none';
+  if (isGouf) {
+    const ready = mech.whipCooldown <= 0.01;
+    if (tbtnW3Sub) tbtnW3Sub.textContent = ready ? '' : `${mech.whipCooldown.toFixed(1)}s`;
+    if (tbtnW3) {
+      tbtnW3.classList.toggle('equipped', ready);
+      tbtnW3.classList.toggle('dimmed', !ready);
+    }
+  } else {
+    const hasSpec = unit.hasSpecialWeapons && !!mech.specialWeapon && mech.specialAmmo > 0;
+    if (tbtnW3Sub) tbtnW3Sub.textContent = hasSpec ? `${mech.specialAmmo}` : '';
+    if (tbtnW3) {
+      tbtnW3.classList.toggle('equipped', mech.weapon === 3 && hasSpec);
+      tbtnW3.classList.toggle('dimmed', !hasSpec);
+    }
+  }
+
+  // [SUB] Sub-Weapon (missile count / cooldown / ∞)
+  if (tbtnSubSub) {
+    if (unit.vulcan) tbtnSubSub.textContent = '∞';
+    else tbtnSubSub.textContent = mech.missileCooldown <= 0.01 ? `${mech.missileCount}` : `${mech.missileCooldown.toFixed(1)}s`;
+  }
+  if (tbtnSub) tbtnSub.classList.toggle('dimmed', !unit.vulcan && mech.missileCooldown > 0.01);
+
+  // [JUMP] Jump / Hover (boost % only)
+  if (tbtnJumpSub) tbtnJumpSub.textContent = mech.overheated ? '!' : `${Math.round((mech.boost / Math.max(1, mech.maxBoost)) * 100)}%`;
+  if (tbtnJump) tbtnJump.classList.toggle('dimmed', mech.overheated);
 }
 
 if (btnZoom) btnZoom.addEventListener('click', toggleZoom);
@@ -2413,7 +2845,9 @@ function fireSpecialWeapon() {
 
   if (mech.specialAmmo <= 0) {
     const fac = FACTIONS[state.faction];
-    const usedName = mech.specialWeapon === 'bazooka' ? fac.heavyA.short : fac.heavyB.short;
+    const usedName = mech.specialWeapon === 'bazooka'
+      ? getLocalizedHeavy(state.faction, 'A').short
+      : getLocalizedHeavy(state.faction, 'B').short;
     delayedBlasts.push({
       delay: 0.35,
       fn: () => {
@@ -2421,7 +2855,7 @@ function fireSpecialWeapon() {
           mech.specialWeapon = null;
           if (mech.weapon === 3) mech.weapon = 1;
           state.waveBannerTimer = 1.8;
-          state.waveBannerText = `${usedName} 彈藥耗盡 — 切回 ${getActiveUnit().rifleLabel}`;
+          state.waveBannerText = t('banner.spec_empty', { weapon: usedName, rifle: getLocalizedWeaponLabel(getActiveUnit()).rifle });
         }
       },
     });
@@ -2639,7 +3073,7 @@ function update(dt) {
       sfx.playQuickBoost();
       const fac = FACTIONS[state.faction];
       state.waveBannerTimer = 2.4;
-      state.waveBannerText = `WAVE 1 // 迎擊前方${fac.enemyName}先遣隊！`;
+      state.waveBannerText = t('banner.wave1', { enemy: t(`fac.enemy.${state.faction}`) });
     }
     return;
   }
@@ -2652,6 +3086,7 @@ function update(dt) {
     state.missileMarkers[i].life -= dt;
     if (state.missileMarkers[i].life <= 0) state.missileMarkers.splice(i, 1);
   }
+  if (delayedBlasts.length > 96) delayedBlasts.splice(0, delayedBlasts.length - 96);
   for (let i = delayedBlasts.length - 1; i >= 0; i--) {
     delayedBlasts[i].delay -= dt;
     if (delayedBlasts[i].delay <= 0) {
@@ -2670,21 +3105,50 @@ function update(dt) {
     state.spawnTimer = Math.max(1.6, 4.2 - state.wave * 0.35);
   }
 
-  // Cursor & FCS Lock-On
-  const curSurf = getCursorSurface(state.mouseScreenX, state.mouseScreenY);
-  state.mouseGroundX = curSurf.x;
-  state.mouseGroundY = curSurf.y;
-  state.mouseGroundZ = curSurf.z;
+  // Cursor & FCS Lock-On (or Auto-Aim when Touch Controls are active!)
+  if (isTouchUiEnabled()) {
+    let bestEnemy = null;
+    let bestEnemyDist = 520;
+    for (const t of destructibles) {
+      if (!t.isEnemy || t.hp <= 0) continue;
+      const d = Math.hypot(t.x - mech.x, t.y - mech.y);
+      if (d < bestEnemyDist) { bestEnemyDist = d; bestEnemy = t; }
+    }
+    if (bestEnemy) {
+      state.lockedTarget = bestEnemy;
+      state.mouseGroundX = bestEnemy.x;
+      state.mouseGroundY = bestEnemy.y;
+      state.mouseGroundZ = bestEnemy.z;
+      const sp = worldToScreen(bestEnemy.x, bestEnemy.y, bestEnemy.z + bestEnemy.height * 0.5, state.camX, state.camY, state.zoom);
+      state.mouseScreenX = sp.x;
+      state.mouseScreenY = sp.y;
+    } else {
+      state.lockedTarget = null;
+      const jLen = Math.hypot(state.touchMoveX, state.touchMoveY);
+      const aimA = jLen > 0.15 ? Math.atan2(state.touchMoveY, state.touchMoveX) : mech.aimYaw;
+      state.mouseGroundX = mech.x + Math.cos(aimA) * 110;
+      state.mouseGroundY = mech.y + Math.sin(aimA) * 110;
+      state.mouseGroundZ = mech.z;
+      const sp = worldToScreen(state.mouseGroundX, state.mouseGroundY, mech.z + 18, state.camX, state.camY, state.zoom);
+      state.mouseScreenX = sp.x;
+      state.mouseScreenY = sp.y;
+    }
+  } else {
+    const curSurf = getCursorSurface(state.mouseScreenX, state.mouseScreenY);
+    state.mouseGroundX = curSurf.x;
+    state.mouseGroundY = curSurf.y;
+    state.mouseGroundZ = curSurf.z;
 
-  let bestTarget = null;
-  let bestDist = 48;
-  for (const t of destructibles) {
-    if (t.hp <= 0) continue;
-    const sp = worldToScreen(t.x, t.y, t.z + t.height * 0.5, state.camX, state.camY, state.zoom);
-    const d = Math.hypot(sp.x - state.mouseScreenX, sp.y - state.mouseScreenY);
-    if (d < bestDist) { bestDist = d; bestTarget = t; }
+    let bestTarget = null;
+    let bestDist = 48;
+    for (const t of destructibles) {
+      if (t.hp <= 0) continue;
+      const sp = worldToScreen(t.x, t.y, t.z + t.height * 0.5, state.camX, state.camY, state.zoom);
+      const d = Math.hypot(sp.x - state.mouseScreenX, sp.y - state.mouseScreenY);
+      if (d < bestDist) { bestDist = d; bestTarget = t; }
+    }
+    state.lockedTarget = bestTarget;
   }
-  state.lockedTarget = bestTarget;
 
   // Player Physics, Reload, Waist Twist Limit & Heavy MS Locomotion
   tickStaggerAndStatus(mech, dt);
@@ -2738,10 +3202,10 @@ function update(dt) {
     if (mech.axeSwingTime === 0 && mech.axeComboStep < 2) startStrike(mech.axeComboStep+1);
   }
 
-  let ix = playerIncap ? 0 : ((state.keys.has('KeyD') ? 1 : 0) - (state.keys.has('KeyA') ? 1 : 0));
-  let iy = playerIncap ? 0 : ((state.keys.has('KeyS') ? 1 : 0) - (state.keys.has('KeyW') ? 1 : 0));
+  let ix = playerIncap ? 0 : ((state.keys.has('KeyD') ? 1 : 0) - (state.keys.has('KeyA') ? 1 : 0) + state.touchMoveX);
+  let iy = playerIncap ? 0 : ((state.keys.has('KeyS') ? 1 : 0) - (state.keys.has('KeyW') ? 1 : 0) + state.touchMoveY);
   const ilen = Math.hypot(ix, iy);
-  if (ilen > 0) { ix /= ilen; iy /= ilen; }
+  if (ilen > 1) { ix /= ilen; iy /= ilen; }
 
   const moveSpeed = (mech.grounded ? 122 : 158) * mech.speedMult;
   const isBraking = ilen === 0;
@@ -2756,7 +3220,7 @@ function update(dt) {
     mech.vy *= Math.pow(0.24, dt);
   }
 
-  const wantsHover = !playerIncap && state.keys.has('Space') && !mech.overheated && mech.boost > 0.5;
+  const wantsHover = !playerIncap && (state.keys.has('Space') || state.touchJumpHeld) && !mech.overheated && mech.boost > 0.5;
   mech.isHovering = wantsHover;
   if (wantsHover) {
     mech.boost = Math.max(0, mech.boost - 36 * dt);
@@ -2845,13 +3309,13 @@ function update(dt) {
   mech.pitch = lerp(mech.pitch, clamp(-fwdDot * 0.22 - (wantsHover ? 0.16 : 0), -0.34, 0.20), Math.min(1, dt * 8.5));
   mech.roll = lerp(mech.roll, clamp(rightDot * 0.20, -0.26, 0.26), Math.min(1, dt * 8.5));
 
-  if(state.mouseDownR && !playerIncap && getActiveUnit().vulcan) fireVulcan();
+  if((state.mouseDownR || state.touchSubHeld) && !playerIncap && getActiveUnit().vulcan) fireVulcan();
   if (getActiveUnit().beam && mech.weapon===1) {
-    if(state.beamClick && !playerIncap && mech.fireCooldown<=0 && !mech.salvoTime) firePrimary();
-  } else if (state.mouseDownL && !playerIncap) {
-    if (mech.weapon === 1 && mech.fireCooldown <= 0) firePrimary();
-    else if (mech.weapon === 2 && mech.axeCooldown <= 0 && mech.axeSwingTime <= 0) triggerMeleeCombo();
-    else if (mech.weapon === 3 && mech.specialCooldown <= 0) fireSpecialWeapon();
+    if((state.beamClick || state.touchFire1) && !playerIncap && mech.fireCooldown<=0 && !mech.salvoTime) firePrimary();
+  } else if ((state.mouseDownL || state.touchFire1 || state.touchFire2 || state.touchFire3) && !playerIncap) {
+    if (mech.weapon === 1 && mech.fireCooldown <= 0 && (state.mouseDownL || state.touchFire1)) firePrimary();
+    else if (mech.weapon === 2 && mech.axeCooldown <= 0 && mech.axeSwingTime <= 0 && (state.mouseDownL || state.touchFire2)) triggerMeleeCombo();
+    else if (mech.weapon === 3 && mech.specialCooldown <= 0 && (state.mouseDownL || state.touchFire3)) fireSpecialWeapon();
   }
 
   state.beamClick=false;
@@ -2931,18 +3395,21 @@ function update(dt) {
             if (p.friendly && !p.stopped && Math.hypot(p.x - t.x, p.y - t.y) < 88) { threat = p; break; }
           }
           if (threat || (mech.axeSwingTime > 0 && distP < 95)) {
-            t.evadeCd = t.isBoss ? (1.7 + Math.random() * 0.9) : (2.6 + Math.random() * 1.4);
+            t.evadeCd = t.isMegaBoss ? (1.15 + Math.random() * 0.6) : (t.isBoss ? (1.7 + Math.random() * 0.9) : (2.6 + Math.random() * 1.4));
             t.evadeTimer = 0.28;
             const dodgeDir = Math.random() < 0.5 ? 1 : -1;
             const perpA = angToPlayer + Math.PI * 0.5 * dodgeDir;
-            const dSpd = t.isBoss ? 265 : 215;
+            const dSpd = t.type === 'boss_char' ? 325 : (t.isMegaBoss ? 295 : (t.isBoss ? 265 : 215));
             t.vx = Math.cos(perpA) * dSpd - Math.cos(angToPlayer) * 40;
             t.vy = Math.sin(perpA) * dSpd - Math.sin(angToPlayer) * 40;
             t.legYaw = Math.atan2(t.vy, t.vx);
             addParticle({
               x: t.x, y: t.y, z: t.z + 18, vx: -t.vx * 0.3, vy: -t.vy * 0.3, vz: 8,
               size: 11, growRate: 60, sprite: 20, age: 0, life: 0.18,
-              r: t.type === 'boss_gouf' ? 0.5 : 0.95, g: 0.92, b: 1.0, alpha: 0.9, emissive: true,
+              r: t.type === 'boss_char' ? 1.0 : (t.type === 'boss_gouf' ? 0.5 : 0.95),
+              g: t.type === 'boss_char' ? 0.45 : 0.92,
+              b: t.type === 'boss_char' ? 0.45 : 1.0,
+              alpha: 0.9, emissive: true,
             });
             addWindShockwave(t.x, t.y, 72, 1.2, 230);
           }
@@ -2953,10 +3420,10 @@ function update(dt) {
         } else {
           t.strafeTimer -= dt;
           if (t.strafeTimer <= 0) { t.strafeTimer = 1.1 + Math.random() * 1.3; t.strafeDir = -t.strafeDir; }
-          const desiredDist = t.type === 'boss_gouf' ? 110 : 140;
+          const desiredDist = (t.type === 'boss_gouf' || t.type === 'boss_char') ? 110 : 140;
           const radial = clamp((distP - desiredDist) / 65, -0.55, 1.0);
           const tangA = angToPlayer + Math.PI * 0.5 * t.strafeDir;
-          const spdCap = t.isBoss ? 86 : 62;
+          const spdCap = t.type === 'boss_char' ? 118 : (t.type === 'boss_ref_rx78' ? 104 : (t.isBoss ? 86 : 62));
           t.vx = lerp(t.vx || 0, (Math.cos(angToPlayer) * radial + Math.cos(tangA) * 0.75) * spdCap, Math.min(1, dt * 6));
           t.vy = lerp(t.vy || 0, (Math.sin(angToPlayer) * radial + Math.sin(tangA) * 0.75) * spdCap, Math.min(1, dt * 6));
         }
@@ -3006,43 +3473,61 @@ function update(dt) {
       }
 
       t.fireCd -= dt;
-      if (t.fireCd <= 0 && distP < 360 && !(t.slashTime > 0)) {
-        t.fireCd = t.isBoss ? (1.35 + Math.random() * 0.8) : (1.65 + Math.random() * 1.1);
-        t.burstLeft = t.type === 'boss_gouf' ? 9 : 5;
+      if (t.fireCd <= 0 && distP < 400 && !(t.slashTime > 0)) {
+        if (t.type === 'boss_ref_rx78') {
+          t.fireCd = 1.15 + Math.random() * 0.55;
+          t.burstLeft = 1;
+        } else {
+          t.fireCd = t.isMegaBoss ? (1.05 + Math.random() * 0.6) : (t.isBoss ? (1.35 + Math.random() * 0.8) : (1.65 + Math.random() * 1.1));
+          t.burstLeft = t.type === 'boss_gouf' ? 9 : (t.type === 'boss_char' ? 7 : 5);
+        }
         t.burstCd = 0;
       }
       if (t.burstLeft > 0 && !(t.slashTime > 0)) {
         t.burstCd -= dt;
         if (t.burstCd <= 0) {
           t.burstLeft--;
-          t.burstCd = t.type === 'boss_gouf' ? 0.068 : 0.105;
+          t.burstCd = t.type === 'boss_gouf' ? 0.068 : (t.type === 'boss_char' ? 0.075 : 0.105);
           t.gatlingRecoil = 1.0;
-          const spd = t.isBoss ? 315 : 275;
-          const a = t.aimYaw + (Math.random() - 0.5) * 0.065;
+          const a = t.aimYaw + (Math.random() - 0.5) * (t.type === 'boss_ref_rx78' ? 0.025 : 0.065);
           const useMuz = Number.isFinite(t.muzzlePos?.x);
           const fx = useMuz ? t.muzzlePos.x : (t.x + Math.cos(a) * 16);
           const fy = useMuz ? t.muzzlePos.y : (t.y + Math.sin(a) * 16);
           const fz = useMuz ? t.muzzlePos.z : (t.z + 21);
-          projectiles.push({
-            type: 'enemy_bolt', friendly: false, damage: t.isBoss ? 20 : 18,
-            lit: (t.burstLeft % 2 === 0),
-            x: fx, y: fy, z: fz, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-            vz: clamp((mech.z + 18 - fz) / Math.max(0.08, distP / spd), -85, 85), age: 0, life: 1.6,
-          });
-          addParticle({
-            x: fx, y: fy, z: fz, vx: 0, vy: 0, vz: 0, size: t.type === 'boss_gouf' ? 15 : 12, sprite: Math.random() < 0.5 ? 16 : 17, rot: Math.random() * 6.28,
-            age: 0, life: 0.06, r: 1, g: 0.82, b: 0.48, alpha: 1, emissive: true,
-          });
-          if (t.type === 'boss_gouf') addFlashLight(fx, fy, fz, 1.0, 0.55, 0.25, 68, 1.7, 0.06);
+          if (t.type === 'boss_ref_rx78') {
+            const bSpd = 1450;
+            const dz = clamp((mech.z + 18 - fz) / Math.max(0.08, distP / bSpd), -180, 180);
+            projectiles.push({
+              type: 'enemy_beam', friendly: false, damage: 36,
+              beam: { length: 155, range: 640, speed: bSpd, width: 2.0 },
+              x: fx, y: fy, z: fz, vx: Math.cos(a) * bSpd, vy: Math.sin(a) * bSpd, vz: dz,
+              age: 0, life: 0.7,
+            });
+            addFlashLight(fx, fy, fz, 1.0, 0.38, 0.78, 80, 2.2, 0.10);
+            sfx.playBeam(true);
+          } else {
+            const spd = t.isBoss ? 315 : 275;
+            projectiles.push({
+              type: 'enemy_bolt', friendly: false, damage: t.isBoss ? 20 : 18,
+              lit: (t.burstLeft % 2 === 0),
+              x: fx, y: fy, z: fz, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+              vz: clamp((mech.z + 18 - fz) / Math.max(0.08, distP / spd), -85, 85), age: 0, life: 1.6,
+            });
+            addParticle({
+              x: fx, y: fy, z: fz, vx: 0, vy: 0, vz: 0, size: t.type === 'boss_gouf' ? 15 : 12, sprite: Math.random() < 0.5 ? 16 : 17, rot: Math.random() * 6.28,
+              age: 0, life: 0.06, r: 1, g: 0.82, b: 0.48, alpha: 1, emissive: true,
+            });
+            if (t.type === 'boss_gouf') addFlashLight(fx, fy, fz, 1.0, 0.55, 0.25, 68, 1.7, 0.06);
+          }
         }
       }
 
-      // Boss Special Heavy Attack (RX-79[G] 180mm Cannon Shot / Gouf Custom Heat Sword Rush Cleave!)
+      // Boss Special Heavy Attack (Normal Bosses + Mega-Bosses RX-78-2 & MS-06R Char!)
       if (t.isBoss) {
         t.cannonTime=Math.max(0,(t.cannonTime||0)-dt);
         t.heavyCd -= dt;
-        if (t.heavyCd <= 0 && distP < 380) {
-          t.heavyCd = 3.2 + Math.random() * 1.4;
+        if (t.heavyCd <= 0 && distP < 400) {
+          t.heavyCd = t.isMegaBoss ? (2.5 + Math.random() * 1.1) : (3.2 + Math.random() * 1.4);
           let fx = t.x + Math.cos(t.aimYaw) * 20, fy = t.y + Math.sin(t.aimYaw) * 20, fz = t.z + 22;
           if (t.type === 'boss_gundam') {
             t.cannonTime=.65;
@@ -3054,9 +3539,71 @@ function update(dt) {
             projectiles.push({
               type: 'tank_shell', friendly: false, damage: 46,
               x: fx, y: fy, z: fz, vx: Math.cos(t.aimYaw) * spd, vy: Math.sin(t.aimYaw) * spd,
-              vz: clamp((mech.z + 14 - fz) / (distP / spd), -75, 75), age: 0, life: 1.8,
+              vz: clamp((mech.z + 14 - fz) / Math.max(0.08, distP / spd), -75, 75), age: 0, life: 1.8,
             });
             addFlashLight(fx, fy, fz, 1.0, 0.8, 0.35, 90, 2.5, 0.14);
+          } else if (t.type === 'boss_ref_rx78') {
+            // RX-78-2 Mega-Boss: Beam Saber Dash Cleave at close-mid range, or double high-power Beam Rifle burst!
+            if (distP < 170) {
+              t.vx = Math.cos(angToPlayer) * 335;
+              t.vy = Math.sin(angToPlayer) * 335;
+              t.evadeTimer = 0.28;
+              t.slashStep = 0;
+              t.slashDur = strikes[0].duration * 1.3;
+              t.slashTime = t.slashDur;
+              t.slashHitDone = false;
+              t.burstLeft = 0;
+              sfx.playQuickBoost();
+            } else {
+              // 60mm Head Vulcan sweeping burst!
+              for (let v = 0; v < 5; v++) {
+                const va = t.aimYaw + (v - 2) * 0.055;
+                const vSpd = 420;
+                projectiles.push({
+                  type: 'vulcan', friendly: false, vulcan: true, damage: 12,
+                  x: t.x + Math.cos(va) * 14, y: t.y + Math.sin(va) * 14, z: t.z + 34,
+                  vx: Math.cos(va) * vSpd, vy: Math.sin(va) * vSpd,
+                  vz: clamp((mech.z + 18 - (t.z + 34)) / Math.max(0.08, distP / vSpd), -90, 90),
+                  age: 0, life: 0.9,
+                });
+              }
+              sfx.playAutocannon(true);
+            }
+          } else if (t.type === 'boss_char') {
+            // MS-06R Char Mega-Boss: Close-range Red Comet Heat Hawk Rush OR 280mm Bazooka + Shoulder Shield Missile Salvo!
+            if (distP < 155) {
+              t.vx = Math.cos(angToPlayer) * 360;
+              t.vy = Math.sin(angToPlayer) * 360;
+              t.evadeTimer = 0.28;
+              t.slashStep = 0;
+              t.slashDur = strikes[0].duration * 1.25;
+              t.slashTime = t.slashDur;
+              t.slashHitDone = false;
+              t.burstLeft = 0;
+              sfx.playQuickBoost();
+            } else {
+              t.cannonTime = 0.65;
+              t.gatlingRecoil = 1.4;
+              const spd = 330;
+              projectiles.push({
+                type: 'tank_shell', friendly: false, damage: 50,
+                x: fx, y: fy, z: fz, vx: Math.cos(t.aimYaw) * spd, vy: Math.sin(t.aimYaw) * spd,
+                vz: clamp((mech.z + 14 - fz) / Math.max(0.08, distP / spd), -75, 75), age: 0, life: 1.8,
+              });
+              // Shoulder Shield 5-Tube Pod Salvo (3 spread rockets)
+              for (const off of [-0.18, 0, 0.18]) {
+                const ma = t.aimYaw + off;
+                const mSpd = 265;
+                projectiles.push({
+                  type: 'enemy_bolt', friendly: false, damage: 22, lit: true,
+                  x: t.x + Math.cos(ma) * 14, y: t.y + Math.sin(ma) * 14, z: t.z + 28,
+                  vx: Math.cos(ma) * mSpd, vy: Math.sin(ma) * mSpd,
+                  vz: clamp((mech.z + 16 - (t.z + 28)) / Math.max(0.08, distP / mSpd), -75, 75),
+                  age: 0, life: 1.6,
+                });
+              }
+              addFlashLight(fx, fy, fz, 1.0, 0.55, 0.25, 95, 2.5, 0.14);
+            }
           } else {
             // Gouf Custom: Mid-range Heat Rod Grapple (pull + 2s paralysis) or Heat Sword Rush Cleave!
             t.whipCd = Math.max(0, (t.whipCd || 0) - 1.5);
@@ -3106,7 +3653,7 @@ function update(dt) {
             projectiles.push({
               type: 'tank_shell', friendly: false, damage: 34, x: fx, y: fy, z: 7,
               vx: Math.cos(t.turretYaw) * spd, vy: Math.sin(t.turretYaw) * spd,
-              vz: clamp((mech.z + 12 - 7) / (distP / spd), -65, 65), age: 0, life: 1.9,
+              vz: clamp((mech.z + 12 - 7) / Math.max(0.08, distP / spd), -65, 65), age: 0, life: 1.9,
             });
           }
         } else {
@@ -3115,7 +3662,7 @@ function update(dt) {
           projectiles.push({
             type: 'tank_shell', friendly: false, damage: 44, x: fx, y: fy, z: 9,
             vx: Math.cos(t.turretYaw) * (spd + 20), vy: Math.sin(t.turretYaw) * (spd + 20),
-            vz: clamp((mech.z + 12 - 9) / (distP / spd), -65, 65), age: 0, life: 1.9,
+            vz: clamp((mech.z + 12 - 9) / Math.max(0.08, distP / spd), -65, 65), age: 0, life: 1.9,
           });
         }
         addFlashLight(t.x + Math.cos(t.turretYaw) * 16, t.y + Math.sin(t.turretYaw) * 16, 9, 1.0, 0.65, 0.2, 70, 2.0, 0.10);
@@ -3229,6 +3776,7 @@ function update(dt) {
   }
 
   // Projectiles Update
+  if (projectiles.length > 260) projectiles.splice(0, projectiles.length - 260);
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
     p.age += dt;
@@ -3281,21 +3829,30 @@ function update(dt) {
       // Only the leading edge collides. The tail keeps moving after impact.
       if(p.stopped) continue;
       const speed=Math.hypot(p.vx,p.vy,p.vz);
+      if(!Number.isFinite(speed) || speed < 1e-3){ projectiles.splice(i,1); continue; }
       const range=p.beam?.range;
       const remaining=range ? range/speed-(p.age-dt) : Infinity;
-      const travel=Math.min(dt,remaining);
-      const steps=Math.max(1,Math.ceil(speed*travel/4));
+      const travel=Math.max(0, Math.min(dt,remaining));
+      const steps=clamp(Math.ceil(speed*travel/4), 1, 64);
       let elapsed=0;
       for(let step=0;step<steps;step++){
         elapsed+=travel/steps;
         p.x+=p.vx*travel/steps; p.y+=p.vy*travel/steps; p.z+=p.vz*travel/steps;
         if(p.z<=0||hitBuilding(p.x,p.y,p.z))break;
-        const target=destructibles.find(t=>t.hp>0 && p.z>=t.z-4 && p.z<=t.z+t.height+6 &&
-          (p.x-t.x)**2+(p.y-t.y)**2<(t.radius+(p.vulcan?2:4))**2);
-        if(target){
-          damageTarget(target,p.damage,p.x,p.y,p.z,p.vulcan?6:p.beam.width*10,Math.atan2(p.vy,p.vx));
-          reachedGoal=true;
-          break;
+        if(p.friendly){
+          const target=destructibles.find(t=>t.hp>0 && p.z>=t.z-4 && p.z<=t.z+t.height+6 &&
+            (p.x-t.x)**2+(p.y-t.y)**2<(t.radius+(p.vulcan?2:4))**2);
+          if(target){
+            damageTarget(target,p.damage,p.x,p.y,p.z,p.vulcan?6:p.beam.width*10,Math.atan2(p.vy,p.vx));
+            reachedGoal=true;
+            break;
+          }
+        } else {
+          if(p.z>=mech.z && p.z<=mech.z+40 && (p.x-mech.x)**2+(p.y-mech.y)**2<(13+(p.vulcan?2:4))**2){
+            damagePlayer(p.damage,p.x,p.y,p.z);
+            reachedGoal=true;
+            break;
+          }
         }
       }
       if(reachedGoal||p.z<=0||hitBuilding(p.x,p.y,p.z)){
@@ -4153,10 +4710,11 @@ function drawStatusOverlay(ctx, frame, ent, sxScale, syScale) {
     ctx.stroke();
     ctx.font = '900 11px "Microsoft JhengHei", Consolas, monospace';
     ctx.textAlign = 'center';
+    const protTxt = t('hud.status.protect', { sec: ent.stunImmuneTimer.toFixed(1) });
     ctx.fillStyle = '#06090d';
-    ctx.fillText(`保護 ${ent.stunImmuneTimer.toFixed(1)}s`, cx + 1, cy - 38);
+    ctx.fillText(protTxt, cx + 1, cy - 38);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(`保護 ${ent.stunImmuneTimer.toFixed(1)}s`, cx, cy - 39);
+    ctx.fillText(protTxt, cx, cy - 39);
     ctx.restore();
   } else if (hasPara) {
     ctx.save();
@@ -4177,24 +4735,27 @@ function drawStatusOverlay(ctx, frame, ent, sxScale, syScale) {
     }
     ctx.font = '900 11px "Microsoft JhengHei", Consolas, monospace';
     ctx.textAlign = 'center';
+    const paraTxt = t('hud.status.para', { sec: ent.paralysisTimer.toFixed(1) });
     ctx.fillStyle = '#06090d';
-    ctx.fillText(`麻痺 ${ent.paralysisTimer.toFixed(1)}s`, cx + 1, cy - 38);
+    ctx.fillText(paraTxt, cx + 1, cy - 38);
     ctx.fillStyle = '#7bf2ff';
-    ctx.fillText(`麻痺 ${ent.paralysisTimer.toFixed(1)}s`, cx, cy - 39);
+    ctx.fillText(paraTxt, cx, cy - 39);
     ctx.restore();
   } else if (hasStun) {
     ctx.save();
     ctx.font = '900 11px "Microsoft JhengHei", Consolas, monospace';
     ctx.textAlign = 'center';
+    const stunTxt = t('hud.status.stun');
     ctx.fillStyle = '#06090d';
-    ctx.fillText('硬直', cx + 1, cy - 38);
+    ctx.fillText(stunTxt, cx + 1, cy - 38);
     ctx.fillStyle = '#ffe078';
-    ctx.fillText('硬直', cx, cy - 39);
+    ctx.fillText(stunTxt, cx, cy - 39);
     ctx.restore();
   }
 }
 
 function beamGlow(ctx,{x,y},radius){
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(radius) || radius <= 0.1) return;
   const halo=ctx.createRadialGradient(x,y,0,x,y,radius);
   halo.addColorStop(0,'#ffffff');
   halo.addColorStop(.13,'#fff0ffef');
@@ -4369,7 +4930,7 @@ function drawHud(frame) {
       ctx.font = '700 10px Consolas, "Microsoft JhengHei", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffe680';
-      ctx.fillText('可斬擊', mx, my + 38);
+      ctx.fillText(t('hud.can_slash'), mx, my + 38);
       ctx.restore();
     } else if (meleeDim) {
       // Dimmed out-of-range melee reticle (cannot reach in one dash-slash)
@@ -4463,33 +5024,34 @@ function drawHud(frame) {
   ctx.fillStyle = '#ffffff';
   ctx.fillText(`WAVE ${state.wave}`, wBoxX + 14, 32);
   ctx.fillStyle = '#cbd5e1';
-  ctx.fillText(`擊破 ${state.waveKills}/${state.waveQuota}`, wBoxX + 94, 32);
+  ctx.fillText(t('hud.kills', { cur: state.waveKills, max: state.waveQuota }), wBoxX + 94, 32);
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'right';
-  ctx.fillText(`累計 ${state.totalKills}`, wBoxX + wBoxW - 14, 32);
+  ctx.fillText(t('hud.total', { total: state.totalKills }), wBoxX + wBoxW - 14, 32);
   ctx.textAlign = 'left';
 
   if (state.activeBoss && state.activeBoss.hp > 0) {
     const b = state.activeBoss;
-    const bw = 380, bh = 46;
+    const bw = 400, bh = 46;
     const bxx = Math.round(viewCssW * 0.5 - bw * 0.5);
     const byy = 50;
-    drawPixelBox(ctx, bxx, byy, bw, bh, '#1c1216', '#ff4757');
+    drawPixelBox(ctx, bxx, byy, bw, bh, b.isMegaBoss ? '#240f16' : '#1c1216', b.isMegaBoss ? '#ffbe3d' : '#ff4757');
     const bPort = getPixelPortrait(b.portraitKey);
     if (bPort) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(bPort, bxx + 5, byy + 5, 36, 36);
-      ctx.strokeStyle = '#ff6b7a';
+      ctx.strokeStyle = b.isMegaBoss ? '#ffd36b' : '#ff6b7a';
       ctx.strokeRect(bxx + 5, byy + 5, 36, 36);
     }
     ctx.font = '700 12px Consolas, "Microsoft JhengHei", monospace';
-    ctx.fillStyle = '#ff8c99';
-    ctx.fillText(`BOSS // ${b.label}`, bxx + 50, byy + 18);
+    ctx.fillStyle = b.isMegaBoss ? '#ffd36b' : '#ff8c99';
+    const bPrefix = b.isMegaBoss ? t('hud.megaboss_prefix') : t('hud.boss_prefix');
+    ctx.fillText(`${bPrefix} // ${b.label}`, bxx + 50, byy + 18);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffd6dc';
     ctx.fillText(`${Math.ceil(b.hp)}/${b.maxHp}`, bxx + bw - 12, byy + 18);
     ctx.textAlign = 'left';
-    drawPixelGauge(ctx, bxx + 50, byy + 25, bw - 62, 12, b.hp / b.maxHp, '#ff4757', 24);
+    drawPixelGauge(ctx, bxx + 50, byy + 25, bw - 62, 12, b.hp / b.maxHp, b.isMegaBoss ? '#ff6b3d' : '#ff4757', 24);
   }
 
   if (state.waveBannerTimer > 0 && state.countdownTimer <= 0) {
@@ -4520,11 +5082,12 @@ function drawHud(frame) {
       const pop = 1.0 + Math.pow(frac, 3) * 0.22;
 
       // White "戰鬥開始" headline
+      const cdTitle = t('hud.countdown');
       ctx.font = '900 38px "Microsoft JhengHei", Consolas, sans-serif';
       ctx.fillStyle = '#070a0f';
-      ctx.fillText('戰鬥開始', cx + 4, cy - 42 + 4);
+      ctx.fillText(cdTitle, cx + 4, cy - 42 + 4);
       ctx.fillStyle = '#ffffff';
-      ctx.fillText('戰鬥開始', cx, cy - 42);
+      ctx.fillText(cdTitle, cx, cy - 42);
 
       // Large crisp white 3..2..1 countdown digit
       ctx.save();
@@ -4537,22 +5100,25 @@ function drawHud(frame) {
       ctx.fillText(String(sec), 0, 0);
       ctx.restore();
     } else {
+      const cdGo = t('hud.countdown_go');
       const a = clamp(state.goFlashTimer / 0.85, 0, 1);
       ctx.globalAlpha = a;
       ctx.font = '900 50px "Microsoft JhengHei", Consolas, sans-serif';
       ctx.fillStyle = '#070a0f';
-      ctx.fillText('戰鬥開始！', cx + 4, cy + 4);
+      ctx.fillText(cdGo, cx + 4, cy + 4);
       ctx.fillStyle = '#ffffff';
-      ctx.fillText('戰鬥開始！', cx, cy);
+      ctx.fillText(cdGo, cx, cy);
     }
     ctx.restore();
   }
 
-  // Enlarged Monochrome Pixel-Military Bottom Combat Console (Integrated Unit Portrait + Name + Gauges + 4 Slots!)
-  const barW = Math.min(936, Math.round(viewCssW - 24));
-  const barH = 94;
-  const bx = Math.round(viewCssW * 0.5 - barW * 0.5);
-  const by = viewCssH - barH - 12;
+  // Enlarged Monochrome Pixel-Military Bottom Combat Console
+  // When Touch UI is active, dock compact Portrait + AP + Thruster to Top-Left so both thumbs have zero overlap!
+  const touchHudMode = isTouchUiEnabled();
+  const barW = touchHudMode ? Math.min(320, Math.round(viewCssW * 0.42)) : Math.min(936, Math.round(viewCssW - 24));
+  const barH = touchHudMode ? 84 : 94;
+  const bx = touchHudMode ? 12 : Math.round(viewCssW * 0.5 - barW * 0.5);
+  const by = touchHudMode ? 12 : (viewCssH - barH - 12);
 
   drawPixelBox(ctx, bx, by, barW, barH, '#0c1016', mech.overheated ? '#ff4d4d' : '#dce4ee', '#18202b');
   // Subtle 2px pixel scanlines across console interior
@@ -4561,8 +5127,8 @@ function drawHud(frame) {
     ctx.fillRect(bx + 4, sy, barW - 8, 2);
   }
 
-  // Left: Integrated 74x74 Pixel Unit Portrait
-  const pSize = 74;
+  // Left: Integrated Pixel Unit Portrait
+  const pSize = touchHudMode ? 64 : 74;
   const px0 = bx + 10, py0 = by + 10;
   ctx.fillStyle = '#06090d';
   ctx.fillRect(px0 - 2, py0 - 2, pSize + 4, pSize + 4);
@@ -4577,34 +5143,45 @@ function drawHud(frame) {
   }
 
   // Unit Name + AP / Thruster / ALT Gauges
-  const gx = px0 + pSize + 14;
-  const gw = Math.max(210, Math.round(barW * 0.30));
+  const gx = px0 + pSize + 12;
+  const gw = touchHudMode ? Math.max(120, barW - (gx - bx) - 12) : Math.max(210, Math.round(barW * 0.30));
   const apRatio = clamp(mech.ap / mech.maxAp, 0, 1);
   const boostRatio = clamp(mech.boost / mech.maxBoost, 0, 1);
-  const [unitCode, unitTitle] = unit.unitName.split(' // ');
+  const locUnitName = getLocalizedUnitName(unit.id);
+  const wl = getLocalizedWeaponLabel(unit);
 
-  ctx.font = '900 14px "Microsoft JhengHei UI", "Microsoft JhengHei", Consolas, monospace';
+  ctx.font = touchHudMode
+    ? '900 12px "Microsoft JhengHei UI", "Microsoft JhengHei", Consolas, monospace'
+    : '900 14px "Microsoft JhengHei UI", "Microsoft JhengHei", Consolas, monospace';
   ctx.fillStyle = '#05080c';
-  ctx.fillText(`${unitCode} ${unitTitle || ''}`, gx + 2, by + 23);
+  ctx.fillText(locUnitName, gx + 2, by + (touchHudMode ? 21 : 23));
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(`${unitCode} ${unitTitle || ''}`, gx, by + 21);
+  ctx.fillText(locUnitName, gx, by + (touchHudMode ? 19 : 21));
 
-  ctx.font = '700 11px Consolas, "Microsoft JhengHei", monospace';
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#b4c0ce';
-  ctx.fillText(`ALT ${String(Math.round(mech.z)).padStart(2, '0')}m/${MAX_HOVER_ALTITUDE}m`, gx + gw, by + 21);
-  ctx.textAlign = 'left';
+  if (!touchHudMode) {
+    ctx.font = '700 11px Consolas, "Microsoft JhengHei", monospace';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#b4c0ce';
+    ctx.fillText(`ALT ${String(Math.round(mech.z)).padStart(2, '0')}m/${MAX_HOVER_ALTITUDE}m`, gx + gw, by + 21);
+    ctx.textAlign = 'left';
+  }
 
   // AP Bar
   ctx.font = '700 11px Consolas, monospace';
   ctx.fillStyle = apRatio < 0.3 ? '#ff594a' : '#dce4ee';
-  ctx.fillText(`AP ${Math.ceil(mech.ap)}/${mech.maxAp}`, gx, by + 39);
-  drawPixelGauge(ctx, gx, by + 43, gw, 11, apRatio, apRatio < 0.3 ? '#e8483c' : '#e6f0fa', 20);
+  ctx.fillText(`AP ${Math.ceil(mech.ap)}/${mech.maxAp}`, gx, by + (touchHudMode ? 35 : 39));
+  drawPixelGauge(ctx, gx, by + (touchHudMode ? 39 : 43), gw, touchHudMode ? 9 : 11, apRatio, apRatio < 0.3 ? '#e8483c' : '#e6f0fa', 20);
 
   // Thruster Bar
   ctx.fillStyle = mech.overheated ? '#ff594a' : '#b4c0ce';
-  ctx.fillText(mech.overheated ? 'THRUSTER 過熱冷卻' : (mech.isHovering ? 'THRUSTER 推進制空' : 'THRUSTER 推進計'), gx, by + 68);
-  drawPixelGauge(ctx, gx, by + 72, gw, 11, boostRatio, mech.overheated ? '#e8483c' : (mech.isHovering ? '#ffffff' : '#9ab4cc'), 20);
+  ctx.fillText(mech.overheated ? t('hud.thruster_oh') : (mech.isHovering ? t('hud.thruster_air') : t('hud.thruster_norm')), gx, by + (touchHudMode ? 61 : 68));
+  drawPixelGauge(ctx, gx, by + (touchHudMode ? 65 : 72), gw, touchHudMode ? 9 : 11, boostRatio, mech.overheated ? '#e8483c' : (mech.isHovering ? '#ffffff' : '#9ab4cc'), 20);
+
+  if (touchHudMode) {
+    updateTouchButtonsUi();
+    ctx.restore();
+    return;
+  }
 
   // Right: 4 Enlarged Monochrome Pixel Weapon Slots
   const slotsX = gx + gw + 16;
@@ -4620,11 +5197,11 @@ function drawHud(frame) {
   drawPixelBox(ctx, s1X, slotY, slotW, slotH, act1 ? '#1a232e' : '#0f141b', act1 ? '#ffffff' : '#4a5868', '#0a0e14');
   ctx.fillStyle = act1 ? '#ffffff' : '#8a98a8';
   ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
-  ctx.fillText(`[1] ${unit.rifleLabel}`, s1X + 9, slotY + 20);
+  ctx.fillText(`[1] ${wl.rifle}`, s1X + 9, slotY + 20);
   if (mech.reloadTimer > 0) {
     ctx.fillStyle = '#ffffff';
     ctx.font = '700 13px Consolas, "Microsoft JhengHei", monospace';
-    ctx.fillText(`換彈 ${mech.reloadTimer.toFixed(1)}s`, s1X + 9, slotY + 43);
+    ctx.fillText(t('hud.reload', { sec: mech.reloadTimer.toFixed(1) }), s1X + 9, slotY + 43);
     drawPixelGauge(ctx, s1X + 9, slotY + 54, slotW - 18, 9, 1.0 - mech.reloadTimer / (BASE_RELOAD_DUR * mech.reloadMult), '#ffffff', 10);
   } else {
     const lowAmmo=mech.ammo<=mech.maxAmmo*.2;
@@ -4643,35 +5220,52 @@ function drawHud(frame) {
   ctx.fillText(mech.axeSwingTime > 0 ? `[2] COMBO ${mech.axeComboStep + 1}/3` : '[2] MELEE', s2X + 9, slotY + 20);
   ctx.fillStyle = act2 ? '#ffffff' : '#cbd5e1';
   ctx.font = '900 13px "Microsoft JhengHei", monospace';
-  ctx.fillText(unit.meleeLabel, s2X + 9, slotY + 44);
+  ctx.fillText(wl.melee, s2X + 9, slotY + 44);
   const dashReady = mech.meleeDashCooldown <= 0;
   const dashRatio = 1.0 - clamp(mech.meleeDashCooldown / 1.45, 0, 1);
   drawPixelGauge(ctx, s2X + 9, slotY + 54, slotW - 18, 9, dashRatio, dashReady ? (act2 ? '#ffffff' : '#aeb8c4') : '#596675', 8);
 
-  // [3] Supply Heavy Weapon (or Pure Self-Buff note for Gouf Custom)
+  // [3] Supply Heavy Weapon (or Gouf Custom: 電熱鞭 Heat Rod!)
   const s3X = s2X + slotW + gap;
+  const isGoufUnit = state.unitId === 'gouf';
   const hasSpec = unit.hasSpecialWeapons && !!mech.specialWeapon && mech.specialAmmo > 0;
   const act3 = mech.weapon === 3;
-  drawPixelBox(ctx, s3X, slotY, slotW, slotH,
-    act3 ? '#1a232e' : '#0f141b',
-    act3 ? '#ffffff' : (hasSpec ? '#aeb8c4' : '#3a4654'),
-    '#0a0e14'
-  );
-  ctx.fillStyle = (act3 || hasSpec) ? '#ffffff' : '#738294';
-  ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
-  ctx.fillText(
-    !unit.hasSpecialWeapons ? '[3] 戰力強化型' : (hasSpec ? `[3] ${mech.specialWeapon === 'bazooka' ? fac.heavyA.short : fac.heavyB.short}` : '[3] 補給重武裝'),
-    s3X + 9, slotY + 20
-  );
-  if (hasSpec) {
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 15px Consolas, monospace';
-    ctx.fillText(`${mech.specialAmmo}/${mech.specialMaxAmmo} 發`, s3X + 9, slotY + 44);
-    drawPixelGauge(ctx, s3X + 9, slotY + 54, slotW - 18, 9, mech.specialAmmo / mech.specialMaxAmmo, '#ffffff', mech.specialMaxAmmo);
+  if (isGoufUnit) {
+    const whipReady = mech.whipCooldown <= 0.01;
+    const whipRatio = 1.0 - clamp(mech.whipCooldown / Math.max(0.1, mech.whipMaxCd), 0, 1);
+    drawPixelBox(ctx, s3X, slotY, slotW, slotH, whipReady ? '#18202a' : '#0f141b', whipReady ? '#dce4ee' : '#4a5868', '#0a0e14');
+    ctx.fillStyle = whipReady ? '#ffffff' : '#8a98a8';
+    ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
+    ctx.fillText(`[3] ${t('wpn.whip')}`, s3X + 9, slotY + 20);
+    ctx.fillStyle = whipReady ? '#ffffff' : '#aeb8c4';
+    ctx.font = '900 14px Consolas, monospace';
+    ctx.fillText(whipReady ? 'READY' : `CD ${mech.whipCooldown.toFixed(1)}s`, s3X + 9, slotY + 44);
+    drawPixelGauge(ctx, s3X + 9, slotY + 54, slotW - 18, 9, whipRatio, whipReady ? '#ffffff' : '#6e7c8c', 10);
   } else {
-    ctx.fillStyle = !unit.hasSpecialWeapons ? '#aeb8c4' : '#6c7a8a';
-    ctx.font = '700 12px "Microsoft JhengHei", monospace';
-    ctx.fillText(!unit.hasSpecialWeapons ? '全機體 BUFF' : '波次空投抽取', s3X + 9, slotY + 44);
+    drawPixelBox(ctx, s3X, slotY, slotW, slotH,
+      act3 ? '#1a232e' : '#0f141b',
+      act3 ? '#ffffff' : (hasSpec ? '#aeb8c4' : '#3a4654'),
+      '#0a0e14'
+    );
+    ctx.fillStyle = (act3 || hasSpec) ? '#ffffff' : '#738294';
+    ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
+    const specShort = mech.specialWeapon === 'bazooka'
+      ? getLocalizedHeavy(state.faction, 'A').short
+      : getLocalizedHeavy(state.faction, 'B').short;
+    ctx.fillText(
+      hasSpec ? `[3] ${specShort}` : t('hud.slot3_empty'),
+      s3X + 9, slotY + 20
+    );
+    if (hasSpec) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 15px Consolas, monospace';
+      ctx.fillText(t('hud.ammo_unit', { cur: mech.specialAmmo, max: mech.specialMaxAmmo }), s3X + 9, slotY + 44);
+      drawPixelGauge(ctx, s3X + 9, slotY + 54, slotW - 18, 9, mech.specialAmmo / mech.specialMaxAmmo, '#ffffff', mech.specialMaxAmmo);
+    } else {
+      ctx.fillStyle = '#6c7a8a';
+      ctx.font = '700 12px "Microsoft JhengHei", monospace';
+      ctx.fillText(t('hud.slot3_empty_sub'), s3X + 9, slotY + 44);
+    }
   }
 
   // [RMB] Missile Pod CD (or Gouf Custom Melee Mode: 電熱鞭 Heat Rod!)
@@ -4685,12 +5279,13 @@ function drawHud(frame) {
   drawPixelBox(ctx, s4X, slotY, slotW, slotH, misReady ? '#18202a' : '#0f141b', misReady ? '#dce4ee' : '#4a5868', '#0a0e14');
   ctx.fillStyle = misReady ? '#ffffff' : '#8a98a8';
   ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
-  ctx.fillText(vulcan ? '[RMB] 60mm 火神炮' : isGoufWhipSlot ? '[RMB] 電熱鞭' : `[RMB] MSL×${mech.missileCount}`, s4X + 9, slotY + 20);
+  ctx.fillText(vulcan ? `[RMB] ${t('wpn.vulcan')}` : isGoufWhipSlot ? `[RMB] ${t('wpn.whip')}` : `[RMB] MSL×${mech.missileCount}`, s4X + 9, slotY + 20);
   ctx.fillStyle = misReady ? '#ffffff' : '#aeb8c4';
   ctx.font = '900 14px Consolas, monospace';
   ctx.fillText(vulcan ? '∞' : misReady ? 'READY' : `CD ${subCd.toFixed(1)}s`, s4X + 9, slotY + 44);
   drawPixelGauge(ctx, s4X + 9, slotY + 54, slotW - 18, 9, misRatio, misReady ? '#ffffff' : '#6e7c8c', 10);
 
+  updateTouchButtonsUi();
   ctx.restore();
 }
 
@@ -4699,8 +5294,15 @@ let lastTime = performance.now();
 let fpsFrames = 0;
 let fpsAccum = 0;
 
+glCanvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  console.warn('[WebGL] Context lost — pausing frame updates until restored.');
+});
+
+let loopErrorLogged = false;
 function loop(now) {
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
   lastTime = now;
 
   fpsFrames++;
@@ -4719,15 +5321,21 @@ function loop(now) {
     perfEl.textContent = `FPS: ${fps} | FBO: ${FBO_W}×${FBO_H} | ${meshLabel} | GRASS: ${grassField.count.toLocaleString()} | FX: ${particles.length}`;
   }
 
-  update(dt);
-  const frame = buildRenderFrame();
-  renderer.render(frame);
-  drawHud(frame);
-
-  requestAnimationFrame(loop);
+  try {
+    update(dt);
+    const frame = buildRenderFrame();
+    renderer.render(frame);
+    drawHud(frame);
+  } catch (err) {
+    if (!loopErrorLogged) {
+      loopErrorLogged = true;
+      console.error('[Loop Error]', err);
+    }
+  }
 }
 
 // Initialize title screen with live ruined city backdrop
+applyI18n();
 showTitleMenu();
 requestAnimationFrame(loop);
 
@@ -4873,7 +5481,8 @@ function enemyMotion(t){
     stride:t.stride,speed:Math.hypot(t.vx,t.vy),dash:clamp(t.evadeTimer*12,0,1),
     recoil:t.gatlingRecoil||0,impact:t.footImpact||0,hitFlash:effFlash,
     whip:(t.whipTime||0)>0?1:0,
-    heavy:t.type==='boss_gundam'&&(t.cannonTime>0||t.heavyCd<.35)?'asr':null,
+    heavy:t.type==='boss_gundam'&&(t.cannonTime>0||t.heavyCd<.35)?'asr'
+      :(t.type==='boss_char'&&(t.cannonTime>0||t.heavyCd<.35)?'bazooka':null),
     combo:t.slashStep||0, swing:t.slashTime>0?1-t.slashTime/t.slashDur:-1
   };
 }

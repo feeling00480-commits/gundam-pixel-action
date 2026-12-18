@@ -2,14 +2,15 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>機動戦士ガンダム MOBILE SUIT GUNDAM</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
+      touch-action: none;
       background: #080b0f;
       font-family: "Consolas", "Microsoft JhengHei", "Segoe UI", monospace;
       color: #e6edf4;
@@ -600,6 +601,15 @@
       background: #253142;
       color: #ffffff;
     }
+    .lang-btn-group {
+      display: flex;
+      gap: 6px;
+    }
+    .lang-btn-group .px-btn {
+      min-width: 68px;
+      padding: 5px 10px;
+      text-align: center;
+    }
     #perf {
       position: static;
       display: block;
@@ -850,12 +860,350 @@
       color: #c2d2e2;
       line-height: 1.65;
     }
+
+    /* ================= MOBILE / TABLET RESPONSIVE & TOUCH CONTROLS ================= */
+    #touch-controls {
+      position: fixed;
+      inset: 0;
+      z-index: 26;
+      pointer-events: none;
+      display: none;
+      touch-action: none;
+    }
+    #touch-controls.active {
+      display: block;
+    }
+    #touch-joy-zone {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 52vw;
+      height: 100vh;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #touch-joy-base {
+      position: fixed;
+      width: 126px;
+      height: 126px;
+      margin-left: -63px;
+      margin-top: -63px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.06) 0%, rgba(16, 22, 30, 0.28) 100%);
+      border: 1.5px solid rgba(255, 255, 255, 0.42);
+      box-shadow: inset 0 0 14px rgba(255, 255, 255, 0.08), 0 0 12px rgba(0, 0, 0, 0.32);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.12s linear;
+    }
+    #touch-joy-base.visible {
+      opacity: 1;
+    }
+    #touch-joy-base::before,
+    #touch-joy-base::after {
+      content: "";
+      position: absolute;
+      border-radius: 50%;
+      inset: 14px;
+      border: 1px dashed rgba(255, 255, 255, 0.22);
+      background: transparent;
+    }
+    #touch-joy-base::after {
+      display: none;
+    }
+    #touch-joy-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 46px;
+      height: 46px;
+      margin-left: -23px;
+      margin-top: -23px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.72), rgba(220, 232, 245, 0.34));
+      border: 1.5px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.38);
+    }
+    #touch-btn-pause {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      right: max(14px, env(safe-area-inset-right));
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      pointer-events: auto;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(16, 22, 30, 0.38);
+      border: 1.5px solid rgba(255, 255, 255, 0.48);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.38);
+      backdrop-filter: blur(2px);
+      color: #ffffff;
+      cursor: pointer;
+    }
+    #touch-btn-pause:active {
+      background: rgba(255, 255, 255, 0.28);
+      border-color: #ffffff;
+      transform: scale(0.94);
+    }
+    #touch-action-pad {
+      position: fixed;
+      right: max(18px, env(safe-area-inset-right));
+      bottom: max(20px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 12px;
+      pointer-events: none;
+    }
+    .touch-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      pointer-events: none;
+    }
+    .touch-row-top {
+      margin-right: 4px;
+    }
+    .touch-row-bot {
+      gap: 18px;
+    }
+    .touch-btn {
+      pointer-events: auto;
+      touch-action: none;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.14), rgba(16, 22, 30, 0.36));
+      border: 1.5px solid rgba(255, 255, 255, 0.46);
+      box-shadow:
+        inset 0 0 12px rgba(255, 255, 255, 0.08),
+        0 3px 12px rgba(0, 0, 0, 0.42);
+      backdrop-filter: blur(2px);
+      color: #ffffff;
+      font-family: Consolas, "Microsoft JhengHei", monospace;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.07s ease-out, background 0.07s ease-out, border-color 0.07s ease-out, opacity 0.1s linear;
+    }
+    .touch-btn.w-btn {
+      width: 60px;
+      height: 60px;
+    }
+    .touch-btn.a-btn {
+      width: 78px;
+      height: 78px;
+      background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.18), rgba(16, 22, 30, 0.42));
+    }
+    .touch-btn svg {
+      width: 30px;
+      height: 30px;
+      fill: none;
+      stroke: #ffffff;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65));
+      pointer-events: none;
+    }
+    .touch-btn.a-btn svg {
+      width: 38px;
+      height: 38px;
+    }
+    .touch-btn .t-badge {
+      position: absolute;
+      top: -3px;
+      left: -2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: rgba(14, 19, 26, 0.78);
+      border: 1.5px solid rgba(255, 255, 255, 0.72);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .touch-btn .t-sub {
+      position: absolute;
+      bottom: -5px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 1px 6px;
+      border-radius: 9px;
+      background: rgba(10, 14, 20, 0.76);
+      border: 1px solid rgba(255, 255, 255, 0.42);
+      font-size: 10px;
+      font-weight: 900;
+      color: #f4f8fc;
+      line-height: 1.2;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .touch-btn .t-sub:empty {
+      display: none;
+    }
+    .touch-btn.equipped {
+      border-color: rgba(255, 255, 255, 0.94);
+      background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.30), rgba(34, 46, 62, 0.52));
+      box-shadow:
+        inset 0 0 14px rgba(255, 255, 255, 0.22),
+        0 0 14px rgba(255, 255, 255, 0.32);
+    }
+    .touch-btn.pressed {
+      transform: scale(0.91);
+      border-color: #ffffff;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.44), rgba(45, 62, 82, 0.62));
+    }
+    .touch-btn.dimmed {
+      opacity: 0.38;
+      border-color: rgba(200, 214, 230, 0.32);
+    }
+
+    @media (max-width: 960px), (max-height: 620px) {
+      .modal-box {
+        max-height: 92vh;
+        overflow-y: auto;
+        padding: 18px 18px 16px;
+        width: min(94vw, 880px);
+      }
+      .title-logo-img {
+        max-width: min(74vw, 440px);
+      }
+      .title-menu-item {
+        font-size: 22px;
+        padding: 6px 26px;
+      }
+      .faction-grid {
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 10px;
+      }
+      .emblem-grid {
+        gap: 14px;
+      }
+      .emblem-img {
+        width: 96px;
+        height: 96px;
+      }
+      .card-row {
+        grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+        gap: 12px;
+      }
+      .upg-card {
+        min-height: 120px;
+        padding: 14px 14px;
+      }
+      #hangar-dock {
+        max-width: 98vw;
+        overflow-x: auto;
+        padding: 8px 10px 10px;
+      }
+      .touch-btn.w-btn {
+        width: 54px;
+        height: 54px;
+      }
+      .touch-btn.a-btn {
+        width: 70px;
+        height: 70px;
+      }
+      .touch-btn svg {
+        width: 26px;
+        height: 26px;
+      }
+      .touch-btn.a-btn svg {
+        width: 34px;
+        height: 34px;
+      }
+    }
   </style>
 </head>
 <body>
   <div id="stage">
     <canvas id="gl-canvas"></canvas>
     <canvas id="hud-canvas"></canvas>
+  </div>
+
+  <!-- MOBILE / TABLET TOUCH CONTROLS OVERLAY (Translucent Floating Left Joystick + Fixed Right 3+2 Icon Pad) -->
+  <div id="touch-controls">
+    <div id="touch-joy-zone">
+      <div id="touch-joy-base">
+        <div id="touch-joy-knob"></div>
+      </div>
+    </div>
+    <button id="touch-btn-pause" aria-label="Pause">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="#ffffff" stroke="none">
+        <rect x="6" y="5" width="4" height="14" rx="1"/>
+        <rect x="14" y="5" width="4" height="14" rx="1"/>
+      </svg>
+    </button>
+    <div id="touch-action-pad">
+      <div class="touch-row touch-row-top">
+        <!-- [1] Primary Rifle / MG Icon -->
+        <button id="tbtn-w1" class="touch-btn w-btn equipped" aria-label="Weapon 1">
+          <span class="t-badge">1</span>
+          <svg viewBox="0 0 32 32">
+            <path d="M4 17 L9 17 L11 13 L23 13 L25 11 L29 11 L29 14 L24 14 L22 17 L16 17 L15 22 L11 22 L12 17 L4 17 Z" fill="rgba(255,255,255,0.22)"/>
+            <circle cx="17" cy="19" r="3" fill="rgba(255,255,255,0.28)"/>
+            <line x1="26" y1="8" x2="29" y2="6"/>
+            <line x1="28" y1="17" x2="30" y2="19"/>
+          </svg>
+          <span class="t-sub" id="tbtn-w1-sub">100</span>
+        </button>
+        <!-- [2] Melee Saber / Hawk Icon -->
+        <button id="tbtn-w2" class="touch-btn w-btn" aria-label="Weapon 2">
+          <span class="t-badge">2</span>
+          <svg viewBox="0 0 32 32">
+            <path d="M25 6 L13 18 L15 20 L27 8 Z" fill="rgba(255,255,255,0.35)"/>
+            <line x1="10" y1="15" x2="17" y2="22"/>
+            <line x1="6" y1="26" x2="13" y2="19" stroke-width="3"/>
+            <path d="M7 11 A12 12 0 0 1 21 5" stroke-dasharray="3 2" stroke-opacity="0.7"/>
+          </svg>
+          <span class="t-sub" id="tbtn-w2-sub"></span>
+        </button>
+        <!-- [3] Heavy Bazooka / Gouf Heat Rod Icon (dynamically swapped by JS) -->
+        <button id="tbtn-w3" class="touch-btn w-btn dimmed" aria-label="Weapon 3">
+          <span class="t-badge">3</span>
+          <svg id="tbtn-w3-icon-heavy" viewBox="0 0 32 32">
+            <path d="M5 13 L22 13 L27 11 L27 21 L22 19 L5 19 Z" fill="rgba(255,255,255,0.24)"/>
+            <line x1="11" y1="19" x2="11" y2="24"/>
+            <line x1="17" y1="19" x2="16" y2="23"/>
+            <rect x="13" y="9" width="5" height="4" fill="rgba(255,255,255,0.3)"/>
+          </svg>
+          <svg id="tbtn-w3-icon-whip" viewBox="0 0 32 32" style="display:none;">
+            <path d="M6 25 C8 17, 15 21, 16 14 C17 8, 23 11, 26 6" stroke-width="2.4"/>
+            <polygon points="27,5 22,6 25,10" fill="#ffffff" stroke="none"/>
+            <path d="M12 9 L14 6 L16 9 M19 20 L22 18 L21 22" stroke-width="1.6" stroke-opacity="0.85"/>
+          </svg>
+          <span class="t-sub" id="tbtn-w3-sub"></span>
+        </button>
+      </div>
+      <div class="touch-row touch-row-bot">
+        <!-- [SUB] Sub-Weapon: Homing Missiles / Head Vulcan Icon -->
+        <button id="tbtn-sub" class="touch-btn a-btn" aria-label="Sub Weapon">
+          <svg viewBox="0 0 36 36">
+            <path d="M26 9 L19 11 L11 19 L17 25 L25 17 Z" fill="rgba(255,255,255,0.28)"/>
+            <path d="M11 19 L7 20 L9 24 L13 21" fill="rgba(255,255,255,0.25)"/>
+            <path d="M17 25 L16 29 L12 27 L15 23" fill="rgba(255,255,255,0.25)"/>
+            <path d="M8 12 L15 5 M19 29 L28 20" stroke-width="1.6" stroke-dasharray="2 3" stroke-opacity="0.75"/>
+          </svg>
+          <span class="t-sub" id="tbtn-sub-sub">6</span>
+        </button>
+        <!-- [JUMP] Thruster Jump / Hover Icon -->
+        <button id="tbtn-jump" class="touch-btn a-btn" aria-label="Jump Boost">
+          <svg viewBox="0 0 36 36">
+            <path d="M18 7 L27 17 L22 17 L22 25 L14 25 L14 17 L9 17 Z" fill="rgba(255,255,255,0.30)"/>
+            <path d="M13 29 L15 32 M18 28 L18 33 M23 29 L21 32" stroke-width="2.2"/>
+          </svg>
+          <span class="t-sub" id="tbtn-jump-sub">100%</span>
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- Clean Battlefield: All corner controls, key hints & perf telemetry live inside ESC Pause Menu! -->
@@ -874,39 +1222,41 @@
 
       <!-- Main Pause Options -->
       <div class="pause-menu-list" id="pause-main-list">
-        <button id="btn-pause-resume" class="pause-item">繼續遊戲</button>
-        <button id="btn-pause-restart" class="pause-item">重新開始</button>
-        <button id="btn-pause-controls" class="pause-item">操作介紹</button>
-        <button id="btn-pause-settings" class="pause-item">環境設定</button>
-        <button id="btn-pause-menu" class="pause-item">返回主選單</button>
+        <button id="btn-pause-resume" class="pause-item" data-i18n="pause.resume">繼續遊戲</button>
+        <button id="btn-pause-restart" class="pause-item" data-i18n="pause.restart">重新開始</button>
+        <button id="btn-pause-controls" class="pause-item" data-i18n="pause.controls">操作介紹</button>
+        <button id="btn-pause-settings" class="pause-item" data-i18n="pause.settings">環境設定</button>
+        <button id="btn-pause-menu" class="pause-item" data-i18n="pause.menu">返回主選單</button>
       </div>
 
       <!-- Sub-Panel: 操作介紹 -->
       <div class="pause-subpanel" id="pause-controls-panel">
         <div class="ctrl-grid">
-          <div class="ctrl-row"><span>移動 / 推進閃避</span><span><span class="ctrl-key">WASD</span> &nbsp; <span class="ctrl-key">SHIFT</span></span></div>
-          <div class="ctrl-row"><span>推進制空（按住消耗推進條）</span><span class="ctrl-key">按住 SPACE</span></div>
-          <div class="ctrl-row"><span>主射擊武裝 / 手動換彈</span><span><span class="ctrl-key">1</span> &nbsp; <span class="ctrl-key">LMB</span> &nbsp; <span class="ctrl-key">R</span></span></div>
-          <div class="ctrl-row"><span>近戰三連斬（第一刀朝滑鼠短距衝刺）</span><span><span class="ctrl-key">2</span> &nbsp; <span class="ctrl-key">LMB</span></span></div>
-          <div class="ctrl-row"><span>空投補給重武裝（古夫為全 BUFF 型）</span><span><span class="ctrl-key">3</span> &nbsp; <span class="ctrl-key">LMB</span></span></div>
-          <div class="ctrl-row"><span>副武裝（吉姆與初鋼按住連射 60mm 火神炮 / 追蹤飛彈齊射 / 古夫近戰模式為電熱鞭拉敵麻痺）</span><span class="ctrl-key">滑鼠右鍵 RMB</span></div>
-          <div class="ctrl-row" style="font-size:12px;color:#aeb8c4;"><span id="hud-keys-1">目前機體武裝配置</span></div>
+          <div class="ctrl-row"><span data-i18n="ctrl.move">移動 / 推進閃避</span><span><span class="ctrl-key">WASD</span> &nbsp; <span class="ctrl-key">SHIFT</span></span></div>
+          <div class="ctrl-row"><span data-i18n="ctrl.hover">推進制空（按住消耗推進條）</span><span class="ctrl-key" data-i18n="ctrl.hover_key">按住 SPACE</span></div>
+          <div class="ctrl-row"><span data-i18n="ctrl.primary">主射擊武裝 / 手動換彈</span><span><span class="ctrl-key">1</span> &nbsp; <span class="ctrl-key">LMB</span> &nbsp; <span class="ctrl-key">R</span></span></div>
+          <div class="ctrl-row"><span data-i18n="ctrl.melee">近戰三連斬（第一刀朝滑鼠短距衝刺）</span><span><span class="ctrl-key">2</span> &nbsp; <span class="ctrl-key">LMB</span></span></div>
+          <div class="ctrl-row"><span data-i18n="ctrl.special">空投武裝（波次補給抽取，古夫為全 BUFF 型）</span><span><span class="ctrl-key">3</span> &nbsp; <span class="ctrl-key">LMB</span></span></div>
+          <div class="ctrl-row"><span data-i18n="ctrl.sub">副武裝（火神炮 / 追蹤飛彈 / 古夫近戰為電熱鞭）</span><span class="ctrl-key" data-i18n="ctrl.sub_key">滑鼠右鍵 RMB</span></div>
+          <div class="ctrl-row" style="font-size:12px;color:#aeb8c4;"><span id="hud-keys-1" data-i18n="ctrl.loadout">目前機體武裝配置</span></div>
         </div>
         <div style="text-align:center;">
-          <button id="btn-pause-ctrl-back" class="px-back-btn">← 返回暫停選單</button>
+          <button id="btn-pause-ctrl-back" class="px-back-btn" data-i18n="pause.back_pause">← 返回暫停選單</button>
         </div>
       </div>
 
       <!-- Sub-Panel: 環境設定 -->
       <div class="pause-subpanel" id="pause-settings-panel">
         <div class="ctrl-grid">
-          <div class="setting-row"><span>戰場鏡頭縮放</span><button id="btn-zoom" class="px-btn">[C] 縮放 1.0×</button></div>
-          <div class="setting-row"><span>戰場天候光影</span><button id="btn-light" class="px-btn">[G] 暖金夕陽</button></div>
-          <div class="setting-row"><span>戰鬥音效開關</span><button id="btn-mute" class="px-btn">[M] 音效 ON</button></div>
+          <div class="setting-row"><span data-i18n="set.lang">語言設定</span><div class="lang-btn-group"><button id="btn-lang-zh" class="px-btn active" data-lang="zh">中文</button><button id="btn-lang-ja" class="px-btn" data-lang="ja">日本語</button><button id="btn-lang-en" class="px-btn" data-lang="en">EN</button></div></div>
+          <div class="setting-row"><span data-i18n="set.touch">觸控介面</span><button id="btn-touch-mode" class="px-btn">自動</button></div>
+          <div class="setting-row"><span data-i18n="set.zoom">戰場鏡頭縮放</span><button id="btn-zoom" class="px-btn">[C] 縮放 1.0×</button></div>
+          <div class="setting-row"><span data-i18n="set.light">戰場天候光影</span><button id="btn-light" class="px-btn">[G] 暖金夕陽</button></div>
+          <div class="setting-row"><span data-i18n="set.mute">戰鬥音效開關</span><button id="btn-mute" class="px-btn">[M] 音效 ON</button></div>
           <div id="perf">FPS: -- | FBO: 800×450 | GRASS: 64,000</div>
         </div>
         <div style="text-align:center;">
-          <button id="btn-pause-set-back" class="px-back-btn">← 返回暫停選單</button>
+          <button id="btn-pause-set-back" class="px-back-btn" data-i18n="pause.back_pause">← 返回暫停選單</button>
         </div>
       </div>
     </div>
@@ -917,8 +1267,9 @@
     <div class="title-clean-wrap">
       <img class="title-logo-img" src="./assets/portraits/title_logo.png?v=3" alt="機動戦士ガンダム MOBILE SUIT GUNDAM" />
       <div class="title-vertical-menu">
-        <button id="btn-start-play" class="title-menu-item">開始遊戲</button>
-        <button id="btn-open-hangar" class="title-menu-item">機體展示庫</button>
+        <button id="btn-start-play" class="title-menu-item" data-i18n="menu.start">開始遊戲</button>
+        <button id="btn-open-settings" class="title-menu-item" data-i18n="menu.settings">環境設定</button>
+        <button id="btn-open-hangar" class="title-menu-item" data-i18n="menu.hangar">機體展示庫</button>
       </div>
     </div>
   </div>
@@ -926,58 +1277,59 @@
   <!-- 2A. FACTION SELECT OVERLAY (Pixelated EFSF & ZEON Emblems, Monochrome Stencil Style) -->
   <div id="faction-overlay" class="modal-backdrop">
     <div class="modal-box">
-      <div class="modal-header-bar">選擇陣營 // SELECT FACTION</div>
+      <div class="modal-header-bar" data-i18n="faction.header">選擇陣營</div>
       <div class="emblem-grid">
         <div class="emblem-card" id="choose-faction-efsf">
           <img id="emblem-efsf-img" class="emblem-img" alt="E.F.S.F. Emblem" />
-          <div class="emblem-title">地球聯邦軍</div>
+          <div class="emblem-title" data-i18n="faction.efsf">地球聯邦軍</div>
           <div class="emblem-sub">RGM-79[G] / RX-79[G] / RGM-79 / RX-78-2</div>
         </div>
         <div class="emblem-card" id="choose-faction-zeon">
           <img id="emblem-zeon-img" class="emblem-img" alt="ZEON Emblem" />
-          <div class="emblem-title">吉翁公國軍</div>
+          <div class="emblem-title" data-i18n="faction.zeon">吉翁公國軍</div>
           <div class="emblem-sub">MS-06J / MS-06R / MS-07B-3</div>
         </div>
       </div>
-      <button id="btn-faction-back" class="px-back-btn">← 返回首頁</button>
+      <button id="btn-faction-back" class="px-back-btn" data-i18n="faction.back">← 返回首頁</button>
     </div>
   </div>
 
-  <!-- 2B. UNIT SELECT OVERLAY (Monochrome Stencil Style) -->
+  <!-- 2B. UNIT SELECT OVERLAY (Unified & Simplified Monochrome Stencil Style) -->
   <div id="unit-overlay" class="modal-backdrop">
     <div class="modal-box">
-      <div class="modal-header-bar" id="unit-select-title">選擇出擊機體 // SELECT MOBILE SUIT</div>
+      <div class="modal-header-bar" id="unit-select-title" data-i18n="unit.header">選擇出擊機體</div>
       <div class="faction-grid hidden-group" id="unit-group-zeon">
         <div class="faction-card" id="pick-zeon">
           <img id="fac-img-zaku" class="faction-portrait" alt="MS-06J" />
           <div>
-            <div class="faction-badge">ZEON · 吉翁公國軍</div>
-            <div class="faction-name">MS-06J 陸戰型薩克 II</div>
-            <div class="faction-desc">
-              • 120mm 機槍 / 電熱斧 / 腳部飛彈<br/>
-              • 空投：280mm 巴祖卡 / ASR-78 對艦砲<br/>
-              • <span class="boss-tag">BOSS：RX-79[G] 陸戰型鋼彈</span>
+            <div class="faction-badge" data-i18n="unit.zaku.badge">ZEON · 吉翁公國軍</div>
+            <div class="faction-name" data-i18n="unit.zaku.name">MS-06J 陸戰型薩克 II</div>
+            <div class="faction-desc" id="desc-zaku">
+              • 武裝：120mm 機槍 / 電熱斧 / 腳部飛彈<br/>
+              • 空投武裝：280mm 巴祖卡 / ASR-78 對艦砲
             </div>
           </div>
         </div>
         <div class="faction-card" id="pick-gouf">
           <img id="fac-img-gouf" class="faction-portrait" alt="MS-07B-3" />
           <div>
-            <div class="faction-badge">ZEON ACE · 吉翁王牌</div>
-            <div class="faction-name">MS-07B-3 古夫特裝型</div>
-            <div class="faction-desc">
-              • 75mm 6管格林機砲盾 / 電熱軍刀 / 電熱鞭（近戰右鍵）<br/>
-              • 無補給重武裝・全機體戰力強化 BUFF<br/>
-              • <span class="boss-tag">BOSS：RX-79[G] 陸戰型鋼彈</span>
+            <div class="faction-badge" data-i18n="unit.gouf.badge">ZEON ACE · 吉翁王牌</div>
+            <div class="faction-name" data-i18n="unit.gouf.name">MS-07B-3 古夫特裝型</div>
+            <div class="faction-desc" id="desc-gouf">
+              • 武裝：75mm 格林機砲 / 電熱軍刀 / 電熱鞭<br/>
+              • 空投武裝：無
             </div>
           </div>
         </div>
         <div class="faction-card" id="pick-char" style="grid-column:1/-1">
           <img id="fac-img-char" class="faction-portrait" alt="MS-06R" />
           <div>
-            <div class="faction-badge" style="color:#ff8778">ZEON ACE · 赤色彗星</div>
-            <div class="faction-name">MS-06R 夏亞專用高機動薩克 II</div>
-            <div class="faction-desc">120mm 機槍 / 電熱斧 / 飛彈<br/>空投：280mm 巴祖卡 / ASR-78 對艦砲</div>
+            <div class="faction-badge" style="color:#ff8778" data-i18n="unit.char.badge">ZEON ACE · 赤色彗星</div>
+            <div class="faction-name" data-i18n="unit.char.name">MS-06R 夏亞專用高機動薩克 II</div>
+            <div class="faction-desc" id="desc-char">
+              • 武裝：120mm 機槍 / 電熱斧 / 飛彈<br/>
+              • 空投武裝：280mm 巴祖卡 / ASR-78 對艦砲
+            </div>
           </div>
         </div>
       </div>
@@ -985,45 +1337,49 @@
         <div class="faction-card" id="pick-efsf">
           <img id="fac-img-gm" class="faction-portrait" alt="RGM-79[G]" />
           <div>
-            <div class="faction-badge">EFSF · 地球聯邦軍</div>
-            <div class="faction-name">RGM-79[G] 陸戰型吉姆</div>
-            <div class="faction-desc">
-              • 100mm 機槍＋盾 / 光束軍刀 / 6管飛彈<br/>
-              • 空投：聯邦火箭筒 / 180mm 加農砲<br/>
-              • <span class="boss-tag">BOSS：MS-07B-3 古夫特裝型</span>
+            <div class="faction-badge" data-i18n="unit.gm.badge">EFSF · 地球聯邦軍</div>
+            <div class="faction-name" data-i18n="unit.gm.name">RGM-79[G] 陸戰型吉姆</div>
+            <div class="faction-desc" id="desc-gm">
+              • 武裝：100mm 機槍 / 光束軍刀 / 6管飛彈<br/>
+              • 空投武裝：聯邦火箭筒 / 180mm 加農砲
             </div>
           </div>
         </div>
         <div class="faction-card" id="pick-gundam">
           <img id="fac-img-gundam" class="faction-portrait" alt="RX-79[G]" />
           <div>
-            <div class="faction-badge">EFSF ACE · 第08MS小隊</div>
-            <div class="faction-name">RX-79[G] 陸戰型鋼彈</div>
-            <div class="faction-desc">
-              • 100mm 機槍＋08短盾 / 光束軍刀 / 6管飛彈<br/>
-              • 空投：聯邦火箭筒 / 180mm 加農砲<br/>
-              • <span class="boss-tag">BOSS：MS-07B-3 古夫特裝型</span>
+            <div class="faction-badge" data-i18n="unit.gundam.badge">EFSF ACE · 第08MS小隊</div>
+            <div class="faction-name" data-i18n="unit.gundam.name">RX-79[G] 陸戰型鋼彈</div>
+            <div class="faction-desc" id="desc-gundam">
+              • 武裝：100mm 機槍 / 光束軍刀 / 6管飛彈<br/>
+              • 空投武裝：聯邦火箭筒 / 180mm 加農砲
             </div>
           </div>
         </div>
         <div class="faction-card" id="pick-gm79">
           <img id="fac-img-gm79" class="faction-portrait" alt="RGM-79" />
           <div>
-            <div class="faction-badge">EFSF · 量產型</div>
-            <div class="faction-name">RGM-79 吉姆</div>
-            <div class="faction-desc">光束噴槍＋盾 / 光束軍刀<br/>右鍵 60mm 火神炮 ∞<br/>短光束 · 單發快射 · 24 發<br/><span class="boss-tag">出擊配備 [3] 聯邦火箭筒</span></div>
+            <div class="faction-badge" data-i18n="unit.gm79.badge">EFSF · 量產型</div>
+            <div class="faction-name" data-i18n="unit.gm79.name">RGM-79 吉姆</div>
+            <div class="faction-desc" id="desc-gm79">
+              • 武裝：光束噴槍 / 光束軍刀 / 60mm 火神炮<br/>
+              • 空投武裝：聯邦火箭筒
+            </div>
           </div>
         </div>
         <div class="faction-card" id="pick-rx78">
           <img id="fac-img-rx78" class="faction-portrait" alt="RX-78-2" />
           <div>
-            <div class="faction-badge">EFSF · 試作型</div>
-            <div class="faction-name">RX-78-2 鋼彈</div>
-            <div class="faction-desc">光束步槍＋盾 / 光束軍刀<br/>右鍵 60mm 火神炮 ∞<br/>長條光束 · 高威力單發 · 12 發<br/><span class="boss-tag">出擊配備 [3] 聯邦火箭筒</span></div>
+            <div class="faction-badge" data-i18n="unit.rx78.badge">EFSF · 試作型</div>
+            <div class="faction-name" data-i18n="unit.rx78.name">RX-78-2 鋼彈</div>
+            <div class="faction-desc" id="desc-rx78">
+              • 武裝：光束步槍 / 光束軍刀 / 60mm 火神炮<br/>
+              • 空投武裝：聯邦火箭筒
+            </div>
           </div>
         </div>
       </div>
-      <button id="btn-unit-back" class="px-back-btn">← 返回選擇陣營</button>
+      <button id="btn-unit-back" class="px-back-btn" data-i18n="unit.back">← 返回選擇陣營</button>
     </div>
   </div>
 
@@ -1031,7 +1387,7 @@
   <div id="hangar-ui">
     <div id="hangar-topbar">
       <div class="hangar-top-btns">
-        <button id="btn-hangar-back" class="px-btn">← 返回首頁</button>
+        <button id="btn-hangar-back" class="px-btn" data-i18n="hangar.back">← 返回首頁</button>
         <button id="btn-hangar-spin" class="px-btn active">自動旋轉 ON</button>
         <button id="btn-hangar-rig" class="px-btn">骨架檢查 OFF</button>
       </div>
@@ -1055,14 +1411,14 @@
         </div>
         <div class="hangar-selectors" id="hangar-selectors">
           <div class="hangar-sel-row" id="hangar-weapon-row">
-            <div class="hangar-sel-label" id="hangar-weapon-label">武裝</div>
+            <div class="hangar-sel-label" id="hangar-weapon-label" data-i18n="hangar.label.weapon">武裝</div>
             <div class="hangar-sel-btns" id="hangar-weapon-list"></div>
           </div>
           <div class="hangar-sel-row" id="hangar-action-row">
-            <div class="hangar-sel-label">動作</div>
+            <div class="hangar-sel-label" data-i18n="hangar.label.action">動作</div>
             <div class="hangar-sel-btns" id="hangar-action-list"></div>
           </div>
-          <div class="hangar-vehicle-note" id="hangar-vehicle-note" style="display:none;">
+          <div class="hangar-vehicle-note" id="hangar-vehicle-note" style="display:none;" data-i18n="hangar.vehicle_note">
             裝甲載具展示模式 // 按住滑鼠左鍵左右拖曳即可 360° 旋轉檢視細節
           </div>
         </div>
@@ -1085,8 +1441,8 @@
       <div class="modal-header-bar" id="go-title" style="background: #301715; border-color: #ff6952; color: #ff9c8a;">機體大破 // 任務中斷</div>
       <div class="modal-sub" id="go-stats">到達波次：WAVE 1 · 擊破敵軍：0</div>
       <div style="display:flex;gap:12px;justify-content:center;">
-        <button id="btn-retry" class="px-btn active" style="padding: 9px 20px;">[R] 同陣營再戰</button>
-        <button id="btn-go-menu" class="px-btn" style="padding: 9px 20px;">返回首頁 / 換陣營</button>
+        <button id="btn-retry" class="px-btn active" style="padding: 9px 20px;" data-i18n="go.retry">[R] 同陣營再戰</button>
+        <button id="btn-go-menu" class="px-btn" style="padding: 9px 20px;" data-i18n="go.menu">返回首頁 / 換陣營</button>
       </div>
     </div>
   </div>

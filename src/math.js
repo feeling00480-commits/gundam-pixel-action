@@ -39,9 +39,9 @@ export function smoothstep(edge0, edge1, x) {
 }
 
 export function wrapAngle(a) {
-  while (a > Math.PI) a -= Math.PI * 2;
-  while (a < -Math.PI) a += Math.PI * 2;
-  return a;
+  if (!Number.isFinite(a)) return 0;
+  const twoPi = Math.PI * 2;
+  return (((a + Math.PI) % twoPi) + twoPi) % twoPi - Math.PI;
 }
 
 export function lerpAngle(a, b, t) {

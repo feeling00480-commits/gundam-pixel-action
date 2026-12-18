@@ -20,6 +20,11 @@ export class SoundEngine {
     this.lastPlayed = new Map();
     this.pendingOneShot = new Map();
     this.loadingStarted = false;
+    this.explosionCurve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      const x = (i / 128) - 1;
+      this.explosionCurve[i] = Math.tanh(x * 3.2);
+    }
   }
 
   unlock() {
@@ -252,6 +257,8 @@ export class SoundEngine {
   playHitClank() {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
+    if (now - (this.lastPlayed.get('_clank') ?? -99) < 0.035) return;
+    this.lastPlayed.set('_clank', now);
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'square';
@@ -267,6 +274,8 @@ export class SoundEngine {
   playFootstep(inWater = false, heavyLanding = false) {
     if (this.muted || !this.ctx || !this.noiseBuf) return;
     const now = this.ctx.currentTime;
+    if (!heavyLanding && now - (this.lastPlayed.get('_step') ?? -99) < 0.07) return;
+    this.lastPlayed.set('_step', now);
     const dur = heavyLanding ? 0.24 : 0.14;
     const vol = heavyLanding ? 0.22 : 0.12;
 
@@ -300,6 +309,8 @@ export class SoundEngine {
   playMetalSlugExplosion(big = true) {
     if (this.muted || !this.ctx || !this.noiseBuf) return;
     const now = this.ctx.currentTime;
+    if (now - (this.lastPlayed.get('_boom') ?? -99) < 0.06) return;
+    this.lastPlayed.set('_boom', now);
     const dur = big ? 0.68 : 0.36;
     const vol = big ? 0.32 : 0.18;
 
@@ -311,14 +322,9 @@ export class SoundEngine {
     lp.frequency.setValueAtTime(big ? 1100 : 1400, now);
     lp.frequency.exponentialRampToValueAtTime(120, now + dur);
 
-    // Subtle waveshaper crunch
+    // Precomputed waveshaper crunch (zero per-explosion Float32Array allocation)
     const shaper = this.ctx.createWaveShaper();
-    const curve = new Float32Array(256);
-    for (let i = 0; i < 256; i++) {
-      const x = (i / 128) - 1;
-      curve[i] = Math.tanh(x * 3.2);
-    }
-    shaper.curve = curve;
+    shaper.curve = this.explosionCurve;
 
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(vol, now);
