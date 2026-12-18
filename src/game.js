@@ -161,14 +161,14 @@ const PLAYABLE_UNITS = {
     id:'ref_gm79', faction:'efsf', unitName:'RGM-79 // 吉姆', portraitKey:'gm79',
     accent:'#7cdace',titleColor:'#a0ede0',rifleLabel:'光束噴槍',meleeLabel:'光束劍三連斬',
     meleeColor:[1,.38,.65],hasSpecialWeapons:true,...standardChassis,baseAmmo:24,
-    baseDmg:58,baseFireCd:.18,vulcan:true,bazookaOnly:true,beam:{length:19,speed:640,width:2.1}
+    baseDmg:82,baseFireCd:.45,vulcan:true,bazookaOnly:true,beam:{length:19,speed:640,width:2.1}
   },
   ref_rx78: {
     id:'ref_rx78', faction:'efsf', unitName:'RX-78-2 // 鋼彈', portraitKey:'rx78',
     accent:'#ffd56b',titleColor:'#ffe082',rifleLabel:'光束步槍',meleeLabel:'光束劍三連斬',
     meleeColor:[1,.38,.65],hasSpecialWeapons:true,baseAmmo:12,
     tier:'Ⅲ',baseAp:1450,speed:1.15,boost:130,regen:1.18,dashCd:.87,armorPct:14,
-    baseDmg:175,baseFireCd:.55,vulcan:true,bazookaOnly:true,beam:{length:250,range:950,speed:4000,width:2.1}
+    baseDmg:175,baseFireCd:.88,vulcan:true,bazookaOnly:true,beam:{length:250,range:950,speed:4000,width:2.1}
   },
 };
 
@@ -843,6 +843,7 @@ const state = {
   touchSubHeld: false,
   touchJumpHeld: false,
   autoFireMg: false,
+  lastSkill23Time: -99,
   upgradeOpenTs: 0,
   gameOver: false,
   countdownTimer: 0,
@@ -2596,13 +2597,15 @@ if (tbtnW1) {
 bindTouchBtn(tbtnW2, () => {
   mech.weapon = 2;
   state.touchFire2 = true;
+  state.lastSkill23Time = state.time;
   if (state.countdownTimer <= 0 && mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
     triggerMeleeCombo();
   }
-}, () => { state.touchFire2 = false; });
+}, () => { state.touchFire2 = false; state.lastSkill23Time = state.time; });
 
 bindTouchBtn(tbtnW3, () => {
   if (state.countdownTimer > 0 || mech.hitstunTimer > 0 || mech.paralysisTimer > 0) return;
+  state.lastSkill23Time = state.time;
   if (state.unitId === 'gouf') {
     firePlayerHeatRod();
   } else if (mech.specialWeapon && mech.specialAmmo > 0) {
@@ -2613,7 +2616,7 @@ bindTouchBtn(tbtnW3, () => {
     state.waveBannerTimer = 1.3;
     state.waveBannerText = t('banner.no_spec_yet');
   }
-}, () => { state.touchFire3 = false; });
+}, () => { state.touchFire3 = false; state.lastSkill23Time = state.time; });
 
 bindTouchBtn(tbtnSub, () => {
   state.touchSubHeld = true;
@@ -3459,6 +3462,10 @@ function update(dt) {
   mech.pitch = lerp(mech.pitch, clamp(-fwdDot * 0.22 - (wantsHover ? 0.16 : 0), -0.34, 0.20), Math.min(1, dt * 8.5));
   mech.roll = lerp(mech.roll, clamp(rightDot * 0.20, -0.26, 0.26), Math.min(1, dt * 8.5));
 
+  if (mech.axeSwingTime > 0) state.lastSkill23Time = state.time;
+  if (state.autoFireMg && mech.weapon !== 1 && !state.touchFire2 && !state.touchFire3 && mech.axeSwingTime <= 0 && (state.time - state.lastSkill23Time) >= 0.5) {
+    mech.weapon = 1;
+  }
   const autoPrimaryShouldFire = state.autoFireMg && mech.weapon === 1 &&
     state.lockedTarget && state.lockedTarget.isEnemy && state.lockedTarget.hp > 0;
   if((state.mouseDownR || state.touchSubHeld) && !playerIncap && getActiveUnit().vulcan) fireVulcan();
@@ -5664,7 +5671,7 @@ function previewMotion(id, x, y, angle) {
     } else if (w === 'bazooka' || w === 'launcher') {
       input.recoil = Math.max(0, 1.0 - (time % 1.2) * 8);
     } else {
-      input.recoil = Math.max(0, 1.0 - (time % (PLAYABLE_UNITS[id]?.beam ? (w==='spray'?.18:.55) : .32)) * 8);
+      input.recoil = Math.max(0, 1.0 - (time % (PLAYABLE_UNITS[id]?.beam ? (w==='spray'?.45:.88) : .32)) * 8);
     }
   } else if (a === 'walk') {
     input.stride = time * 5.4;
