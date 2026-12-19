@@ -10,7 +10,7 @@ import {
   clamp, lerp, wrapAngle, lerpAngle, buildRot3, transformVec3,
   screenToWorld, worldToScreen,
 } from './math.js';
-import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.5';
+import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.5.1';
 import { buildHeavyGear, buildZakuParts, buildGmGroundParts } from './assets_mech.js';
 import {
   buildGoufCustomParts, buildGroundGundamParts,
@@ -25,9 +25,9 @@ import {
 } from './assets_city.js';
 import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './portraits.js';
 import { loadScultaGlb } from './glb_loader.js';
-import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.5';
-import { SoundEngine } from './audio.js?v=1.5';
-import { t, getLang, setLang } from './i18n.js?v=1.5';
+import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.5.1';
+import { SoundEngine } from './audio.js?v=1.5.1';
+import { t, getLang, setLang } from './i18n.js?v=1.5.1';
 
 window.__bootAlive = true;
 (function () {
@@ -1063,6 +1063,9 @@ const state = {
   gameOverTs: 0,
   upgradePending: false,
   upgradeTimer: 0,
+  dying: false,
+  dyingElapsed: 0,
+  dyingStage: 0,
   gameOver: false,
   countdownTimer: 0,
   goFlashTimer: 0,
@@ -1175,7 +1178,7 @@ function clearTouchInputs() {
 function syncTouchUiVisibility() {
   if (!touchControlsEl) return;
   const touchOn = isTouchUiEnabled();
-  const show = touchOn && state.mode === 'playing' && !state.paused && !state.gameOver && !state.pauseMenuOpen;
+  const show = touchOn && state.mode === 'playing' && !state.paused && !state.gameOver && !state.dying && !state.pauseMenuOpen;
   touchControlsEl.classList.toggle('active', show);
   if (bossCommsEl) bossCommsEl.classList.toggle('touch-mode', touchOn);
   if (!show) clearTouchInputs();
@@ -1328,6 +1331,11 @@ function showTitleMenu() {
   hideMegaBossComms();
   state.mode = 'title';
   state.paused = true;
+  state.dying = false;
+  state.dyingElapsed = 0;
+  state.dyingStage = 0;
+  state.gameOver = false;
+  mech.destroyed = false;
   state.pauseMenuOpen = false;
   state.settingsFromTitle = false;
   state.shake = 0;
@@ -1960,7 +1968,12 @@ function resetRun() {
   state.paused = false;
   state.upgradePending = false;
   state.upgradeTimer = 0;
+  state.dying = false;
+  state.dyingElapsed = 0;
+  state.dyingStage = 0;
   state.gameOver = false;
+  mech.destroyed = false;
+  state.targetZoom = getPreferredBattleZoom();
   state.shake = 0;
   state.hitstop = 0;
   state.countdownTimer = 3.0;
@@ -2740,8 +2753,80 @@ function fireHeatRod(caster, isPlayer, tx, ty, tz) {
   });
 }
 
+function finalizeMissionFailed() {
+  if (state.gameOver) return;
+  state.dying = false;
+  state.gameOver = true;
+  state.paused = true;
+  state.gameOverTs = performance.now();
+  sfx.playBgm('gameover');
+  const unit = getActiveUnit();
+  const code = unit.unitName.split(' ')[0];
+  const titleStr = t('go.title');
+  goTitle.textContent = titleStr;
+  goTitle.dataset.text = titleStr;
+  if (goSub) goSub.textContent = t('go.sub', { code });
+  goStats.textContent = t('go.stats', { unit: getLocalizedUnitName(unit.id), wave: state.wave, kills: state.totalKills });
+  if (_goUnlockTimer) { clearTimeout(_goUnlockTimer); _goUnlockTimer = null; }
+  if (goActionsEl) goActionsEl.classList.remove('ready');
+  goOverlay.classList.add('open');
+  syncTouchUiVisibility();
+  // Short anti-mis-tap delay after slow-motion death sequence before buttons slowly fade in!
+  _goUnlockTimer = setTimeout(() => {
+    _goUnlockTimer = null;
+    if (state.gameOver && goActionsEl) goActionsEl.classList.add('ready');
+  }, 850);
+}
+
+function tickDyingSequence(realDt) {
+  state.dyingElapsed += realDt;
+  // Stage 1 (0.42s): Secondary torso blast
+  if (state.dyingStage < 1 && state.dyingElapsed >= 0.42) {
+    state.dyingStage = 1;
+    mech.hitFlash = 1.0;
+    state.shake = Math.max(state.shake, 11.5);
+    spawnMetalSlugExplosion(mech.x + (Math.random() - 0.5) * 14, mech.y + (Math.random() - 0.5) * 14, mech.z + 22, true);
+    addFlashLight(mech.x, mech.y, mech.z + 24, 1.0, 0.65, 0.22, 130, 3.2, 0.24);
+  }
+  // Stage 2 (0.88s): Reactor overload blast
+  if (state.dyingStage < 2 && state.dyingElapsed >= 0.88) {
+    state.dyingStage = 2;
+    mech.hitFlash = 1.0;
+    state.shake = Math.max(state.shake, 13.5);
+    spawnMetalSlugExplosion(mech.x + (Math.random() - 0.5) * 18, mech.y + (Math.random() - 0.5) * 18, mech.z + 16, true);
+    addWindShockwave(mech.x, mech.y, 125, 1.8, 260);
+    addFlashLight(mech.x, mech.y, mech.z + 20, 1.0, 0.82, 0.42, 165, 3.8, 0.28);
+  }
+  // Stage 3 (1.38s): Final Core Detonation — Mobile Suit blows apart!
+  if (state.dyingStage < 3 && state.dyingElapsed >= 1.38) {
+    state.dyingStage = 3;
+    mech.destroyed = true;
+    state.shake = 15.0;
+    spawnMetalSlugExplosion(mech.x, mech.y, mech.z + 20, true);
+    spawnMetalSlugExplosion(mech.x + 12, mech.y - 10, mech.z + 12, true);
+    spawnMetalSlugExplosion(mech.x - 12, mech.y + 8, mech.z + 26, true);
+    addWindShockwave(mech.x, mech.y, 175, 2.4, 310);
+    addFlashLight(mech.x, mech.y, mech.z + 24, 1.0, 0.92, 0.65, 220, 4.8, 0.40);
+    addScorch(mech.x, mech.y, 34, 0.92);
+    for (let k = 0; k < 18; k++) {
+      const a = (k / 18) * Math.PI * 2 + (Math.random() - 0.5) * 0.28;
+      const sp = 75 + Math.random() * 135;
+      addParticle({
+        x: mech.x, y: mech.y, z: mech.z + 16 + Math.random() * 14,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: 60 + Math.random() * 95,
+        gravity: 210, bounce: 0.42, size: 7 + Math.random() * 5, sprite: 18, alignVel: true,
+        age: 0, life: 0.55 + Math.random() * 0.35, r: 1.0, g: 0.86, b: 0.48, alpha: 1, emissive: true,
+      });
+    }
+  }
+  // Stage 4 (2.15s): Smooth fade-in to Mission Failed overlay
+  if (state.dyingElapsed >= 2.15) {
+    finalizeMissionFailed();
+  }
+}
+
 function damagePlayer(dmg, ix, iy, iz) {
-  if (state.gameOver || state.mode !== 'playing') return;
+  if (state.gameOver || state.dying || state.mode !== 'playing') return;
   if (mech.invulnTimer > 0) {
     // Quick Boost I-Frame Dodge Spark!
     addParticle({
@@ -2771,28 +2856,28 @@ function damagePlayer(dmg, ix, iy, iz) {
   }
 
   if (mech.ap <= 0) {
-    state.gameOver = true;
-    state.paused = true;
-    state.gameOverTs = performance.now();
+    state.dying = true;
+    state.dyingElapsed = 0;
+    state.dyingStage = 0;
+    state.autoFireMg = false;
+    state.mouseDownL = false;
+    state.mouseDownR = false;
+    mech.vulcanBurstTimer = 0;
+    mech.hitFlash = 1.0;
+    state.hitstop = 0.08;
+    state.shake = 12.5;
+    // Dramatic fatal hit recoil away from impact
+    const kbAng = Math.atan2(mech.y - iy, mech.x - ix);
+    mech.vx = Math.cos(kbAng) * 95;
+    mech.vy = Math.sin(kbAng) * 95;
+    mech.pitch = -0.28;
+    state.targetZoom = Math.min(1.75, state.zoom * 1.22);
     hideMegaBossComms();
-    spawnMetalSlugExplosion(mech.x, mech.y, mech.z + 18, true);
-    sfx.playBgm('gameover');
-    const unit = getActiveUnit();
-    const code = unit.unitName.split(' ')[0];
-    const titleStr = t('go.title');
-    goTitle.textContent = titleStr;
-    goTitle.dataset.text = titleStr;
-    if (goSub) goSub.textContent = t('go.sub', { code });
-    goStats.textContent = t('go.stats', { unit: getLocalizedUnitName(unit.id), wave: state.wave, kills: state.totalKills });
-    if (_goUnlockTimer) { clearTimeout(_goUnlockTimer); _goUnlockTimer = null; }
-    if (goActionsEl) goActionsEl.classList.remove('ready');
-    goOverlay.classList.add('open');
+    sfx.stopBgm();
+    spawnMetalSlugExplosion(ix, iy, Math.max(12, iz), true);
+    addWindShockwave(mech.x, mech.y, 110, 1.6, 240);
+    addFlashLight(mech.x, mech.y, mech.z + 22, 1.0, 0.72, 0.28, 150, 3.6, 0.26);
     syncTouchUiVisibility();
-    // Anti-mis-tap lock (1.4s): buttons then fade in smoothly so mobile/handheld players never accidentally dismiss!
-    _goUnlockTimer = setTimeout(() => {
-      _goUnlockTimer = null;
-      if (state.gameOver && goActionsEl) goActionsEl.classList.add('ready');
-    }, 1400);
   }
 }
 
@@ -2820,9 +2905,10 @@ window.addEventListener('keydown', (e) => {
   if (state.mode !== 'playing') return;
 
   if (state.gameOver) {
-    if (code === 'KeyR' && performance.now() - state.gameOverTs >= 1450) resetRun();
+    if (code === 'KeyR' && performance.now() - state.gameOverTs >= 900) resetRun();
     return;
   }
+  if (state.dying) return;
   if (code === 'Escape') {
     if (_gpListeningAction) { cancelGamepadBind(); return; }
     if (!upgOverlay.classList.contains('open')) {
@@ -3316,12 +3402,12 @@ if (btnLight) btnLight.addEventListener('click', cycleLighting);
 if (btnMenu) btnMenu.addEventListener('click', showTitleMenu);
 if (btnMute) btnMute.addEventListener('click', toggleMute);
 document.getElementById('btn-retry').addEventListener('click', () => {
-  if (performance.now() - state.gameOverTs < 1400) return;
+  if (performance.now() - state.gameOverTs < 850) return;
   sfx.unlock();
   resetRun();
 });
 document.getElementById('btn-go-menu').addEventListener('click', () => {
-  if (performance.now() - state.gameOverTs < 1400) return;
+  if (performance.now() - state.gameOverTs < 850) return;
   sfx.unlock();
   showTitleMenu();
 });
@@ -4085,7 +4171,7 @@ function update(dt) {
   if (state.mode !== 'playing' || (state.paused && !state.gameOver)) {
     state.shake = 0;
   } else if (state.shake > 0) {
-    state.shake = Math.max(0, state.shake - dt * 26);
+    state.shake = Math.max(0, state.shake - dt * (state.dying ? 14 : 26));
     if (state.shake < 0.05) state.shake = 0;
   }
 
@@ -4243,7 +4329,7 @@ function update(dt) {
 
   // Player Physics, Reload, Waist Twist Limit & Heavy MS Locomotion
   tickStaggerAndStatus(mech, dt);
-  const playerIncap = mech.hitstunTimer > 0 || mech.paralysisTimer > 0;
+  const playerIncap = state.dying || mech.hitstunTimer > 0 || mech.paralysisTimer > 0;
   mech.hitFlash = Math.max(0, mech.hitFlash - dt * 11);
   mech.invulnTimer = Math.max(0, mech.invulnTimer - dt);
   mech.footImpact = Math.max(0, mech.footImpact - dt * 5.6);
@@ -5805,7 +5891,7 @@ function buildRenderFrame() {
   const playerRig = state.unitId === 'gouf' ? goufRig : state.unitId === 'gundam' ? gundamRig : (state.faction === 'zeon' ? zakuRig : gmRig);
   const speedXY = Math.hypot(mech.vx, mech.vy);
 
-  if (state.mode === 'playing' && !state.gameOver) {
+  if (state.mode === 'playing' && !state.gameOver && !mech.destroyed) {
     const id = state.unitId || (state.faction==='zeon'?'zaku':'gm');
     if(heroModels[id]){
       const salvo=state.faction==='efsf'&&mech.salvoTime>0&&mech.axeSwingTime<=0;
@@ -7066,7 +7152,7 @@ function pollGamepad(dt) {
         _gpNavCd = 0.19;
       }
       const canConfirm = (menu.key !== 'upgrade' || (performance.now() - state.upgradeOpenTs >= 450))
-        && (menu.key !== 'gameover' || (performance.now() - state.gameOverTs >= 1450));
+        && (menu.key !== 'gameover' || (performance.now() - state.gameOverTs >= 900));
       if (justPressed(0) && canConfirm && _gpFocusEl) { // A = Confirm
         _gpFocusEl.click();
       } else if (justPressed(1) && canConfirm && menu.back) { // B = Back
@@ -7092,7 +7178,7 @@ function pollGamepad(dt) {
         tabs[next].click();
       }
     }
-  } else if (state.mode === 'playing' && !state.paused && !state.gameOver) {
+  } else if (state.mode === 'playing' && !state.paused && !state.gameOver && !state.dying) {
     clearGamepadFocus();
     // Pause (Start = Btn 9)
     if (justPressed(9)) { openPauseMenu(); }
@@ -7221,7 +7307,12 @@ function loop(now) {
       state.lightBlend = Math.min(1.0, state.lightBlend + dt / Math.max(0.1, state.lightFadeDur));
     }
     tickMegaBossComms(dt);
-    update(dt);
+    if (state.dying) {
+      tickDyingSequence(dt);
+      update(dt * 0.24);
+    } else {
+      update(dt);
+    }
     const frame = buildRenderFrame();
     renderer.render(frame);
     drawHud(frame);
