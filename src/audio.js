@@ -14,8 +14,10 @@ const SAMPLE_MANIFEST = {
 const BGM_MANIFEST = {
   zeon: './assets/audio/bgm_zeon.mp3',
   efsf: './assets/audio/bgm_efsf.mp3',
+  gameover: './assets/audio/bgm_gameover.mp3',
 };
 const BGM_VOLUME = 0.16; // Soft background level so combat SFX stays crisp!
+const BGM_GAMEOVER_VOLUME = 0.13; // Extra-gentle somber BGM for Mission Failed screen
 
 export class SoundEngine {
   constructor() {
@@ -118,18 +120,19 @@ export class SoundEngine {
   playBgm(faction) {
     const url = BGM_MANIFEST[faction];
     if (!url) return;
+    const targetVol = faction === 'gameover' ? BGM_GAMEOVER_VOLUME : BGM_VOLUME;
     if (!this.bgmEl) {
       this.bgmEl = new Audio();
       this.bgmEl.loop = true;
       this.bgmEl.preload = 'auto';
-      this.bgmEl.volume = BGM_VOLUME;
+      this.bgmEl.volume = targetVol;
     }
     if (this.bgmFaction !== faction) {
       this.bgmFaction = faction;
       this.bgmEl.src = url;
       this.bgmEl.currentTime = 0;
     }
-    this.bgmEl.volume = BGM_VOLUME;
+    this.bgmEl.volume = targetVol;
     this.bgmEl.muted = this.muted;
     if (!this.muted) {
       this.bgmEl.play().catch(() => {});

@@ -10,7 +10,7 @@ import {
   clamp, lerp, wrapAngle, lerpAngle, buildRot3, transformVec3,
   screenToWorld, worldToScreen,
 } from './math.js';
-import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.4.3';
+import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.5';
 import { buildHeavyGear, buildZakuParts, buildGmGroundParts } from './assets_mech.js';
 import {
   buildGoufCustomParts, buildGroundGundamParts,
@@ -25,9 +25,9 @@ import {
 } from './assets_city.js';
 import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './portraits.js';
 import { loadScultaGlb } from './glb_loader.js';
-import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.4.3';
-import { SoundEngine } from './audio.js?v=1.4.3';
-import { t, getLang, setLang } from './i18n.js?v=1.4.3';
+import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.5';
+import { SoundEngine } from './audio.js?v=1.5';
+import { t, getLang, setLang } from './i18n.js?v=1.5';
 
 window.__bootAlive = true;
 (function () {
@@ -430,7 +430,10 @@ const upgTitle = document.getElementById('upg-title');
 const upgCardsEl = document.getElementById('upg-cards');
 const goOverlay = document.getElementById('gameover-overlay');
 const goTitle = document.getElementById('go-title');
+const goSub = document.getElementById('go-sub');
 const goStats = document.getElementById('go-stats');
+const goActionsEl = document.getElementById('go-actions');
+let _goUnlockTimer = null;
 
 const hangarPortraitImg = document.getElementById('hangar-portrait');
 const hangarFactionEl = document.getElementById('hangar-faction');
@@ -463,7 +466,7 @@ const PILOT_COMMS_URLS = {
   amuro_damaged: './assets/portraits/pilot_amuro_damaged.png',
   amuro_retreat: './assets/portraits/pilot_amuro_retreat.png',
 };
-for (const url of Object.values(PILOT_COMMS_URLS)) {
+for (const url of [...Object.values(PILOT_COMMS_URLS), './assets/portraits/gameover_crack_pixel.png?v=1.5']) {
   const pre = new Image();
   pre.src = url;
 }
@@ -1057,6 +1060,7 @@ const state = {
   gpFire1: false, gpFire2: false, gpFire3: false, gpJumpHeld: false,
   lastSkill23Time: -99,
   upgradeOpenTs: 0,
+  gameOverTs: 0,
   upgradePending: false,
   upgradeTimer: 0,
   gameOver: false,
@@ -1336,6 +1340,8 @@ function showTitleMenu() {
   pauseOverlay.classList.remove('open');
   hangarUi.classList.remove('open');
   upgOverlay.classList.remove('open');
+  if (_goUnlockTimer) { clearTimeout(_goUnlockTimer); _goUnlockTimer = null; }
+  if (goActionsEl) goActionsEl.classList.remove('ready');
   goOverlay.classList.remove('open');
 }
 
@@ -1946,7 +1952,10 @@ function spawnReinforcementUnit() {
 
 function resetRun() {
   upgOverlay.classList.remove('open');
+  if (_goUnlockTimer) { clearTimeout(_goUnlockTimer); _goUnlockTimer = null; }
+  if (goActionsEl) goActionsEl.classList.remove('ready');
   goOverlay.classList.remove('open');
+  if (state.mode === 'playing') sfx.playBgm(state.faction);
 
   state.paused = false;
   state.upgradePending = false;
@@ -2764,13 +2773,26 @@ function damagePlayer(dmg, ix, iy, iz) {
   if (mech.ap <= 0) {
     state.gameOver = true;
     state.paused = true;
+    state.gameOverTs = performance.now();
+    hideMegaBossComms();
     spawnMetalSlugExplosion(mech.x, mech.y, mech.z + 18, true);
-    const fac = FACTIONS[state.faction];
+    sfx.playBgm('gameover');
     const unit = getActiveUnit();
-    goTitle.textContent = t('go.title', { code: unit.unitName.split(' ')[0] });
+    const code = unit.unitName.split(' ')[0];
+    const titleStr = t('go.title');
+    goTitle.textContent = titleStr;
+    goTitle.dataset.text = titleStr;
+    if (goSub) goSub.textContent = t('go.sub', { code });
     goStats.textContent = t('go.stats', { unit: getLocalizedUnitName(unit.id), wave: state.wave, kills: state.totalKills });
+    if (_goUnlockTimer) { clearTimeout(_goUnlockTimer); _goUnlockTimer = null; }
+    if (goActionsEl) goActionsEl.classList.remove('ready');
     goOverlay.classList.add('open');
     syncTouchUiVisibility();
+    // Anti-mis-tap lock (1.4s): buttons then fade in smoothly so mobile/handheld players never accidentally dismiss!
+    _goUnlockTimer = setTimeout(() => {
+      _goUnlockTimer = null;
+      if (state.gameOver && goActionsEl) goActionsEl.classList.add('ready');
+    }, 1400);
   }
 }
 
@@ -2798,7 +2820,7 @@ window.addEventListener('keydown', (e) => {
   if (state.mode !== 'playing') return;
 
   if (state.gameOver) {
-    if (code === 'KeyR') resetRun();
+    if (code === 'KeyR' && performance.now() - state.gameOverTs >= 1450) resetRun();
     return;
   }
   if (code === 'Escape') {
@@ -3293,8 +3315,16 @@ if (btnZoom) btnZoom.addEventListener('click', toggleZoom);
 if (btnLight) btnLight.addEventListener('click', cycleLighting);
 if (btnMenu) btnMenu.addEventListener('click', showTitleMenu);
 if (btnMute) btnMute.addEventListener('click', toggleMute);
-document.getElementById('btn-retry').addEventListener('click', resetRun);
-document.getElementById('btn-go-menu').addEventListener('click', showTitleMenu);
+document.getElementById('btn-retry').addEventListener('click', () => {
+  if (performance.now() - state.gameOverTs < 1400) return;
+  sfx.unlock();
+  resetRun();
+});
+document.getElementById('btn-go-menu').addEventListener('click', () => {
+  if (performance.now() - state.gameOverTs < 1400) return;
+  sfx.unlock();
+  showTitleMenu();
+});
 
 // ======================== PLAYER COMBAT ACTIONS (SHARED ZEON / EFSF) ========================
 function triggerQuickBoost() {
@@ -7035,10 +7065,11 @@ function pollGamepad(dt) {
         sfx.playHitClank();
         _gpNavCd = 0.19;
       }
-      const canConfirm = menu.key !== 'upgrade' || (performance.now() - state.upgradeOpenTs >= 450);
+      const canConfirm = (menu.key !== 'upgrade' || (performance.now() - state.upgradeOpenTs >= 450))
+        && (menu.key !== 'gameover' || (performance.now() - state.gameOverTs >= 1450));
       if (justPressed(0) && canConfirm && _gpFocusEl) { // A = Confirm
         _gpFocusEl.click();
-      } else if (justPressed(1) && menu.back) { // B = Back
+      } else if (justPressed(1) && canConfirm && menu.back) { // B = Back
         menu.back.click();
       } else if (justPressed(9) && state.mode === 'playing' && !state.gameOver && menu.key.startsWith('pause')) {
         closePauseMenu();

@@ -1770,6 +1770,187 @@
       justify-content: center;
       flex-wrap: wrap;
     }
+
+    /* Full-Screen Shattered Pixel-Monitor Mission Failed Overlay */
+    #gameover-overlay {
+      background: radial-gradient(ellipse at center, rgba(4, 6, 9, 0.66) 0%, rgba(2, 4, 7, 0.86) 100%);
+      overflow: hidden;
+      flex-direction: column;
+    }
+    #gameover-overlay.open {
+      animation: goBackdropIn 0.35s ease-out both;
+    }
+    @keyframes goBackdropIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+    .go-crack-layer {
+      position: absolute;
+      inset: 0;
+      background: url('./assets/portraits/gameover_crack_pixel.png?v=1.5') center center / 100% 100% no-repeat;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      mix-blend-mode: screen;
+      opacity: 0.94;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .go-noise-layer {
+      position: absolute;
+      inset: -12px;
+      pointer-events: none;
+      z-index: 2;
+      background-image:
+        repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.24) 0px, rgba(0, 0, 0, 0.24) 1px, transparent 1px, transparent 3px),
+        radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 0),
+        radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 0);
+      background-size: 100% 3px, 14px 14px, 22px 18px;
+      background-position: 0 0, 0 0, 7px 9px;
+      animation: goNoiseShift 0.24s steps(3) infinite;
+    }
+    @keyframes goNoiseShift {
+      0%   { transform: translate(0, 0); opacity: 0.82; }
+      33%  { transform: translate(-3px, 2px); opacity: 0.95; }
+      66%  { transform: translate(3px, -2px); opacity: 0.78; }
+      100% { transform: translate(0, 0); opacity: 0.88; }
+    }
+    .go-telemetry {
+      position: absolute;
+      top: clamp(10px, 2.6vh, 22px);
+      left: clamp(14px, 2.4vw, 28px);
+      z-index: 4;
+      font-family: Consolas, monospace;
+      font-size: clamp(9px, 1.5vmin, 13px);
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: rgba(255, 108, 96, 0.88);
+      text-shadow: 2px 2px 0 #000000;
+      pointer-events: none;
+      animation: goTelBlink 1.3s steps(2) infinite;
+    }
+    @keyframes goTelBlink {
+      0%, 78% { opacity: 0.92; }
+      80%, 100% { opacity: 0.35; }
+    }
+    .go-stage {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 0 18px;
+      width: 100%;
+    }
+    .go-glitch-title {
+      position: relative;
+      font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", "Yu Gothic UI", Consolas, sans-serif;
+      font-size: clamp(44px, 10.5vmin, 92px);
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: 0.22em;
+      padding-left: 0.22em;
+      line-height: 1.12;
+      text-shadow: 4px 4px 0 rgba(0, 0, 0, 0.88), 0 0 22px rgba(255, 255, 255, 0.25);
+      animation: goTitleJitter 0.34s steps(2) infinite;
+    }
+    .go-glitch-title::before,
+    .go-glitch-title::after {
+      content: attr(data-text);
+      position: absolute;
+      inset: 0;
+      padding-left: 0.22em;
+      pointer-events: none;
+    }
+    .go-glitch-title::before {
+      color: rgba(70, 235, 255, 0.82);
+      z-index: -1;
+      animation: goGlitchCyan 1.7s steps(2) infinite;
+    }
+    .go-glitch-title::after {
+      color: rgba(255, 58, 72, 0.85);
+      z-index: -1;
+      animation: goGlitchRed 1.35s steps(2) infinite;
+    }
+    @keyframes goTitleJitter {
+      0%, 72%, 100% { transform: translate(0, 0); }
+      76% { transform: translate(-2px, 1px); }
+      82% { transform: translate(2.5px, -1px); }
+      88% { transform: translate(-1.5px, 0); }
+      94% { transform: translate(1.5px, 1px); }
+    }
+    @keyframes goGlitchCyan {
+      0%, 100% { transform: translate(-4px, -1px); clip-path: inset(0 0 58% 0); }
+      25% { transform: translate(-7px, 1px); clip-path: inset(28% 0 38% 0); }
+      50% { transform: translate(-3px, 0); clip-path: inset(60% 0 12% 0); }
+      75% { transform: translate(-9px, -2px); clip-path: inset(12% 0 64% 0); }
+    }
+    @keyframes goGlitchRed {
+      0%, 100% { transform: translate(4px, 1px); clip-path: inset(52% 0 8% 0); }
+      30% { transform: translate(8px, -1px); clip-path: inset(18% 0 55% 0); }
+      60% { transform: translate(3px, 2px); clip-path: inset(68% 0 4% 0); }
+      85% { transform: translate(9px, 0); clip-path: inset(36% 0 32% 0); }
+    }
+    .go-sub-en {
+      margin-top: clamp(6px, 1.4vh, 14px);
+      font-family: Consolas, monospace;
+      font-size: clamp(10px, 1.9vmin, 15px);
+      font-weight: 800;
+      letter-spacing: 0.20em;
+      color: rgba(215, 226, 238, 0.88);
+      text-shadow: 2px 2px 0 #000000;
+    }
+    .go-stats-line {
+      margin-top: clamp(4px, 1vh, 10px);
+      font-size: clamp(11px, 2vmin, 15px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: rgba(178, 196, 214, 0.90);
+      text-shadow: 2px 2px 0 #000000;
+    }
+    .go-actions {
+      margin-top: clamp(22px, 6vh, 52px);
+      display: flex;
+      gap: clamp(16px, 3vw, 32px);
+      justify-content: center;
+      flex-wrap: wrap;
+      opacity: 0;
+      transform: translateY(14px);
+      pointer-events: none;
+      transition: opacity 0.85s ease-out, transform 0.85s ease-out;
+    }
+    .go-actions.ready {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+    .go-action-btn {
+      min-width: clamp(156px, 24vw, 240px);
+      height: clamp(42px, 7.5vmin, 56px);
+      padding: 0 22px;
+      background: rgba(18, 26, 36, 0.86);
+      border: 2.5px solid #9aa8b8;
+      box-shadow: inset 0 -3px 0 0 #080b10, inset 0 2px 0 0 #283546, 0 0 0 2px #05080c, 4px 4px 0 0 rgba(0, 0, 0, 0.82);
+      color: #ffffff;
+      font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", Consolas, sans-serif;
+      font-size: clamp(13px, 2.4vmin, 18px);
+      font-weight: 900;
+      letter-spacing: 0.16em;
+      cursor: pointer;
+      text-shadow: 2px 2px 0 #05080c;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+    }
+    .go-action-btn.primary {
+      background: rgba(26, 38, 52, 0.92);
+      border-color: #ffffff;
+    }
+    .go-action-btn:hover,
+    .go-action-btn:active {
+      background: rgba(40, 56, 74, 0.96);
+      border-color: #ffd56b;
+      transform: translate(-1px, -1px);
+    }
   </style>
   <script>
     // Compute exact --ui-scale & --pc-scale synchronously BEFORE first paint (zero startup layout jump!)
@@ -2016,7 +2197,7 @@
         <button id="btn-open-hangar" class="title-menu-item" data-i18n="menu.hangar">機體展示庫</button>
       </div>
     </div>
-    <div id="title-version-stamp">V1.4.4 · 2026-12-19</div>
+    <div id="title-version-stamp">V1.5 · 2026-12-19</div>
   </div>
 
   <!-- 2A. FACTION SELECT OVERLAY (Pixelated EFSF & ZEON Emblems, Monochrome Stencil Style) -->
@@ -2213,14 +2394,18 @@
     </div>
   </div>
 
-  <!-- 5. GAME OVER MODAL -->
+  <!-- 5. MISSION FAILED FULL-SCREEN SHATTERED PIXEL-MONITOR OVERLAY -->
   <div id="gameover-overlay" class="modal-backdrop">
-    <div class="modal-box" style="max-width: 480px; border-color: #e65540;">
-      <div class="modal-header-bar" id="go-title" style="color: #ff9c8a; padding: 4px 16px;">機體大破 // 任務中斷</div>
-      <div class="modal-sub" id="go-stats">到達波次：WAVE 1 · 擊破敵軍：0</div>
-      <div style="display:flex;gap:12px;justify-content:center;">
-        <button id="btn-retry" class="px-btn active" style="padding: 9px 20px;" data-i18n="go.retry">[R] 同陣營再戰</button>
-        <button id="btn-go-menu" class="px-btn" style="padding: 9px 20px;" data-i18n="go.menu">返回首頁 / 換陣營</button>
+    <div class="go-crack-layer" aria-hidden="true"></div>
+    <div class="go-noise-layer" aria-hidden="true"></div>
+    <div class="go-telemetry" aria-hidden="true">CAM-01 // SIGNAL LOST · MAIN MONITOR DAMAGED</div>
+    <div class="go-stage">
+      <div class="go-glitch-title" id="go-title" data-text="任務失敗">任務失敗</div>
+      <div class="go-sub-en" id="go-sub">MISSION FAILED // MS UNIT DESTROYED</div>
+      <div class="go-stats-line" id="go-stats">到達波次：WAVE 1 · 擊破敵軍：0</div>
+      <div class="go-actions" id="go-actions">
+        <button id="btn-retry" class="go-action-btn primary" data-i18n="go.retry">重新開始</button>
+        <button id="btn-go-menu" class="go-action-btn" data-i18n="go.menu">返回主選單</button>
       </div>
     </div>
   </div>
@@ -2246,6 +2431,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=1.4.3"></script>
+  <script type="module" src="./src/game.js?v=1.5"></script>
 </body>
 </html>

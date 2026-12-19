@@ -262,10 +262,11 @@ const DICT = {
     'hud.status.stun': '硬直',
 
     // Game Over
-    'go.title': '{code} 裝甲大破 // 任務中斷',
+    'go.title': '任務失敗',
+    'go.sub': 'MISSION FAILED // {code} 機體大破',
     'go.stats': '機體：{unit} · 到達波次：WAVE {wave} · 累計擊破：{kills}',
-    'go.retry': '[R] 同陣營再戰',
-    'go.menu': '返回首頁 / 換陣營',
+    'go.retry': '重新開始',
+    'go.menu': '返回主選單',
 
     // Hangar
     'hangar.back': '← 返回首頁',
@@ -537,10 +538,11 @@ const DICT = {
     'hud.status.para': '麻痺 {sec}s',
     'hud.status.stun': '硬直',
 
-    'go.title': '{code} 大破 // 作戦失敗',
+    'go.title': '任務失敗',
+    'go.sub': 'MISSION FAILED // {code} 大破',
     'go.stats': '機体：{unit} · 到達：WAVE {wave} · 累計撃破：{kills}',
-    'go.retry': '[R] 同陣営で再出撃',
-    'go.menu': 'タイトル / 陣営変更',
+    'go.retry': 'リトライ',
+    'go.menu': 'メインメニュー',
 
     'hangar.back': '← タイトルへ戻る',
     'hangar.spin': '自動回転 {val}',
@@ -810,10 +812,11 @@ const DICT = {
     'hud.status.para': 'STUN {sec}s',
     'hud.status.stun': 'STAGGER',
 
-    'go.title': '{code} DESTROYED // MISSION FAILED',
+    'go.title': 'MISSION FAILED',
+    'go.sub': 'SIGNAL LOST // {code} DESTROYED',
     'go.stats': 'UNIT: {unit} · WAVE: {wave} · TOTAL KILLS: {kills}',
-    'go.retry': '[R] SORTIE AGAIN',
-    'go.menu': 'TITLE / FACTION',
+    'go.retry': 'RETRY',
+    'go.menu': 'MAIN MENU',
 
     'hangar.back': '← BACK TO TITLE',
     'hangar.spin': 'AUTO SPIN {val}',
