@@ -110,7 +110,7 @@ const FACTIONS = {
 
 // Player chassis stats are independent of enemy wave and boss scaling.
 const BASE_DASH_CD = .44;
-const standardChassis = {tier:'C',baseAp:1000,speed:1,boost:100,regen:1,dashCd:1,armorPct:0};
+const standardChassis = {tier:'C',baseAp:900,speed:1,boost:100,regen:1,dashCd:1,armorPct:0};
 const PLAYABLE_UNITS = {
   zaku: {
     id: 'zaku', faction: 'zeon',
@@ -119,16 +119,16 @@ const PLAYABLE_UNITS = {
     rifleLabel: '120mm MG', meleeLabel: '電熱斧三連斬',
     meleeColor: [0.24, 1.0, 0.42],
     hasSpecialWeapons: true,
-    ...standardChassis, baseAmmo: 100, baseDmg: 28, baseFireCd: 0.088,
+    ...standardChassis, baseAmmo: 90, baseDmg: 22, baseFireCd: 0.092,
   },
   char: {
     id:'char',faction:'zeon',unitName:'MS-06R // 夏亞專用高機動薩克 II',
     titleColor:'#ffada4',accent:'#ee554d',portraitKey:'char',
     rifleLabel:'120mm MG',meleeLabel:'電熱斧三連斬',meleeColor:[.24,1,.42],
     hasSpecialWeapons:false,
-    builtin3:{weapon:'bazooka',ammo:4,twin:false,dmg:340,cd:7.5,labelKey:'wpn.zaku_bazooka_short'},
-    baseAmmo:100,baseDmg:28,baseFireCd:.088,
-    tier:'A',baseAp:1420,speed:1.48,boost:168,regen:1.52,dashCd:.62,armorPct:10
+    builtin3:{weapon:'bazooka',ammo:4,twin:false,dmg:400,cd:7.0,labelKey:'wpn.zaku_bazooka_short'},
+    baseAmmo:120,baseDmg:34,baseFireCd:.076,
+    tier:'A',baseAp:1460,speed:1.50,boost:172,regen:1.55,dashCd:.60,armorPct:12
   },
   gouf: {
     id: 'gouf', faction: 'zeon',
@@ -137,7 +137,7 @@ const PLAYABLE_UNITS = {
     rifleLabel: '75mm 格林機砲', meleeLabel: '電熱軍刀三連斬',
     meleeColor: [1.0, 0.56, 0.18],
     hasSpecialWeapons: false,
-    tier:'B',baseAp:1020,speed:1.26,boost:132,regen:1.26,dashCd:.78,armorPct:0,
+    tier:'B',baseAp:1080,speed:1.26,boost:134,regen:1.28,dashCd:.78,armorPct:4,
     baseAmmo: 140, baseDmg: 23, baseFireCd: 0.064,
   },
   dom: {
@@ -147,8 +147,8 @@ const PLAYABLE_UNITS = {
     rifleLabel: '巨人火箭筒', meleeLabel: '電熱軍刀三連斬',
     meleeColor: [1.0, 0.88, 0.24],
     hasSpecialWeapons: false, hoverGlide: true, explosivePrimary: true, scatterBeamSub: true,
-    tier:'B', baseAp: 1180, speed: 1.16, boost: 118, regen: 1.16, dashCd: 0.90, armorPct: 6,
-    baseAmmo: 10, baseDmg: 210, baseFireCd: 0.88,
+    tier:'B', baseAp: 1220, speed: 1.18, boost: 122, regen: 1.18, dashCd: 0.88, armorPct: 6,
+    baseAmmo: 12, baseDmg: 245, baseFireCd: 0.78,
   },
   kampfer: {
     id: 'kampfer', faction: 'zeon',
@@ -157,10 +157,10 @@ const PLAYABLE_UNITS = {
     rifleLabel: '霰彈槍', meleeLabel: '光束劍三連斬',
     meleeColor: [1.0, 0.38, 0.65],
     hasSpecialWeapons: false, hoverGlide: true, shotgunPellets: 10, shotgunShortRange: true,
-    builtin3:{weapon:'bazooka',ammo:3,twin:true,dmg:190,cd:8.0,speed:470,lat:10.2,zOff:0,labelKey:'wpn.twin_bazooka'},
+    builtin3:{weapon:'bazooka',ammo:3,twin:true,dmg:195,cd:8.0,speed:470,lat:10.2,zOff:0,labelKey:'wpn.twin_bazooka'},
     sturmFaustSub: true,
-    tier:'B', baseAp: 760, speed: 1.42, boost: 158, regen: 1.46, dashCd: 0.66, armorPct: 0,
-    baseAmmo: 18, baseDmg: 36, baseFireCd: 0.45,
+    tier:'B', baseAp: 820, speed: 1.42, boost: 156, regen: 1.46, dashCd: 0.66, armorPct: 0,
+    baseAmmo: 14, baseDmg: 19, baseFireCd: 0.54,
   },
   gm: {
     id: 'gm', faction: 'efsf',
@@ -169,7 +169,7 @@ const PLAYABLE_UNITS = {
     rifleLabel: '100mm MG', meleeLabel: '光束劍三連斬',
     meleeColor: [1.0, 0.38, 0.65],
     hasSpecialWeapons: true,
-    ...standardChassis, baseAmmo: 100, baseDmg: 28, baseFireCd: 0.088,
+    ...standardChassis, baseAmmo: 90, baseDmg: 22, baseFireCd: 0.092,
   },
   gundam: {
     id: 'gundam', faction: 'efsf',
@@ -178,33 +178,33 @@ const PLAYABLE_UNITS = {
     rifleLabel: '100mm MG', meleeLabel: '光束劍三連斬',
     meleeColor: [1.0, 0.38, 0.65],
     hasSpecialWeapons: false,
-    builtin3:{weapon:'asr',ammo:3,twin:false,dmg:360,cd:7.0,labelKey:'wpn.efsf_cannon_short'},
-    tier:'B',baseAp:1320,speed:0.94,boost:98,regen:0.98,dashCd:1.06,armorPct:12,
-    baseAmmo: 100, baseDmg: 30, baseFireCd: 0.084,
+    builtin3:{weapon:'asr',ammo:3,twin:false,dmg:360,cd:7.5,labelKey:'wpn.efsf_cannon_short'},
+    tier:'B',baseAp:1340,speed:0.98,boost:102,regen:1.02,dashCd:1.04,armorPct:12,
+    baseAmmo: 100, baseDmg: 28, baseFireCd: 0.084,
   },
   ref_gm79: {
     id:'ref_gm79', faction:'efsf', unitName:'RGM-79 // 吉姆', portraitKey:'gm79',
     accent:'#7cdace',titleColor:'#a0ede0',rifleLabel:'光束噴槍',meleeLabel:'光束劍三連斬',
-    meleeColor:[1,.38,.65],hasSpecialWeapons:true,...standardChassis,baseAmmo:24,
-    baseDmg:82,baseFireCd:.45,vulcan:true,bazookaOnly:true,beam:{length:19,speed:640,width:2.1}
+    meleeColor:[1,.38,.65],hasSpecialWeapons:true,...standardChassis,baseAp:880,speed:1.04,boost:104,baseAmmo:24,
+    baseDmg:100,baseFireCd:.44,vulcan:true,bazookaOnly:true,beam:{length:19,speed:640,width:2.1}
   },
   ref_rx78: {
     id:'ref_rx78', faction:'efsf', unitName:'RX-78-2 // 鋼彈', portraitKey:'rx78',
     accent:'#ffd56b',titleColor:'#ffe082',rifleLabel:'光束步槍',meleeLabel:'光束劍三連斬',
     meleeColor:[1,.38,.65],hasSpecialWeapons:false,
-    builtin3:{weapon:'bazooka',ammo:4,twin:false,dmg:340,cd:7.5,labelKey:'wpn.efsf_bazooka_short'},
-    baseAmmo:12,
-    tier:'A',baseAp:1550,speed:1.30,boost:145,regen:1.32,dashCd:.72,armorPct:15,
-    baseDmg:175,baseFireCd:.88,vulcan:true,beam:{length:250,range:950,speed:4000,width:2.1}
+    builtin3:{weapon:'bazooka',ammo:4,twin:false,dmg:400,cd:7.0,labelKey:'wpn.efsf_bazooka_short'},
+    baseAmmo:14,
+    tier:'A',baseAp:1600,speed:1.38,boost:158,regen:1.42,dashCd:.66,armorPct:16,
+    baseDmg:305,baseFireCd:.76,vulcan:true,beam:{length:135,range:760,speed:1350,width:2.1}
   },
   guncannon: {
     id:'guncannon', faction:'efsf', unitName:'RX-77-2 // 鋼加農', portraitKey:'guncannon',
     accent:'#f87171', titleColor:'#fca5a5', rifleLabel:'光束步槍', meleeLabel:'重拳三連擊',
     meleeColor:[1.0, 0.72, 0.28], hasSpecialWeapons:false,
-    builtin3:{weapon:'bazooka',ammo:3,twin:true,dmg:195,cd:8.0,speed:580,lat:5.0,zOff:3,labelKey:'wpn.shoulder_cannon'},
+    builtin3:{weapon:'bazooka',ammo:3,twin:true,dmg:215,cd:7.5,speed:580,lat:5.0,zOff:3,labelKey:'wpn.shoulder_cannon'},
     vulcan:true, baseAmmo:12,
-    tier:'B', baseAp:1480, speed:0.86, boost:88, regen:0.90, dashCd:1.18, armorPct:16,
-    baseDmg:175, baseFireCd:.88, beam:{length:250,range:950,speed:4000,width:2.1}
+    tier:'B', baseAp:1500, speed:0.90, boost:92, regen:0.94, dashCd:1.14, armorPct:16,
+    baseDmg:248, baseFireCd:.90, beam:{length:135,range:760,speed:1350,width:2.1}
   },
 };
 
@@ -419,12 +419,34 @@ const btnHangarSpin = document.getElementById('btn-hangar-spin');
 const btnHangarRig = document.getElementById('btn-hangar-rig');
 const hangarRigLegend = document.getElementById('hangar-rig-legend');
 
+const bossCommsEl = document.getElementById('boss-comms');
+const bossCommsPilotEl = document.getElementById('boss-comms-pilot');
+const bossCommsTextEl = document.getElementById('boss-comms-text');
+const bossCommsImgEl = document.getElementById('boss-comms-img');
+const bossCommsSigEl = document.getElementById('boss-comms-sig');
+
+// Preload all 6 Mega-Boss CRT pilot portraits so comms appear with zero pop-in
+const PILOT_COMMS_URLS = {
+  char_intro: './assets/portraits/pilot_char_intro.png',
+  char_damaged: './assets/portraits/pilot_char_damaged.png',
+  char_retreat: './assets/portraits/pilot_char_retreat.png',
+  amuro_intro: './assets/portraits/pilot_amuro_intro.png',
+  amuro_damaged: './assets/portraits/pilot_amuro_damaged.png',
+  amuro_retreat: './assets/portraits/pilot_amuro_retreat.png',
+};
+for (const url of Object.values(PILOT_COMMS_URLS)) {
+  const pre = new Image();
+  pre.src = url;
+}
+
 const renderer = new PixelRenderer(glCanvas);
 const sfx = new SoundEngine();
 
 let viewCssW = 1280;
 let viewCssH = 720;
 let viewDpr = 1;
+let uiScale = 0.65;
+let rawViewScale = 1.0;
 let _stateRef = null;
 
 const IS_MOBILE_DEVICE = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || Boolean(window.matchMedia?.('(pointer: coarse)').matches) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
@@ -471,6 +493,19 @@ function resizeViewports() {
     viewCssH = vh;
   }
   viewDpr = Math.min(mobilePerf ? 1.25 : 2, window.devicePixelRatio || 1);
+  // Prevent 8K 2D canvas allocations on ultra-high-res 4K@2x displays
+  if (!mobilePerf && viewCssW * viewDpr > 3840) {
+    viewDpr = Math.max(1, 3840 / Math.max(1, viewCssW));
+  }
+
+  // Unified resolution-independent UI scale:
+  // - PC: 0.65x of 720p baseline (= ~1.0x native at 1920x1080 FHD, 1.30x at 2K, 1.95x at 4K -> crisp & compact!)
+  // - Mobile/Touch: keeps full mobile-tuned ergonomic scaling untouched!
+  rawViewScale = clamp(Math.min(viewCssW / 1280, viewCssH / 720), 0.42, 3.2);
+  uiScale = mobilePerf ? rawViewScale : clamp(rawViewScale * 0.65, 0.52, 2.4);
+  const pcModalScale = mobilePerf ? 1.0 : clamp(rawViewScale * 0.68, 0.72, 1.9);
+  document.documentElement.style.setProperty('--ui-scale', uiScale.toFixed(4));
+  document.documentElement.style.setProperty('--pc-scale', pcModalScale.toFixed(4));
 
   glCanvas.width = FBO_W;
   glCanvas.height = FBO_H;
@@ -936,11 +971,14 @@ const state = {
   waveQuota: 5,
   totalKills: 0,
   normalBossesDefeated: 0,
+  bossEncounterCount: 0,
+  megaBossEncounters: 0,
   spawnTimer: 1.8,
   pendingUpgrades: [],
   waveBannerTimer: 0,
   waveBannerText: '',
   activeBoss: null,
+  activeBosses: [],
 };
 _stateRef = state;
 if (isMobilePerfMode()) resizeViewports();
@@ -1033,9 +1071,91 @@ function clearTouchInputs() {
 
 function syncTouchUiVisibility() {
   if (!touchControlsEl) return;
-  const show = isTouchUiEnabled() && state.mode === 'playing' && !state.paused && !state.gameOver && !state.pauseMenuOpen;
+  const touchOn = isTouchUiEnabled();
+  const show = touchOn && state.mode === 'playing' && !state.paused && !state.gameOver && !state.pauseMenuOpen;
   touchControlsEl.classList.toggle('active', show);
+  if (bossCommsEl) bossCommsEl.classList.toggle('touch-mode', touchOn);
   if (!show) clearTouchInputs();
+}
+
+// ======================== MEGA-BOSS IN-BATTLE CRT COMMS ========================
+const commsState = {
+  active: false,
+  fullText: '',
+  shownChars: 0,
+  charAccum: 0,
+  holdTimer: 0,
+};
+
+function hideMegaBossComms() {
+  commsState.active = false;
+  commsState.fullText = '';
+  commsState.shownChars = 0;
+  commsState.charAccum = 0;
+  commsState.holdTimer = 0;
+  if (bossCommsEl) {
+    bossCommsEl.classList.remove('open', 'phase-intro', 'phase-damaged', 'phase-retreat', 'faction-zeon', 'faction-efsf');
+  }
+}
+
+function triggerMegaBossComms(bossOrPilot, phase = 'intro', overrideTier = null) {
+  if (!bossCommsEl) return;
+  let pilotKey = 'char';
+  let tier = 1;
+  if (typeof bossOrPilot === 'string') {
+    pilotKey = bossOrPilot === 'amuro' ? 'amuro' : 'char';
+    tier = (overrideTier && overrideTier >= 2) ? 2 : 1;
+  } else if (bossOrPilot) {
+    if (!bossOrPilot.isMegaBoss) return;
+    pilotKey = bossOrPilot.type === 'boss_char' ? 'char' : 'amuro';
+    tier = (bossOrPilot.encounterNum || 1) >= 2 ? 2 : 1;
+  }
+
+  const line = t(`comms.${pilotKey}.${tier}.${phase}`);
+  const imgUrl = PILOT_COMMS_URLS[`${pilotKey}_${phase}`] || PILOT_COMMS_URLS[`${pilotKey}_intro`];
+
+  bossCommsEl.classList.toggle('touch-mode', isTouchUiEnabled());
+  bossCommsEl.classList.toggle('faction-zeon', pilotKey === 'char');
+  bossCommsEl.classList.toggle('faction-efsf', pilotKey === 'amuro');
+  bossCommsEl.classList.remove('phase-intro', 'phase-damaged', 'phase-retreat');
+  bossCommsEl.classList.add(`phase-${phase}`);
+  if (bossCommsPilotEl) bossCommsPilotEl.textContent = t(`comms.pilot.${pilotKey}`);
+  if (bossCommsSigEl) bossCommsSigEl.textContent = phase === 'retreat' ? 'SIGNAL ERR' : (phase === 'damaged' ? 'WARN ●' : 'REC ●');
+  if (bossCommsImgEl) bossCommsImgEl.src = imgUrl;
+  if (bossCommsTextEl) bossCommsTextEl.textContent = '';
+
+  commsState.active = true;
+  commsState.fullText = line;
+  commsState.shownChars = 0;
+  commsState.charAccum = 0;
+  commsState.holdTimer = 3.8;
+
+  bossCommsEl.classList.add('open');
+  sfx.playCommsBeep(phase !== 'intro');
+}
+
+function tickMegaBossComms(dt) {
+  if (!commsState.active) return;
+  if (state.mode !== 'playing' || state.gameOver) {
+    hideMegaBossComms();
+    return;
+  }
+  if (state.pauseMenuOpen) return; // Hold current line while ESC pause menu is open
+
+  const full = commsState.fullText;
+  if (commsState.shownChars < full.length) {
+    commsState.charAccum += dt * 38;
+    const next = Math.min(full.length, Math.floor(commsState.charAccum));
+    if (next !== commsState.shownChars) {
+      commsState.shownChars = next;
+      if (bossCommsTextEl) bossCommsTextEl.textContent = full.slice(0, next);
+    }
+  } else {
+    commsState.holdTimer -= dt;
+    if (commsState.holdTimer <= 0) {
+      hideMegaBossComms();
+    }
+  }
 }
 
 function setHudVisible(vis) {
@@ -1098,6 +1218,7 @@ function closePauseMenu() {
 
 function showTitleMenu() {
   sfx.stopBgm();
+  hideMegaBossComms();
   state.mode = 'title';
   state.paused = true;
   state.pauseMenuOpen = false;
@@ -1503,44 +1624,58 @@ function createEnemyTank(tankType, x, y, wave = 1) {
   };
 }
 
-function spawnFactionBoss(wave) {
-  const isMegaBoss = state.normalBossesDefeated >= 3;
-  if (isMegaBoss) state.normalBossesDefeated = 0;
+const BOSS_META = {
+  boss_gundam:    { labelKey: 'unit.gundam.name',    portraitKey: 'gundam',    hpMult: 1.00, spd: 86 },
+  boss_guncannon: { labelKey: 'unit.guncannon.name', portraitKey: 'guncannon', hpMult: 1.12, spd: 72 },
+  boss_gouf:      { labelKey: 'unit.gouf.name',      portraitKey: 'gouf',      hpMult: 1.00, spd: 90 },
+  boss_dom:       { labelKey: 'unit.dom.name',       portraitKey: 'dom',       hpMult: 1.05, spd: 102, hoverGlide: true },
+  boss_kampfer:   { labelKey: 'unit.kampfer.name',   portraitKey: 'kampfer',   hpMult: 0.78, spd: 116, hoverGlide: true },
+  boss_ref_rx78:  { labelKey: 'unit.rx78.name',      portraitKey: 'rx78',      hpMult: 1.00, spd: 106, isMegaBoss: true },
+  boss_char:      { labelKey: 'unit.char.name',      portraitKey: 'char',      hpMult: 1.00, spd: 120, isMegaBoss: true },
+};
 
-  const diff = getDifficultyMult(wave);
-  let bossType, label, portraitKey, hp;
-  if (isMegaBoss) {
-    if (state.faction === 'zeon') {
-      bossType = 'boss_ref_rx78';
-      label = t('unit.rx78.name');
-      portraitKey = 'rx78';
-      hp = Math.round((2350 + (wave - 2) * 380) * (0.82 + 0.18 * diff));
-    } else {
-      bossType = 'boss_char';
-      label = t('unit.char.name');
-      portraitKey = 'char';
-      hp = Math.round((2250 + (wave - 2) * 380) * (0.82 + 0.18 * diff));
-    }
-  } else {
-    bossType = state.faction === 'zeon' ? 'boss_gundam' : 'boss_gouf';
-    label = bossType === 'boss_gundam' ? t('unit.gundam.name') : t('unit.gouf.name');
-    portraitKey = bossType === 'boss_gundam' ? 'gundam' : 'gouf';
-    hp = Math.round((1450 + (wave - 2) * 320) * (0.82 + 0.18 * diff));
+function getLivingBosses() {
+  state.activeBosses = state.activeBosses.filter((b) => b && b.hp > 0);
+  // Keep Mega-Boss first so primary boss reference & top HUD slot always highlight A-tier ace!
+  state.activeBosses.sort((a, b) => (b.isMegaBoss ? 1 : 0) - (a.isMegaBoss ? 1 : 0));
+  state.activeBoss = state.activeBosses[0] || null;
+  return state.activeBosses;
+}
+
+function pickRandomBTierBossTypes(faction, count) {
+  const pool = faction === 'zeon'
+    ? ['boss_gundam', 'boss_guncannon']
+    : ['boss_gouf', 'boss_dom', 'boss_kampfer'];
+  const shuffled = [...pool].sort(() => Math.random() - 0.5);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    out.push(i < shuffled.length ? shuffled[i] : pool[Math.floor(Math.random() * pool.length)]);
   }
+  return out;
+}
 
-  const gate = SPAWN_GATES[0]; // Dramatic north avenue entry!
-  const sx = MAP_CX + (Math.random() - 0.5) * 90;
-  const sy = gate.y + 30;
+function createBossUnit(bossType, wave, sx, sy, squadHpScale, encounterNum = 0) {
+  const meta = BOSS_META[bossType] || BOSS_META.boss_gundam;
+  const isMegaBoss = !!meta.isMegaBoss;
+  const diff = getDifficultyMult(wave);
+  const baseHp = isMegaBoss
+    ? ((bossType === 'boss_ref_rx78' ? 2350 : 2250) + Math.max(0, wave - 2) * 380) * (0.82 + 0.18 * diff)
+    : (1450 + Math.max(0, wave - 2) * 320) * (0.82 + 0.18 * diff) * (meta.hpMult || 1.0) * squadHpScale;
+  const hp = Math.round(baseHp);
   const a = Math.atan2(mech.y - sy, mech.x - sx);
 
-  const boss = {
+  return {
     id: nextEntityId++,
     type: bossType,
-    label,
-    portraitKey,
+    label: t(meta.labelKey),
+    portraitKey: meta.portraitKey,
+    hoverGlide: !!meta.hoverGlide,
+    bossSpd: meta.spd || 86,
     isEnemy: true,
     isBoss: true,
     isMegaBoss,
+    encounterNum: isMegaBoss ? encounterNum : 0,
+    damagedDialogShown: false,
     isMs: true,
     x: sx, y: sy, z: 0, vx: 0, vy: 0,
     hp, maxHp: hp,
@@ -1548,26 +1683,79 @@ function spawnFactionBoss(wave) {
     legYaw: a, aimYaw: a,
     stride: 0,
     footImpact: 0, lastStepIndex: 0,
-    strafeDir: 1, strafeTimer: 1.1,
-    fireCd: 1.2, burstLeft: 0, burstCd: 0,
-    heavyCd: isMegaBoss ? 2.6 : 3.4,
+    strafeDir: Math.random() < 0.5 ? 1 : -1, strafeTimer: 1.1,
+    fireCd: 1.1 + Math.random() * 0.5, burstLeft: 0, burstCd: 0,
+    heavyCd: isMegaBoss ? 2.6 : (3.0 + Math.random() * 1.1),
     whipCd: 4.5, whipTime: 0,
     slashTime: 0, slashDur: 0.56, slashHitDone: false,
     gatlingRecoil: 0,
     muzzlePos: { x: sx, y: sy, z: 22 },
-    evadeCd: isMegaBoss ? 1.25 : 1.8, evadeTimer: 0,
+    evadeCd: isMegaBoss ? 1.25 : (bossType === 'boss_kampfer' ? 1.2 : 1.8),
+    evadeTimer: 0,
     smokeCd: 0, hitFlash: 0,
     hitstunTimer: 0, paralysisTimer: 0,
     meleeHitChain: 0, meleeChainWindow: 0, stunImmuneTimer: 0, statusVfxTimer: 0,
   };
-  destructibles.push(boss);
-  state.activeBoss = boss;
-  addWindShockwave(sx, sy, isMegaBoss ? 160 : 120, isMegaBoss ? 2.2 : 1.8, 280);
+}
+
+function spawnFactionBoss(wave) {
+  state.bossEncounterCount++;
+  const enc = state.bossEncounterCount; // 1, 2, 3, 4, 5, 6, 7, 8, 9, ...
+  const isMegaWave = (enc % 4 === 0);
+  const spawnList = [];
+
+  if (isMegaWave) {
+    state.normalBossesDefeated = 0;
+    state.megaBossEncounters++;
+    const megaType = state.faction === 'zeon' ? 'boss_ref_rx78' : 'boss_char';
+    spawnList.push(megaType);
+    // Boss #4 -> A only; Boss #8 -> A + 1x B; Boss #12 -> A + 2x B; ...
+    const escortCount = Math.max(0, Math.floor(enc / 4) - 1);
+    if (escortCount > 0) {
+      spawnList.push(...pickRandomBTierBossTypes(state.faction, escortCount));
+    }
+  } else {
+    // Boss #1 -> Fixed Ground Gundam / Gouf Custom; #2-3 -> 1x Random B; #5-7 -> 2x Random B; #9-11 -> 3x Random B...
+    const bCount = 1 + Math.floor(enc / 4);
+    if (enc === 1) {
+      spawnList.push(state.faction === 'zeon' ? 'boss_gundam' : 'boss_gouf');
+    } else {
+      spawnList.push(...pickRandomBTierBossTypes(state.faction, bCount));
+    }
+  }
+
+  const gate = SPAWN_GATES[0]; // Dramatic north avenue entry!
+  const total = spawnList.length;
+  const bScale = total >= 3 ? 0.72 : (total === 2 ? 0.84 : 1.0);
+  let megaBossRef = null;
+  const spawned = [];
+
+  for (let i = 0; i < total; i++) {
+    const spreadX = (i - (total - 1) * 0.5) * 86 + (Math.random() - 0.5) * 18;
+    const sx = clamp(MAP_CX + spreadX, 240, WORLD_W - 240);
+    const sy = gate.y + 30 + (i % 2) * 18;
+    const boss = createBossUnit(spawnList[i], wave, sx, sy, bScale, state.megaBossEncounters);
+    destructibles.push(boss);
+    state.activeBosses.push(boss);
+    spawned.push(boss);
+    if (boss.isMegaBoss) megaBossRef = boss;
+    addWindShockwave(sx, sy, boss.isMegaBoss ? 160 : 120, boss.isMegaBoss ? 2.2 : 1.7, 280);
+  }
+
+  getLivingBosses();
   state.waveBannerTimer = 3.5;
-  state.waveBannerText = isMegaBoss
-    ? t('banner.megaboss_in', { boss: boss.label })
-    : t('banner.boss_in', { boss: boss.label });
+  if (megaBossRef) {
+    const esc = total - 1;
+    const title = esc > 0 ? `${megaBossRef.label} (+${esc}× B-ACE)` : megaBossRef.label;
+    state.waveBannerText = t('banner.megaboss_in', { boss: title });
+  } else {
+    const names = spawned.map((b) => b.label).join(' & ');
+    state.waveBannerText = t('banner.boss_in', { boss: names });
+  }
   sfx.playBossWarning();
+  if (megaBossRef) {
+    triggerMegaBossComms(megaBossRef, 'intro');
+  }
 }
 
 function spawnReinforcementUnit() {
@@ -1617,8 +1805,12 @@ function resetRun() {
   state.waveQuota = 5; // Crisp pace -> Boss arrives right at Wave 2!
   state.totalKills = 0;
   state.normalBossesDefeated = 0;
+  state.bossEncounterCount = 0;
+  state.megaBossEncounters = 0;
+  hideMegaBossComms();
   state.spawnTimer = 2.8;
   state.activeBoss = null;
+  state.activeBosses = [];
   state.missileMarkers = [];
 
   state.waveBannerTimer = 0;
@@ -1817,10 +2009,19 @@ function openWaveUpgrade() {
 
   const nextWave = state.wave + 1;
   const bossNext = (nextWave % 2 === 0);
-  const isMegaNext = state.normalBossesDefeated >= 3;
-  const nextBossName = isMegaNext
-    ? (state.faction === 'zeon' ? t('unit.rx78.name') : t('unit.char.name'))
-    : (state.faction === 'zeon' ? t('unit.gundam.name') : t('unit.gouf.name'));
+  const nextEnc = state.bossEncounterCount + 1;
+  const isMegaNext = bossNext && (nextEnc % 4 === 0);
+  let nextBossName;
+  if (isMegaNext) {
+    const aceName = state.faction === 'zeon' ? t('unit.rx78.name') : t('unit.char.name');
+    const esc = Math.max(0, Math.floor(nextEnc / 4) - 1);
+    nextBossName = esc > 0 ? `${aceName} + ${esc}× B-ACE` : aceName;
+  } else if (nextEnc === 1) {
+    nextBossName = state.faction === 'zeon' ? t('unit.gundam.name') : t('unit.gouf.name');
+  } else {
+    const cnt = 1 + Math.floor(nextEnc / 4);
+    nextBossName = `${t(`fac.enemy.${state.faction}`)} B-ACE ×${cnt}`;
+  }
   upgTitle.textContent = t('upg.title', { wave: state.wave, faction: t(`fac.${state.faction}`) });
   document.getElementById('upg-sub').textContent = bossNext
     ? (isMegaNext
@@ -1874,7 +2075,7 @@ function chooseUpgrade(index) {
   upgOverlay.classList.remove('open');
   syncTouchUiVisibility();
 
-  if (state.wave % 2 === 0 && (!state.activeBoss || state.activeBoss.hp <= 0)) {
+  if (state.wave % 2 === 0 && getLivingBosses().length === 0) {
     spawnFactionBoss(state.wave);
     spawnReinforcementUnit();
     spawnReinforcementUnit();
@@ -2078,6 +2279,11 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
   t.hitFlash = 1.0;
   sfx.playHitClank();
 
+  if (t.isMegaBoss && t.hp > 0 && !t.damagedDialogShown && t.hp <= t.maxHp * 0.35) {
+    t.damagedDialogShown = true;
+    triggerMegaBossComms(t, 'damaged');
+  }
+
   if (knockback > 0 && t.isMs && !t.perched) {
     const kbResist = t.isBoss ? 0.35 : 1.0;
     t.vx = (t.vx || 0) + Math.cos(kbAngle) * knockback * kbResist;
@@ -2101,9 +2307,9 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
     spawnMetalSlugExplosion(t.x, t.y, t.z + t.height * 0.35, isBig);
 
     if (t.isBoss) {
-      // Epic 3-stage Boss Metal Slug Detonation + Guaranteed Supply Crate + Bonus Progress!
-      state.activeBoss = null;
-      if (!t.isMegaBoss) state.normalBossesDefeated++;
+      // Epic 3-stage Boss Metal Slug Detonation + Guaranteed Supply Crate + Multi-Boss Squad Tracking!
+      const remainingBosses = getLivingBosses();
+      if (t.isMegaBoss) triggerMegaBossComms(t, 'retreat');
       for (let b = 1; b <= 3; b++) {
         delayedBlasts.push({
           delay: b * 0.16,
@@ -2115,10 +2321,13 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
       state.waveBannerText = t.isMegaBoss
         ? t('banner.megaboss_out', { boss: t.label })
         : t('banner.boss_out', { boss: t.label });
-      // Smoothly cross-fade to a random different battlefield lighting preset after every Boss defeat!
-      const otherLights = LIGHTING_PRESETS.map((_, i) => i).filter((i) => i !== state.lightPresetIdx);
-      if (otherLights.length > 0) {
-        transitionToLighting(otherLights[Math.floor(Math.random() * otherLights.length)], 3.0);
+      // Smoothly cross-fade battlefield lighting once ALL bosses on the wave are defeated!
+      if (remainingBosses.length === 0) {
+        if (!t.isMegaBoss) state.normalBossesDefeated++;
+        const otherLights = LIGHTING_PRESETS.map((_, i) => i).filter((i) => i !== state.lightPresetIdx);
+        if (otherLights.length > 0) {
+          transitionToLighting(otherLights[Math.floor(Math.random() * otherLights.length)], 3.0);
+        }
       }
     } else if (t.isMs || isFuel || t.type === 'truck' || t.type === 'bus' || t.type === 'apc') {
       delayedBlasts.push({
@@ -2133,12 +2342,11 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
       if (!t.isBoss && Math.random() < (t.isMs ? 0.40 : 0.28)) {
         pickups.push({ x: t.x, y: t.y, z: Math.max(0, t.z), age: 0 });
       }
-      // Wait for Boss to be defeated too if a Boss is active on this wave!
-      // Dedicated upgradeTimer prevents VFX delayedBlasts truncation from ever soft-locking wave progression!
-      const bossAlive = state.activeBoss && state.activeBoss.hp > 0;
+      // Wait for ALL Bosses on this wave to be defeated before advancing!
+      const bossAlive = getLivingBosses().length > 0;
       if (state.waveKills >= state.waveQuota && !bossAlive && !state.paused && !state.gameOver && !state.upgradePending) {
         state.upgradePending = true;
-        state.upgradeTimer = 0.55;
+        state.upgradeTimer = t.isMegaBoss ? 2.2 : 0.55;
       }
     }
 
@@ -2981,25 +3189,33 @@ function firePrimary() {
     sfx.playBeam(unit.id==='ref_rx78' || unit.id==='guncannon');
   }else sfx.playAutocannon();
 
-  const tx = state.lockedTarget ? state.lockedTarget.x : state.mouseGroundX;
-  const ty = state.lockedTarget ? state.lockedTarget.y : state.mouseGroundY;
+  let tx = state.lockedTarget ? state.lockedTarget.x : state.mouseGroundX;
+  let ty = state.lockedTarget ? state.lockedTarget.y : state.mouseGroundY;
   const tz = state.lockedTarget ? (state.lockedTarget.z + state.lockedTarget.height * 0.5) : (state.mouseGroundZ + 4);
   const [mx,my,mz]=currentMuzzle();
+  // Moderate velocity lead prediction (65%) on locked moving enemies so MG / Bazooka / Shotgun don't whiff fast bosses
+  const leadSpeed = unit.explosivePrimary ? 540 : unit.shotgunPellets ? 540 : (unit.beam?.speed ?? 580);
+  if (state.lockedTarget && state.lockedTarget.isEnemy && state.lockedTarget.hp > 0) {
+    const rawDist = Math.hypot(tx - mx, ty - my);
+    const leadT = clamp(rawDist / leadSpeed, 0, 0.40);
+    tx += (state.lockedTarget.vx || 0) * leadT * 0.65;
+    ty += (state.lockedTarget.vy || 0) * leadT * 0.65;
+  }
   const exactAim = Math.atan2(ty - my, tx - mx) + (unit.beam?0:(Math.random() - 0.5) * 0.036);
   const distXY = Math.max(12, Math.hypot(tx - mx, ty - my));
-  const speed = unit.beam?.range ? unit.beam.speed / Math.hypot(1,(tz-mz)/distXY) : unit.beam?.speed ?? 450;
+  const speed = unit.beam?.range ? unit.beam.speed / Math.hypot(1,(tz-mz)/distXY) : unit.beam?.speed ?? 580;
   const vz = unit.beam ? (tz-mz)*speed/distXY : clamp((tz - mz) / Math.max(0.04, distXY / speed), -160, 160);
 
   if (unit.explosivePrimary) {
     // MS-09 Dom: 360mm Giant Bazooka primary explosive rocket!
     sfx.playMetalSlugExplosion(false);
     state.shake = Math.min(9, state.shake + 3.5);
-    const rSpd = 460;
+    const rSpd = 540;
     const rVz = clamp((tz - mz) / Math.max(0.05, distXY / rSpd), -150, 150);
     projectiles.push({
       type: 'bazooka_rocket', friendly: true,
       x: mx, y: my, z: mz, vx: Math.cos(exactAim) * rSpd, vy: Math.sin(exactAim) * rSpd, vz: rVz,
-      damage: Math.round(unit.baseDmg * mech.mgDmgMult), age: 0, life: 1.6, smokeTimer: 0,
+      damage: Math.round(unit.baseDmg * mech.mgDmgMult), age: 0, life: 1.5, smokeTimer: 0,
     });
     addFlashLight(mx, my, mz, 1.0, 0.72, 0.28, 95, 2.5, 0.12);
     return;
@@ -3007,10 +3223,10 @@ function firePrimary() {
   if (unit.shotgunPellets) {
     // MS-18E Kampfer: High-Density 10-Pellet Shotgun Spread (+30% range)!
     const pellets = unit.shotgunPellets;
-    const life = unit.shotgunShortRange ? 0.47 : 0.72;
+    const life = unit.shotgunShortRange ? 0.41 : 0.62;
     for (let k = 0; k < pellets; k++) {
       const spreadA = exactAim + (k - (pellets - 1) * 0.5) * 0.064 + (Math.random() - 0.5) * 0.025;
-      const pSpd = 465 + (Math.random() - 0.5) * 45;
+      const pSpd = 540 + (Math.random() - 0.5) * 45;
       projectiles.push({
         type: 'bullet', friendly: true,
         x: mx, y: my, z: mz, vx: Math.cos(spreadA) * pSpd, vy: Math.sin(spreadA) * pSpd, vz,
@@ -3067,7 +3283,7 @@ function fireVulcan() {
   const speed=480/Math.max(1,Math.hypot(dx,dy,dz));
   const flat=Math.hypot(dx,dy)*speed;
   projectiles.push({type:'bullet',friendly:true,vulcan:true,x,y,z,
-    vx:flat*Math.cos(yaw),vy:flat*Math.sin(yaw),vz:dz*speed,damage:6,age:0,life:.95});
+    vx:flat*Math.cos(yaw),vy:flat*Math.sin(yaw),vz:dz*speed,damage:8,age:0,life:.95});
   addParticle({x,y,z,vx:0,vy:0,vz:0,size:10.5,sprite:16,rot:yaw,age:0,life:.05,r:1.0,g:0.94,b:0.12,alpha:1,emissive:true});
   addFlashLight(x,y,z,1.0,0.90,0.10,42,1.25,0.045);
   sfx.playAutocannon(true);
@@ -3110,7 +3326,7 @@ function fireScatteringBeam() {
     if (d <= range) {
       const angDiff = Math.abs(wrapAngle(Math.atan2(dy, dx) - mech.aimYaw));
       if (angDiff <= halfCone) {
-        damageTarget(t, 50, t.x, t.y, (t.z || 0) + 18);
+        damageTarget(t, 75, t.x, t.y, (t.z || 0) + 18);
         if (t.hp > 0) applyParalysis(t, false, 2.0);
       }
     }
@@ -3154,7 +3370,7 @@ function fireSturmFaust() {
         projectiles.push({
           type: 'bazooka_rocket', friendly: true,
           x: lx, y: ly, z: lz, vx: Math.cos(a) * rSpd, vy: Math.sin(a) * rSpd, vz,
-          damage: 215, age: 0, life: 1.5, smokeTimer: 0,
+          damage: 205, age: 0, life: 1.5, smokeTimer: 0,
         });
         addFlashLight(lx, ly, lz, 1.0, 0.72, 0.30, 85, 2.2, 0.12);
         addParticle({
@@ -3852,10 +4068,14 @@ function update(dt) {
   if (state.autoFireMg && mech.weapon !== 1 && !state.touchFire2 && !state.touchFire3 && mech.axeSwingTime <= 0 && (state.time - state.lastSkill23Time) >= 0.5) {
     mech.weapon = 1;
   }
+  const activeUnit = getActiveUnit();
+  const autoTarget = state.lockedTarget;
+  const autoRangeOk = !autoTarget || !activeUnit.shotgunShortRange ||
+    Math.hypot(autoTarget.x - mech.x, autoTarget.y - mech.y) <= 210 + (autoTarget.radius || 12);
   const autoPrimaryShouldFire = state.autoFireMg && mech.weapon === 1 &&
-    state.lockedTarget && state.lockedTarget.isEnemy && state.lockedTarget.hp > 0;
-  if((state.mouseDownR || state.touchSubHeld) && !playerIncap && getActiveUnit().vulcan) fireVulcan();
-  if (getActiveUnit().beam && mech.weapon===1) {
+    autoTarget && autoTarget.isEnemy && autoTarget.hp > 0 && autoRangeOk;
+  if((state.mouseDownR || state.touchSubHeld) && !playerIncap && activeUnit.vulcan) fireVulcan();
+  if (activeUnit.beam && mech.weapon===1) {
     if((state.beamClick || state.touchFire1 || autoPrimaryShouldFire) && !playerIncap && mech.fireCooldown<=0 && !mech.salvoTime) firePrimary();
   } else if ((state.mouseDownL || state.touchFire1 || state.touchFire2 || state.touchFire3 || autoPrimaryShouldFire) && !playerIncap) {
     if (mech.weapon === 1 && mech.fireCooldown <= 0 && (state.mouseDownL || state.touchFire1 || autoPrimaryShouldFire)) firePrimary();
@@ -3965,10 +4185,10 @@ function update(dt) {
         } else {
           t.strafeTimer -= dt;
           if (t.strafeTimer <= 0) { t.strafeTimer = 1.1 + Math.random() * 1.3; t.strafeDir = -t.strafeDir; }
-          const desiredDist = (t.type === 'boss_gouf' || t.type === 'boss_char') ? 110 : 140;
+          const desiredDist = (t.type === 'boss_gouf' || t.type === 'boss_char' || t.type === 'boss_kampfer') ? 105 : (t.type === 'boss_guncannon' ? 185 : 140);
           const radial = clamp((distP - desiredDist) / 65, -0.55, 1.0);
           const tangA = angToPlayer + Math.PI * 0.5 * t.strafeDir;
-          const spdCap = t.type === 'boss_char' ? 118 : (t.type === 'boss_ref_rx78' ? 104 : (t.isBoss ? 86 : 62));
+          const spdCap = t.bossSpd || (t.type === 'boss_char' ? 118 : (t.type === 'boss_ref_rx78' ? 104 : (t.isBoss ? 86 : 62)));
           t.vx = lerp(t.vx || 0, (Math.cos(angToPlayer) * radial + Math.cos(tangA) * 0.75) * spdCap, Math.min(1, dt * 6));
           t.vy = lerp(t.vy || 0, (Math.sin(angToPlayer) * radial + Math.sin(tangA) * 0.75) * spdCap, Math.min(1, dt * 6));
         }
@@ -3981,11 +4201,22 @@ function update(dt) {
         if (spd > 8) {
           t.legYaw = lerpAngle(t.legYaw, Math.atan2(t.vy, t.vx), Math.min(1, dt * 7.5));
           if (t.evadeTimer <= 0) {
-            t.stride += dt * (2.5 + spd * 0.032);
-            const eStepIdx = Math.floor((t.stride - Math.PI * 0.5) / Math.PI);
-            if (eStepIdx !== t.lastStepIndex) {
-              t.lastStepIndex = eStepIdx;
-              triggerMsFootstep(t, false, (eStepIdx % 2 === 0) ? 1 : -1, false);
+            if (t.hoverGlide) {
+              if (Math.random() < 0.35) {
+                addParticle({
+                  x: t.x + (Math.random() - 0.5) * 12, y: t.y + (Math.random() - 0.5) * 12, z: t.z + 2,
+                  vx: -t.vx * 0.2, vy: -t.vy * 0.2, vz: 9 + Math.random() * 8,
+                  drag: 2.8, size: 9 + Math.random() * 4, growRate: 10, sprite: 22, age: 0, life: 0.32,
+                  r: 0.85, g: 0.88, b: 0.94, alpha: 0.52,
+                });
+              }
+            } else {
+              t.stride += dt * (2.5 + spd * 0.032);
+              const eStepIdx = Math.floor((t.stride - Math.PI * 0.5) / Math.PI);
+              if (eStepIdx !== t.lastStepIndex) {
+                t.lastStepIndex = eStepIdx;
+                triggerMsFootstep(t, false, (eStepIdx % 2 === 0) ? 1 : -1, false);
+              }
             }
           }
         }
@@ -4018,13 +4249,19 @@ function update(dt) {
       }
 
       t.fireCd -= dt;
-      if (t.fireCd <= 0 && distP < 400 && !(t.slashTime > 0)) {
-        if (t.type === 'boss_ref_rx78') {
-          t.fireCd = 1.15 + Math.random() * 0.55;
+      if (t.fireCd <= 0 && distP < 410 && !(t.slashTime > 0)) {
+        if (t.type === 'boss_ref_rx78' || t.type === 'boss_guncannon') {
+          t.fireCd = (t.type === 'boss_ref_rx78' ? 1.35 : 1.55) + Math.random() * 0.55;
+          t.burstLeft = 1;
+        } else if (t.type === 'boss_dom') {
+          t.fireCd = 1.65 + Math.random() * 0.65;
+          t.burstLeft = 1;
+        } else if (t.type === 'boss_kampfer') {
+          t.fireCd = 1.30 + Math.random() * 0.55;
           t.burstLeft = 1;
         } else {
-          t.fireCd = t.isMegaBoss ? (1.05 + Math.random() * 0.6) : (t.isBoss ? (1.35 + Math.random() * 0.8) : (1.65 + Math.random() * 1.1));
-          t.burstLeft = t.type === 'boss_gouf' ? 9 : (t.type === 'boss_char' ? 7 : 5);
+          t.fireCd = t.isMegaBoss ? (1.15 + Math.random() * 0.55) : (t.isBoss ? (1.35 + Math.random() * 0.75) : (1.65 + Math.random() * 1.1));
+          t.burstLeft = t.type === 'boss_gouf' ? 7 : (t.type === 'boss_char' ? 6 : 5);
         }
         t.burstCd = 0;
       }
@@ -4032,31 +4269,59 @@ function update(dt) {
         t.burstCd -= dt;
         if (t.burstCd <= 0) {
           t.burstLeft--;
-          t.burstCd = t.type === 'boss_gouf' ? 0.068 : (t.type === 'boss_char' ? 0.075 : 0.105);
+          t.burstCd = t.type === 'boss_gouf' ? 0.082 : (t.type === 'boss_char' ? 0.088 : (t.type === 'boss_gundam' ? 0.112 : 0.105));
           t.gatlingRecoil = 1.0;
-          const a = t.aimYaw + (Math.random() - 0.5) * (t.type === 'boss_ref_rx78' ? 0.025 : 0.065);
+          const a = t.aimYaw + (Math.random() - 0.5) * ((t.type === 'boss_ref_rx78' || t.type === 'boss_guncannon') ? 0.025 : 0.055);
           const useMuz = Number.isFinite(t.muzzlePos?.x);
           const fx = useMuz ? t.muzzlePos.x : (t.x + Math.cos(a) * 16);
           const fy = useMuz ? t.muzzlePos.y : (t.y + Math.sin(a) * 16);
           const fz = useMuz ? t.muzzlePos.z : (t.z + 21);
-          if (t.type === 'boss_ref_rx78') {
-            const bSpd = 1450;
-            const dz = clamp((mech.z + 18 - fz) / Math.max(0.08, distP / bSpd), -180, 180);
+          if (t.type === 'boss_ref_rx78' || t.type === 'boss_guncannon') {
+            // Player-equivalent Beam Rifle (nerfed speed 680/620 so clearly dodgeable!)
+            const bSpd = t.type === 'boss_ref_rx78' ? 680 : 620;
+            const dz = clamp((mech.z + 18 - fz) / Math.max(0.08, distP / bSpd), -160, 160);
             projectiles.push({
-              type: 'enemy_beam', friendly: false, damage: 36,
-              beam: { length: 155, range: 640, speed: bSpd, width: 2.0 },
+              type: 'enemy_beam', friendly: false, damage: t.type === 'boss_ref_rx78' ? 30 : 26,
+              beam: { length: 88, range: 560, speed: bSpd, width: 1.9 },
               x: fx, y: fy, z: fz, vx: Math.cos(a) * bSpd, vy: Math.sin(a) * bSpd, vz: dz,
-              age: 0, life: 0.7,
+              age: 0, life: 1.15,
             });
-            addFlashLight(fx, fy, fz, 1.0, 0.38, 0.78, 80, 2.2, 0.10);
+            addFlashLight(fx, fy, fz, 1.0, 0.38, 0.78, 86, 2.4, 0.14);
+            addParticle({
+              x: fx, y: fy, z: fz, vx: 0, vy: 0, vz: 0, size: 15, sprite: 16, rot: a,
+              age: 0, life: 0.09, r: 1.0, g: 0.36, b: 0.72, alpha: 1, emissive: true,
+            });
             sfx.playBeam(true);
-          } else {
-            const spd = t.isBoss ? 315 : 275;
+          } else if (t.type === 'boss_dom') {
+            // Player-equivalent MS-09 Dom 360mm Giant Bazooka (real smoke-trail explosive rocket!)
+            const rSpd = 315;
             projectiles.push({
-              type: 'enemy_bolt', friendly: false, damage: t.isBoss ? 20 : 18,
+              type: 'bazooka_rocket', friendly: false, damage: 34, smokeTimer: 0,
+              x: fx, y: fy, z: fz, vx: Math.cos(a) * rSpd, vy: Math.sin(a) * rSpd,
+              vz: clamp((mech.z + 16 - fz) / Math.max(0.08, distP / rSpd), -85, 85), age: 0, life: 1.7,
+            });
+            addFlashLight(fx, fy, fz, 1.0, 0.72, 0.3, 88, 2.3, 0.12);
+            sfx.playMetalSlugExplosion(false);
+          } else if (t.type === 'boss_kampfer') {
+            // Player-equivalent MS-18E Kampfer Shotgun (nerfed to 6 pellets, faster punchy spread!)
+            for (let k = 0; k < 6; k++) {
+              const sa = a + (k - 2.5) * 0.072;
+              const pSpd = 350 + (k % 2) * 24;
+              projectiles.push({
+                type: 'enemy_bolt', friendly: false, damage: 11, lit: (k % 2 === 0),
+                x: fx, y: fy, z: fz, vx: Math.cos(sa) * pSpd, vy: Math.sin(sa) * pSpd,
+                vz: clamp((mech.z + 16 - fz) / Math.max(0.08, distP / pSpd), -85, 85), age: 0, life: 0.88,
+              });
+            }
+            addFlashLight(fx, fy, fz, 1.0, 0.82, 0.4, 85, 2.1, 0.08);
+            sfx.playAutocannon();
+          } else {
+            const spd = t.isBoss ? 345 : 275;
+            projectiles.push({
+              type: 'enemy_bolt', friendly: false, damage: t.isBoss ? 19 : 18,
               lit: (t.burstLeft % 2 === 0),
               x: fx, y: fy, z: fz, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-              vz: clamp((mech.z + 18 - fz) / Math.max(0.08, distP / spd), -85, 85), age: 0, life: 1.6,
+              vz: clamp((mech.z + 18 - fz) / Math.max(0.08, distP / spd), -85, 85), age: 0, life: 1.5,
             });
             addParticle({
               x: fx, y: fy, z: fz, vx: 0, vy: 0, vz: 0, size: t.type === 'boss_gouf' ? 15 : 12, sprite: Math.random() < 0.5 ? 16 : 17, rot: Math.random() * 6.28,
@@ -4067,44 +4332,74 @@ function update(dt) {
         }
       }
 
-      // Boss Special Heavy Attack (Normal Bosses + Mega-Bosses RX-78-2 & MS-06R Char!)
+      // Boss Special Heavy & Sub-Weapons (ALL A/B Bosses now use nerfed player-equivalent arsenals!)
       if (t.isBoss) {
-        t.cannonTime=Math.max(0,(t.cannonTime||0)-dt);
+        t.cannonTime = Math.max(0, (t.cannonTime || 0) - dt);
         t.heavyCd -= dt;
-        if (t.heavyCd <= 0 && distP < 400) {
-          t.heavyCd = t.isMegaBoss ? (2.5 + Math.random() * 1.1) : (3.2 + Math.random() * 1.4);
+        if (t.heavyCd <= 0 && distP < 420) {
+          t.heavyCd = t.isMegaBoss ? (2.6 + Math.random() * 1.1) : (3.3 + Math.random() * 1.3);
           let fx = t.x + Math.cos(t.aimYaw) * 20, fy = t.y + Math.sin(t.aimYaw) * 20, fz = t.z + 22;
+          const launchEnemyMissiles = (count, dmg, zLaunch) => {
+            for (let mi = 0; mi < count; mi++) {
+              const fan = (mi - (count - 1) * 0.5) * 0.38;
+              const initA = t.aimYaw + fan;
+              projectiles.push({
+                type: 'missile', friendly: false, damage: dmg, smokeTimer: 0,
+                x: t.x + Math.cos(initA) * 12, y: t.y + Math.sin(initA) * 12, z: t.z + zLaunch + (mi % 2) * 3,
+                vx: Math.cos(initA) * 110, vy: Math.sin(initA) * 110, vz: 85 + (mi % 2) * 18,
+                tx: mech.x, ty: mech.y, tz: mech.z + 20, age: 0, life: 2.3,
+              });
+            }
+            sfx.playMissileLaunch();
+          };
+
           if (t.type === 'boss_gundam') {
-            t.cannonTime=.65;
-            t.gatlingRecoil=1.4;
-            const gMuz = heroModels.gundam?.inspection ? pose('gundam', heroModels.gundam.inspection.bones, enemyMotion(t)).muzzle : null;
-            if (gMuz) [fx, fy, fz] = gMuz;
-            const spd = 330;
-            projectiles.push({
-              type: 'tank_shell', friendly: false, damage: 46,
-              x: fx, y: fy, z: fz, vx: Math.cos(t.aimYaw) * spd, vy: Math.sin(t.aimYaw) * spd,
-              vz: clamp((mech.z + 14 - fz) / Math.max(0.08, distP / spd), -75, 75), age: 0, life: 1.8,
-            });
-            addFlashLight(fx, fy, fz, 1.0, 0.8, 0.35, 90, 2.5, 0.14);
-          } else if (t.type === 'boss_ref_rx78') {
-            // RX-78-2 Mega-Boss: Beam Saber Dash Cleave at close-mid range, or double high-power Beam Rifle burst!
-            if (distP < 170) {
-              t.vx = Math.cos(angToPlayer) * 335;
-              t.vy = Math.sin(angToPlayer) * 335;
-              t.evadeTimer = 0.28;
-              t.slashStep = 0;
-              t.slashDur = strikes[0].duration * 1.3;
-              t.slashTime = t.slashDur;
-              t.slashHitDone = false;
-              t.burstLeft = 0;
+            // RX-79[G] Ground Gundam: 180mm Piercing Cannon (asr_slug) OR 3-Missile Homing Salvo OR close Beam Saber!
+            if (distP < 120 && Math.random() < 0.45) {
+              t.vx = Math.cos(angToPlayer) * 290; t.vy = Math.sin(angToPlayer) * 290;
+              t.evadeTimer = 0.26; t.slashStep = 0; t.slashDur = strikes[0].duration * 1.38;
+              t.slashTime = t.slashDur; t.slashHitDone = false; t.burstLeft = 0;
               sfx.playQuickBoost();
+            } else if (Math.random() < 0.58) {
+              t.cannonTime = 0.68; t.gatlingRecoil = 1.4;
+              const gMuz = heroModels.gundam?.inspection ? pose('gundam', heroModels.gundam.inspection.bones, enemyMotion(t)).muzzle : null;
+              if (gMuz) [fx, fy, fz] = gMuz;
+              const spd = 560; // Balanced high-speed 180mm piercing cannon slug (player is 980)
+              projectiles.push({
+                type: 'asr_slug', friendly: false, damage: 36, trailTimer: 0,
+                x: fx, y: fy, z: fz, vx: Math.cos(t.aimYaw) * spd, vy: Math.sin(t.aimYaw) * spd,
+                vz: clamp((mech.z + 16 - fz) / Math.max(0.06, distP / spd), -120, 120), age: 0, life: 1.4,
+              });
+              addFlashLight(fx, fy, fz, 1.0, 0.9, 0.52, 115, 3.0, 0.15);
+              sfx.playMetalSlugExplosion(false);
+            } else {
+              launchEnemyMissiles(3, 20, 24);
+            }
+          } else if (t.type === 'boss_ref_rx78') {
+            // RX-78-2 Mega-Boss: Beam Saber Dash Cleave OR Federation Hyper Bazooka OR 60mm Head Vulcan Sweep!
+            if (distP < 165) {
+              t.vx = Math.cos(angToPlayer) * 335; t.vy = Math.sin(angToPlayer) * 335;
+              t.evadeTimer = 0.28; t.slashStep = 0; t.slashDur = strikes[0].duration * 1.3;
+              t.slashTime = t.slashDur; t.slashHitDone = false; t.burstLeft = 0;
+              sfx.playQuickBoost();
+            } else if (Math.random() < 0.55) {
+              // Player-equivalent Federation Hyper Bazooka (bazooka_rocket with smoke trail!)
+              t.cannonTime = 0.65; t.gatlingRecoil = 1.4;
+              const spd = 345;
+              projectiles.push({
+                type: 'bazooka_rocket', friendly: false, damage: 38, smokeTimer: 0,
+                x: fx, y: fy, z: fz + 4, vx: Math.cos(t.aimYaw) * spd, vy: Math.sin(t.aimYaw) * spd,
+                vz: clamp((mech.z + 16 - (fz + 4)) / Math.max(0.08, distP / spd), -85, 85), age: 0, life: 1.8,
+              });
+              addFlashLight(fx, fy, fz + 4, 1.0, 0.72, 0.3, 100, 2.6, 0.14);
+              sfx.playMetalSlugExplosion(false);
             } else {
               // 60mm Head Vulcan sweeping burst!
-              for (let v = 0; v < 5; v++) {
-                const va = t.aimYaw + (v - 2) * 0.055;
-                const vSpd = 420;
+              for (let v = 0; v < 6; v++) {
+                const va = t.aimYaw + (v - 2.5) * 0.052;
+                const vSpd = 410;
                 projectiles.push({
-                  type: 'vulcan', friendly: false, vulcan: true, damage: 12,
+                  type: 'vulcan', friendly: false, vulcan: true, damage: 9,
                   x: t.x + Math.cos(va) * 14, y: t.y + Math.sin(va) * 14, z: t.z + 34,
                   vx: Math.cos(va) * vSpd, vy: Math.sin(va) * vSpd,
                   vz: clamp((mech.z + 18 - (t.z + 34)) / Math.max(0.08, distP / vSpd), -90, 90),
@@ -4114,39 +4409,109 @@ function update(dt) {
               sfx.playAutocannon(true);
             }
           } else if (t.type === 'boss_char') {
-            // MS-06R Char Mega-Boss: Close-range Red Comet Heat Hawk Rush OR 280mm Bazooka + Shoulder Shield Missile Salvo!
+            // MS-06R Char Mega-Boss: Red Comet Heat Hawk Rush OR 280mm Zaku Bazooka + 3 Homing Shield Missiles!
             if (distP < 155) {
-              t.vx = Math.cos(angToPlayer) * 360;
-              t.vy = Math.sin(angToPlayer) * 360;
-              t.evadeTimer = 0.28;
-              t.slashStep = 0;
-              t.slashDur = strikes[0].duration * 1.25;
-              t.slashTime = t.slashDur;
-              t.slashHitDone = false;
-              t.burstLeft = 0;
+              t.vx = Math.cos(angToPlayer) * 360; t.vy = Math.sin(angToPlayer) * 360;
+              t.evadeTimer = 0.28; t.slashStep = 0; t.slashDur = strikes[0].duration * 1.25;
+              t.slashTime = t.slashDur; t.slashHitDone = false; t.burstLeft = 0;
               sfx.playQuickBoost();
             } else {
-              t.cannonTime = 0.65;
-              t.gatlingRecoil = 1.4;
-              const spd = 330;
+              t.cannonTime = 0.65; t.gatlingRecoil = 1.4;
+              const spd = 350;
               projectiles.push({
-                type: 'tank_shell', friendly: false, damage: 50,
-                x: fx, y: fy, z: fz, vx: Math.cos(t.aimYaw) * spd, vy: Math.sin(t.aimYaw) * spd,
-                vz: clamp((mech.z + 14 - fz) / Math.max(0.08, distP / spd), -75, 75), age: 0, life: 1.8,
+                type: 'bazooka_rocket', friendly: false, damage: 40, smokeTimer: 0,
+                x: fx, y: fy, z: fz + 4, vx: Math.cos(t.aimYaw) * spd, vy: Math.sin(t.aimYaw) * spd,
+                vz: clamp((mech.z + 16 - (fz + 4)) / Math.max(0.08, distP / spd), -85, 85), age: 0, life: 1.8,
               });
-              // Shoulder Shield 5-Tube Pod Salvo (3 spread rockets)
-              for (const off of [-0.18, 0, 0.18]) {
-                const ma = t.aimYaw + off;
-                const mSpd = 265;
+              addFlashLight(fx, fy, fz + 4, 1.0, 0.58, 0.25, 105, 2.7, 0.14);
+              sfx.playMetalSlugExplosion(false);
+              // Shoulder Shield 5-Tube Pod Homing Salvo (nerfed to 3 curved homing missiles!)
+              launchEnemyMissiles(3, 20, 28);
+            }
+          } else if (t.type === 'boss_guncannon') {
+            // RX-77-2 Guncannon Boss: Close Power Punch OR Twin 240mm Shoulder Cannons (bazooka_rocket x2) OR 60mm Vulcan!
+            if (distP < 105) {
+              t.vx = Math.cos(angToPlayer) * 260; t.vy = Math.sin(angToPlayer) * 260;
+              t.evadeTimer = 0.24; t.slashStep = 0; t.slashDur = strikes[0].duration * 1.4;
+              t.slashTime = t.slashDur; t.slashHitDone = false; t.burstLeft = 0;
+            } else if (Math.random() < 0.70) {
+              t.cannonTime = 0.65; t.gatlingRecoil = 1.4;
+              const spd = 365;
+              const perpX = -Math.sin(t.aimYaw), perpY = Math.cos(t.aimYaw);
+              for (const side of [-1, 1]) {
+                const sx2 = t.x + Math.cos(t.aimYaw) * 16 + perpX * 5.2 * side;
+                const sy2 = t.y + Math.sin(t.aimYaw) * 16 + perpY * 5.2 * side;
                 projectiles.push({
-                  type: 'enemy_bolt', friendly: false, damage: 22, lit: true,
-                  x: t.x + Math.cos(ma) * 14, y: t.y + Math.sin(ma) * 14, z: t.z + 28,
-                  vx: Math.cos(ma) * mSpd, vy: Math.sin(ma) * mSpd,
-                  vz: clamp((mech.z + 16 - (t.z + 28)) / Math.max(0.08, distP / mSpd), -75, 75),
-                  age: 0, life: 1.6,
+                  type: 'bazooka_rocket', friendly: false, damage: 28, smokeTimer: 0,
+                  x: sx2, y: sy2, z: t.z + 32, vx: Math.cos(t.aimYaw) * spd, vy: Math.sin(t.aimYaw) * spd,
+                  vz: clamp((mech.z + 14 - (t.z + 32)) / Math.max(0.08, distP / spd), -85, 85), age: 0, life: 1.8,
                 });
               }
-              addFlashLight(fx, fy, fz, 1.0, 0.55, 0.25, 95, 2.5, 0.14);
+              addFlashLight(fx, fy, t.z + 32, 1.0, 0.8, 0.35, 95, 2.6, 0.15);
+              sfx.playMetalSlugExplosion(false);
+            } else {
+              for (let v = 0; v < 5; v++) {
+                const va = t.aimYaw + (v - 2) * 0.055;
+                const vSpd = 395;
+                projectiles.push({
+                  type: 'vulcan', friendly: false, vulcan: true, damage: 8,
+                  x: t.x + Math.cos(va) * 14, y: t.y + Math.sin(va) * 14, z: t.z + 34,
+                  vx: Math.cos(va) * vSpd, vy: Math.sin(va) * vSpd,
+                  vz: clamp((mech.z + 18 - (t.z + 34)) / Math.max(0.08, distP / vSpd), -90, 90),
+                  age: 0, life: 0.9,
+                });
+              }
+              sfx.playAutocannon(true);
+            }
+          } else if (t.type === 'boss_dom') {
+            // MS-09 Dom Boss: Close-mid 130° Chest Scattering Beam Flash OR Heat Saber Dash Slash!
+            if (distP < 150 && Math.random() < 0.55) {
+              const ox = t.x + Math.cos(t.aimYaw) * 10, oy = t.y + Math.sin(t.aimYaw) * 10, oz = t.z + 24;
+              sfx.playBeam(true);
+              addFlashLight(ox, oy, oz, 1.0, 0.94, 0.45, 150, 3.6, 0.26);
+              const halfCone = (65 * Math.PI) / 180;
+              for (let k = 0; k < 14; k++) {
+                const ang = t.aimYaw + (k / 13 - 0.5) * (halfCone * 2);
+                const spd = 270 + (k % 3) * 45;
+                addParticle({
+                  x: ox, y: oy, z: oz, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, vz: 0,
+                  drag: 1.6, size: 12, growRate: 14, sprite: 16, rot: ang, age: 0, life: 0.34,
+                  r: 1.0, g: 0.95, b: 0.48, alpha: 0.95, emissive: true,
+                });
+              }
+              const angDiff = Math.abs(wrapAngle(angToPlayer - t.aimYaw));
+              if (distP <= 130 && angDiff <= halfCone) {
+                damagePlayer(18, mech.x, mech.y, mech.z + 18);
+                applyParalysis(mech, true, 1.15);
+              }
+            } else {
+              t.vx = Math.cos(angToPlayer) * 320; t.vy = Math.sin(angToPlayer) * 320;
+              t.evadeTimer = 0.28; t.slashStep = 0; t.slashDur = strikes[0].duration * 1.4;
+              t.slashTime = t.slashDur; t.slashHitDone = false; t.burstLeft = 0;
+              sfx.playQuickBoost();
+            }
+          } else if (t.type === 'boss_kampfer') {
+            // MS-18E Kampfer Boss: Beam Saber Rush OR Twin Shoulder Bazooka OR Twin Sturm Fausts!
+            if (distP < 155) {
+              t.vx = Math.cos(angToPlayer) * 350; t.vy = Math.sin(angToPlayer) * 350;
+              t.evadeTimer = 0.28; t.slashStep = 0; t.slashDur = strikes[0].duration * 1.28;
+              t.slashTime = t.slashDur; t.slashHitDone = false; t.burstLeft = 0;
+              sfx.playQuickBoost();
+            } else {
+              t.cannonTime = 0.65; t.gatlingRecoil = 1.4;
+              const spd = 345;
+              const perpX = -Math.sin(t.aimYaw), perpY = Math.cos(t.aimYaw);
+              for (const side of [-1, 1]) {
+                const sx2 = t.x + Math.cos(t.aimYaw) * 16 + perpX * 9.5 * side;
+                const sy2 = t.y + Math.sin(t.aimYaw) * 16 + perpY * 9.5 * side;
+                projectiles.push({
+                  type: 'bazooka_rocket', friendly: false, damage: 26, smokeTimer: 0,
+                  x: sx2, y: sy2, z: t.z + 26, vx: Math.cos(t.aimYaw) * spd, vy: Math.sin(t.aimYaw) * spd,
+                  vz: clamp((mech.z + 14 - (t.z + 26)) / Math.max(0.08, distP / spd), -80, 80), age: 0, life: 1.8,
+                });
+              }
+              addFlashLight(fx, fy, t.z + 26, 1.0, 0.72, 0.3, 95, 2.5, 0.14);
+              sfx.playMetalSlugExplosion(false);
             }
           } else {
             // Gouf Custom: Mid-range Heat Rod Grapple (pull + 2s paralysis) or Heat Sword Rush Cleave!
@@ -4271,7 +4636,7 @@ function update(dt) {
         w.pullGoalX = clamp(c.x + Math.cos(angFromCaster) * stopD, 185, WORLD_W - 185);
         w.pullGoalY = clamp(c.y + Math.sin(angFromCaster) * stopD, 185, WORLD_H - 185);
         if (w.friendly) {
-          damageTarget(caught, Math.round(55 * mech.axeDmgMult), caught.x, caught.y, (caught.z || 0) + 16, 0, w.aim);
+          damageTarget(caught, Math.round(85 * mech.axeDmgMult), caught.x, caught.y, (caught.z || 0) + 16, 0, w.aim);
           if (caught.hp > 0) applyParalysis(caught, false, WHIP_PARALYSIS_DUR);
         } else {
           damagePlayer(18, mech.x, mech.y, mech.z + 18);
@@ -4329,15 +4694,20 @@ function update(dt) {
     let reachedGoal = false;
     if (p.type === 'missile') {
       let gx = p.tx, gy = p.ty, gz = p.tz;
-      if (p.targetRef && p.targetRef.hp > 0) { gx = p.targetRef.x; gy = p.targetRef.y; gz = p.targetRef.z + p.targetRef.height * 0.45; }
+      if (p.friendly) {
+        if (p.targetRef && p.targetRef.hp > 0) { gx = p.targetRef.x; gy = p.targetRef.y; gz = p.targetRef.z + p.targetRef.height * 0.45; }
+      } else {
+        gx = mech.x; gy = mech.y; gz = mech.z + 20;
+      }
       const dx = gx - p.x, dy = gy - p.y, dz = gz - p.z;
       const dist = Math.hypot(dx, dy, dz) || 1;
-      if (dist < 10 && p.age > 0.16) reachedGoal = true;
+      if (dist < (p.friendly ? 10 : 14) && p.age > 0.16) reachedGoal = true;
       else {
-        const turnRate = p.age < 0.16 ? 2.4 : 11.5;
-        p.vx = lerp(p.vx, (dx / dist) * 340, Math.min(1, dt * turnRate));
-        p.vy = lerp(p.vy, (dy / dist) * 340, Math.min(1, dt * turnRate));
-        p.vz = lerp(p.vz, (dz / dist) * 340, Math.min(1, dt * turnRate));
+        const mSpd = p.friendly ? 340 : 245;
+        const turnRate = p.friendly ? (p.age < 0.16 ? 2.4 : 11.5) : (p.age < 0.20 ? 1.8 : 4.8);
+        p.vx = lerp(p.vx, (dx / dist) * mSpd, Math.min(1, dt * turnRate));
+        p.vy = lerp(p.vy, (dy / dist) * mSpd, Math.min(1, dt * turnRate));
+        p.vz = lerp(p.vz, (dz / dist) * mSpd, Math.min(1, dt * turnRate));
       }
       p.smokeTimer -= dt;
       if (p.smokeTimer <= 0) {
@@ -4474,9 +4844,12 @@ function update(dt) {
       }
     } else if (!hit && !p.friendly) {
       const dxy = Math.hypot(p.x - mech.x, p.y - mech.y);
-      if (dxy < 13 && p.z >= mech.z && p.z <= mech.z + 40) {
+      const hitRad = p.type === 'bazooka_rocket' ? 16 : (p.type === 'asr_slug' ? 15 : 13);
+      if (dxy < hitRad && p.z >= mech.z && p.z <= mech.z + 40) {
         damagePlayer(p.damage || 18, p.x, p.y, p.z);
-        if (p.type === 'tank_shell') spawnMetalSlugExplosion(p.x, p.y, p.z, false);
+        if (p.type === 'tank_shell' || p.type === 'bazooka_rocket' || p.type === 'asr_slug' || p.type === 'missile') {
+          spawnMetalSlugExplosion(p.x, p.y, p.z, p.type === 'bazooka_rocket');
+        }
         hit = true;
       }
     }
@@ -4486,20 +4859,28 @@ function update(dt) {
       const iz = Math.max(1, p.z);
       if (p.type === 'bazooka_rocket') {
         spawnMetalSlugExplosion(p.x, p.y, iz, true);
-        delayedBlasts.push({ delay: 0.11, fn: () => spawnMetalSlugExplosion(p.x + (Math.random() - 0.5) * 16, p.y + (Math.random() - 0.5) * 16, iz + 6, true) });
-        for (const t of destructibles) {
-          if (t.hp > 0 && Math.hypot(t.x - p.x, t.y - p.y) < 84) damageTarget(t, 220, t.x, t.y, t.z + 10, 130, Math.atan2(t.y - p.y, t.x - p.x));
+        if (p.friendly) {
+          delayedBlasts.push({ delay: 0.11, fn: () => spawnMetalSlugExplosion(p.x + (Math.random() - 0.5) * 16, p.y + (Math.random() - 0.5) * 16, iz + 6, true) });
+          for (const t of destructibles) {
+            if (t.hp > 0 && Math.hypot(t.x - p.x, t.y - p.y) < 84) damageTarget(t, 220, t.x, t.y, t.z + 10, 130, Math.atan2(t.y - p.y, t.x - p.x));
+          }
+        } else if (Math.hypot(mech.x - p.x, mech.y - p.y) < 52) {
+          damagePlayer(Math.round((p.damage || 34) * 0.65), p.x, p.y, iz);
         }
       } else if (p.type === 'asr_slug' || p.type === 'missile' || p.type === 'tank_shell') {
         spawnMetalSlugExplosion(p.x, p.y, iz, false);
         if (p.type === 'missile') {
-          let directTarget = null;
-          if (reachedGoal && p.targetRef && p.targetRef.hp > 0 && Math.hypot(p.targetRef.x - p.x, p.targetRef.y - p.y) < p.targetRef.radius + 22) {
-            directTarget = p.targetRef;
-            damageTarget(directTarget, p.damage || 75, p.x, p.y, iz, 65, Math.atan2(p.vy, p.vx));
-          }
-          for (const t of destructibles) {
-            if (t !== directTarget && t.hp > 0 && Math.hypot(t.x - p.x, t.y - p.y) < 38) damageTarget(t, 45, t.x, t.y, t.z + 8);
+          if (p.friendly) {
+            let directTarget = null;
+            if (reachedGoal && p.targetRef && p.targetRef.hp > 0 && Math.hypot(p.targetRef.x - p.x, p.targetRef.y - p.y) < p.targetRef.radius + 22) {
+              directTarget = p.targetRef;
+              damageTarget(directTarget, p.damage || 75, p.x, p.y, iz, 65, Math.atan2(p.vy, p.vx));
+            }
+            for (const t of destructibles) {
+              if (t !== directTarget && t.hp > 0 && Math.hypot(t.x - p.x, t.y - p.y) < 38) damageTarget(t, 45, t.x, t.y, t.z + 8);
+            }
+          } else if (Math.hypot(mech.x - p.x, mech.y - p.y) < 30) {
+            damagePlayer(p.damage || 20, p.x, p.y, iz);
           }
         }
       } else if (iz <= 2 && cityMap.isWater(p.x, p.y)) {
@@ -5180,15 +5561,15 @@ function buildRenderFrame() {
       renderParticles.push({ x: p.x, y: p.y, z: p.z + 0.15, size: 5.4, scaleY: 0.85, sprite: 18, rot, r: 1.0, g: 1.0, b: 0.62, alpha: 1, emissive: true });
       if (p.lit) lights.push({ x: p.x, y: p.y, z: p.z, r: 1.0, g: 0.86, b: 0.12, radius: 30, intensity: 0.75 });
     } else if (p.type === 'bazooka_rocket') {
-      renderParticles.push({ x: p.x, y: p.y, z: p.z, size: 15.5, scaleY: 0.56, sprite: 19, rot, r: 1.0, g: 0.84, b: 0.22, alpha: 1, emissive: true });
-      lights.push({ x: p.x, y: p.y, z: p.z, r: 1.0, g: 0.62, b: 0.14, radius: 72, intensity: 1.9 });
+      renderParticles.push({ x: p.x, y: p.y, z: p.z, size: 15.5, scaleY: 0.56, sprite: 19, rot, r: 1.0, g: p.friendly ? 0.84 : 0.42, b: p.friendly ? 0.22 : 0.14, alpha: 1, emissive: true });
+      lights.push({ x: p.x, y: p.y, z: p.z, r: 1.0, g: p.friendly ? 0.62 : 0.34, b: 0.14, radius: 72, intensity: 1.9 });
     } else if (p.type === 'asr_slug') {
-      renderParticles.push({ x: p.x, y: p.y, z: p.z, size: 17.0, scaleY: 0.88, sprite: 18, rot, r: 1.0, g: 0.92, b: 0.05, alpha: 1, emissive: true });
-      renderParticles.push({ x: p.x, y: p.y, z: p.z + 0.15, size: 10.0, scaleY: 0.72, sprite: 18, rot, r: 1.0, g: 1.0, b: 0.78, alpha: 1, emissive: true });
-      lights.push({ x: p.x, y: p.y, z: p.z, r: 1.0, g: 0.88, b: 0.25, radius: 64, intensity: 1.55 });
+      renderParticles.push({ x: p.x, y: p.y, z: p.z, size: 17.0, scaleY: 0.88, sprite: 18, rot, r: 1.0, g: p.friendly ? 0.92 : 0.38, b: p.friendly ? 0.05 : 0.08, alpha: 1, emissive: true });
+      renderParticles.push({ x: p.x, y: p.y, z: p.z + 0.15, size: 10.0, scaleY: 0.72, sprite: 18, rot, r: 1.0, g: p.friendly ? 1.0 : 0.85, b: p.friendly ? 0.78 : 0.32, alpha: 1, emissive: true });
+      lights.push({ x: p.x, y: p.y, z: p.z, r: 1.0, g: p.friendly ? 0.88 : 0.45, b: 0.22, radius: 64, intensity: 1.55 });
     } else if (p.type === 'missile') {
-      renderParticles.push({ x: p.x, y: p.y, z: p.z, size: 11.5, scaleY: 0.56, sprite: 19, rot, r: 1.0, g: 0.86, b: 0.35, alpha: 1, emissive: true });
-      lights.push({ x: p.x, y: p.y, z: p.z, r: 1.0, g: 0.65, b: 0.20, radius: 44, intensity: 1.0 });
+      renderParticles.push({ x: p.x, y: p.y, z: p.z, size: 11.5, scaleY: 0.56, sprite: 19, rot, r: 1.0, g: p.friendly ? 0.86 : 0.38, b: p.friendly ? 0.35 : 0.15, alpha: 1, emissive: true });
+      lights.push({ x: p.x, y: p.y, z: p.z, r: 1.0, g: p.friendly ? 0.65 : 0.35, b: 0.18, radius: 44, intensity: 1.0 });
     } else if (p.type === 'tank_shell') {
       // High-saturation vivid orange-red shell football + hot yellow center glint
       renderParticles.push({ x: p.x, y: p.y, z: p.z, size: 13.5, scaleY: 1.0, sprite: 18, rot, r: 1.0, g: 0.22, b: 0.02, alpha: 1, emissive: true });
@@ -5522,9 +5903,9 @@ function drawHud(frame) {
     const locked = !!state.lockedTarget;
     const boostRatio = mech.boost / mech.maxBoost;
     const misReady = 1.0 - clamp(mech.missileCooldown / Math.max(0.1, mech.missileMaxCd), 0, 1);
-    const rScale = isTouchUiEnabled() ? 1.0 : 3.0;
+    const rScale = isTouchUiEnabled() ? 1.0 : (3.0 * Math.max(0.75, rawViewScale));
     const ringR = Math.round(26 * rScale);
-    const crossScale = isTouchUiEnabled() ? 1.0 : 1.75;
+    const crossScale = isTouchUiEnabled() ? 1.0 : (1.75 * Math.max(0.75, rawViewScale));
 
     const isMelee = mech.weapon === 2;
     const meleeLit = isMelee && inMeleeRange;
@@ -5670,8 +6051,8 @@ function drawHud(frame) {
     ctx.fillText(tag, sx + r + 12, sy + 2);
   }
 
-  // Screen-Space HUD Chrome: Scale cleanly with viewport so Phone/Tablet NEVER overflows or collides!
-  const hudScale = clamp(Math.min(viewCssW / 1280, viewCssH / 720), 0.42, 1.15);
+  // Screen-Space HUD Chrome: Resolution-independent scaling (identical proportions from Phone -> 720p -> 1080p -> 2K -> 4K!)
+  const hudScale = uiScale;
   const hudW = viewCssW / hudScale;
   const hudH = viewCssH / hudScale;
   ctx.save();
@@ -5693,28 +6074,38 @@ function drawHud(frame) {
   ctx.fillText(t('hud.total', { total: state.totalKills }), wBoxX + wBoxW - 12, 32);
   ctx.textAlign = 'left';
 
-  if (state.activeBoss && state.activeBoss.hp > 0) {
-    const b = state.activeBoss;
-    const bw = 400, bh = 46;
+  const livingBosses = getLivingBosses();
+  let bossHudBottomY = 50;
+  if (livingBosses.length > 0) {
+    const multi = livingBosses.length > 1;
+    const bw = multi ? 386 : 400;
+    const bh = multi ? 36 : 46;
+    const bGap = 4;
     const bxx = Math.round(hudW * 0.5 - bw * 0.5);
-    const byy = 50;
-    drawPixelBox(ctx, bxx, byy, bw, bh, b.isMegaBoss ? '#240f16' : '#1c1216', b.isMegaBoss ? '#ffbe3d' : '#ff4757');
-    const bPort = getPixelPortrait(b.portraitKey);
-    if (bPort) {
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(bPort, bxx + 5, byy + 5, 36, 36);
-      ctx.strokeStyle = b.isMegaBoss ? '#ffd36b' : '#ff6b7a';
-      ctx.strokeRect(bxx + 5, byy + 5, 36, 36);
+    const pSz = multi ? 28 : 36;
+    for (let bi = 0; bi < livingBosses.length; bi++) {
+      const b = livingBosses[bi];
+      const byy = 50 + bi * (bh + bGap);
+      drawPixelBox(ctx, bxx, byy, bw, bh, b.isMegaBoss ? '#240f16' : '#1c1216', b.isMegaBoss ? '#ffbe3d' : '#ff4757');
+      const bPort = getPixelPortrait(b.portraitKey);
+      if (bPort) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(bPort, bxx + 4, byy + 4, pSz, pSz);
+        ctx.strokeStyle = b.isMegaBoss ? '#ffd36b' : '#ff6b7a';
+        ctx.strokeRect(bxx + 4, byy + 4, pSz, pSz);
+      }
+      const tx0 = bxx + pSz + 12;
+      ctx.font = multi ? '700 11px Consolas, "Microsoft JhengHei", monospace' : '700 12px Consolas, "Microsoft JhengHei", monospace';
+      ctx.fillStyle = b.isMegaBoss ? '#ffd36b' : '#ff8c99';
+      const bPrefix = b.isMegaBoss ? t('hud.megaboss_prefix') : t('hud.boss_prefix');
+      ctx.fillText(`${bPrefix} // ${b.label}`, tx0, byy + (multi ? 14 : 18));
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffd6dc';
+      ctx.fillText(`${Math.ceil(b.hp)}/${b.maxHp}`, bxx + bw - 10, byy + (multi ? 14 : 18));
+      ctx.textAlign = 'left';
+      drawPixelGauge(ctx, tx0, byy + (multi ? 20 : 25), bw - (tx0 - bxx) - 10, multi ? 10 : 12, b.hp / b.maxHp, b.isMegaBoss ? '#ff6b3d' : '#ff4757', 24);
     }
-    ctx.font = '700 12px Consolas, "Microsoft JhengHei", monospace';
-    ctx.fillStyle = b.isMegaBoss ? '#ffd36b' : '#ff8c99';
-    const bPrefix = b.isMegaBoss ? t('hud.megaboss_prefix') : t('hud.boss_prefix');
-    ctx.fillText(`${bPrefix} // ${b.label}`, bxx + 50, byy + 18);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#ffd6dc';
-    ctx.fillText(`${Math.ceil(b.hp)}/${b.maxHp}`, bxx + bw - 12, byy + 18);
-    ctx.textAlign = 'left';
-    drawPixelGauge(ctx, bxx + 50, byy + 25, bw - 62, 12, b.hp / b.maxHp, b.isMegaBoss ? '#ff6b3d' : '#ff4757', 24);
+    bossHudBottomY = 50 + livingBosses.length * (bh + bGap) + 4;
   }
 
   if (state.waveBannerTimer > 0 && state.countdownTimer <= 0) {
@@ -5724,7 +6115,7 @@ function drawHud(frame) {
     ctx.font = '700 14px Consolas, "Microsoft JhengHei", monospace';
     const tw = Math.ceil(ctx.measureText(state.waveBannerText).width) + 32;
     const bxx = Math.round(hudW * 0.5 - tw * 0.5);
-    const byy = (state.activeBoss && state.activeBoss.hp > 0) ? 104 : 50;
+    const byy = bossHudBottomY;
     drawPixelBox(ctx, bxx, byy, tw, 32, '#171f28', '#f5a83d');
     ctx.fillStyle = '#ffe29c';
     ctx.fillText(state.waveBannerText, bxx + 16, byy + 21);
@@ -6025,6 +6416,7 @@ function loop(now) {
     if (state.lightBlend < 1.0) {
       state.lightBlend = Math.min(1.0, state.lightBlend + dt / Math.max(0.1, state.lightFadeDur));
     }
+    tickMegaBossComms(dt);
     update(dt);
     const frame = buildRenderFrame();
     renderer.render(frame);
@@ -6190,13 +6582,17 @@ function previewMotion(id, x, y, angle) {
 
 function enemyMotion(t){
   const effFlash=(t.stunImmuneTimer||0)>0?Math.max(t.hitFlash||0,.42+.24*Math.sin(state.time*26)):(t.hitFlash||0);
+  const useHeavy = (t.cannonTime > 0 || t.heavyCd < 0.35);
+  const heavy = useHeavy
+    ? (t.type === 'boss_gundam' ? 'asr'
+      : ((t.type === 'boss_char' || t.type === 'boss_ref_rx78' || t.type === 'boss_guncannon' || t.type === 'boss_kampfer') ? 'bazooka' : null))
+    : null;
   return {
     x:t.x,y:t.y,z:t.z,legYaw:t.legYaw,aimYaw:t.aimYaw,time:state.time,
     stride:t.stride,speed:Math.hypot(t.vx,t.vy),dash:clamp(t.evadeTimer*12,0,1),
     recoil:t.gatlingRecoil||0,impact:t.footImpact||0,hitFlash:effFlash,
     whip:(t.whipTime||0)>0?1:0,
-    heavy:t.type==='boss_gundam'&&(t.cannonTime>0||t.heavyCd<.35)?'asr'
-      :(t.type==='boss_char'&&(t.cannonTime>0||t.heavyCd<.35)?'bazooka':null),
+    heavy,
     combo:t.slashStep||0, swing:t.slashTime>0?1-t.slashTime/t.slashDur:-1
   };
 }

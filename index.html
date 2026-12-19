@@ -14,6 +14,10 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <title>機動戦士ガンダム MOBILE SUIT GUNDAM</title>
   <style>
+    :root {
+      --ui-scale: 1;
+      --pc-scale: 1;
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     html, body {
       width: 100%;
@@ -202,7 +206,9 @@
     .modal-backdrop.open { display: flex; }
     /* Unified Monochrome Pixel-Art Military Modals (Matches 08th MS Team White Stencil Cover) */
     .modal-box {
-      width: min(860px, 94vw);
+      width: min(860px, calc(94vw / var(--pc-scale)));
+      transform: scale(var(--pc-scale));
+      transform-origin: center center;
       background:
         repeating-linear-gradient(
           0deg,
@@ -255,6 +261,8 @@
       justify-content: center;
       text-align: center;
       padding: 20px;
+      transform: scale(var(--pc-scale));
+      transform-origin: center center;
     }
     .title-logo-img {
       width: min(680px, 82vw);
@@ -412,10 +420,11 @@
 
     /* Step 2: Unit Select Cards (Monochrome Pixel Military Style) */
     #unit-overlay .modal-box {
-      width: min(980px, 94vw);
+      width: min(980px, calc(94vw / var(--pc-scale)));
       padding: 32px 36px 28px;
+      max-height: calc(92vh / var(--pc-scale));
+      overflow: auto;
     }
-    #unit-overlay .modal-box { max-height:94vh; overflow:auto; }
     #unit-group-efsf .faction-card, #unit-group-zeon .faction-card { padding:11px 13px; gap:12px; }
     #unit-group-efsf .faction-portrait, #unit-group-zeon .faction-portrait { width:84px; height:84px; }
     @media (max-width: 900px) {
@@ -1340,6 +1349,279 @@
         padding: 6px 8px 6px;
       }
     }
+
+    /* ================= MEGA-BOSS SCHEME B: SD GUNDAM SEPARATED HOLOGRAM CRT COMMS ================= */
+    #boss-comms {
+      position: fixed;
+      inset: 0;
+      z-index: 65;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.22s ease-out;
+      will-change: opacity;
+    }
+    #boss-comms.open {
+      opacity: 1;
+    }
+
+    /* 1. Top-Right 3D-Tilted Hologram CRT Portrait Window (Scales identically from 720p -> 1080p -> 2K -> 4K!) */
+    .comms-holo-stage {
+      position: fixed;
+      top: calc(22px * var(--ui-scale));
+      right: calc(22px * var(--ui-scale));
+      width: calc(262px * var(--ui-scale));
+      height: calc(250px * var(--ui-scale));
+      perspective: calc(720px * var(--ui-scale));
+      pointer-events: none;
+    }
+    .comms-portrait-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #090e14;
+      border: calc(2.5px * var(--ui-scale)) solid #ff9c92;
+      box-shadow:
+        0 0 calc(18px * var(--ui-scale)) rgba(232, 69, 60, 0.42),
+        inset 0 0 calc(18px * var(--ui-scale)) rgba(0, 0, 0, 0.78);
+      transform-origin: right center;
+      transform: rotateY(-13deg) translate3d(34px, 0, 0);
+      transition: transform 0.28s cubic-bezier(0.2, 0.85, 0.25, 1);
+      will-change: transform;
+      contain: layout paint;
+    }
+    #boss-comms.open .comms-portrait-wrap {
+      transform: rotateY(-13deg) translate3d(0, 0, 0);
+    }
+    #boss-comms.faction-zeon .comms-portrait-wrap {
+      border-color: #ff9c92;
+      box-shadow: 0 0 18px rgba(232, 69, 60, 0.45), inset 0 0 18px rgba(0, 0, 0, 0.78);
+    }
+    #boss-comms.faction-efsf .comms-portrait-wrap {
+      border-color: #8cc8ff;
+      box-shadow: 0 0 18px rgba(62, 158, 255, 0.45), inset 0 0 18px rgba(0, 0, 0, 0.78);
+    }
+
+    #boss-comms-img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      transform: scale(1.02);
+      will-change: transform;
+    }
+    /* Damaged (中破): Frame stays still; ONLY inner image has continuous micro-vibration */
+    #boss-comms.phase-damaged #boss-comms-img {
+      animation: commsInnerMicroShake 0.22s steps(2) infinite;
+      filter: contrast(1.08) saturate(0.92);
+    }
+    /* Retreat (大破): Frame stays still; ONLY inner image shakes violently + blurry degraded CRT signal */
+    #boss-comms.phase-retreat #boss-comms-img {
+      animation: commsInnerViolentShake 0.14s steps(2) infinite;
+      filter: contrast(1.26) brightness(0.92) saturate(0.64) blur(1.4px);
+    }
+    @keyframes commsInnerMicroShake {
+      0%   { transform: scale(1.06) translate3d(0px, 0px, 0); }
+      25%  { transform: scale(1.06) translate3d(-2px, 1.5px, 0); }
+      50%  { transform: scale(1.06) translate3d(2px, -1px, 0); }
+      75%  { transform: scale(1.06) translate3d(-1.5px, -1.5px, 0); }
+      100% { transform: scale(1.06) translate3d(1.5px, 1px, 0); }
+    }
+    @keyframes commsInnerViolentShake {
+      0%   { transform: scale(1.13) translate3d(-5px, 3px, 0); }
+      20%  { transform: scale(1.13) translate3d(6px, -4px, 0); }
+      40%  { transform: scale(1.13) translate3d(-6px, -3px, 0); }
+      60%  { transform: scale(1.13) translate3d(5px, 4px, 0); }
+      80%  { transform: scale(1.13) translate3d(-4px, 5px, 0); }
+      100% { transform: scale(1.13) translate3d(4px, -3px, 0); }
+    }
+
+    .comms-crt-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0.26) 0px,
+          rgba(0, 0, 0, 0.26) 1px,
+          rgba(255, 255, 255, 0.03) 1px,
+          rgba(255, 255, 255, 0.03) 3px
+        ),
+        radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 0) 52%, rgba(0, 0, 0, 0.46) 100%);
+    }
+    .comms-static-noise {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background:
+        repeating-linear-gradient(
+          0deg,
+          rgba(255, 255, 255, 0.22) 0px,
+          rgba(255, 255, 255, 0.22) 2px,
+          rgba(0, 0, 0, 0.35) 2px,
+          rgba(0, 0, 0, 0.35) 5px,
+          rgba(255, 255, 255, 0.0) 5px,
+          rgba(255, 255, 255, 0.0) 11px
+        );
+    }
+    #boss-comms.phase-damaged .comms-static-noise {
+      opacity: 0.16;
+      animation: commsStaticRoll 0.32s steps(3) infinite;
+    }
+    #boss-comms.phase-retreat .comms-static-noise {
+      opacity: 0.56;
+      animation: commsStaticRoll 0.12s steps(4) infinite;
+    }
+    @keyframes commsStaticRoll {
+      0%   { transform: translate3d(0, 0, 0); }
+      50%  { transform: translate3d(0, -6px, 0); }
+      100% { transform: translate3d(0, 5px, 0); }
+    }
+
+    .comms-sig {
+      position: absolute;
+      top: calc(6px * var(--ui-scale));
+      left: calc(7px * var(--ui-scale));
+      font-family: Consolas, monospace;
+      font-size: calc(10px * var(--ui-scale));
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      color: #ff9c92;
+      background: rgba(6, 10, 15, 0.76);
+      padding: calc(1px * var(--ui-scale)) calc(5px * var(--ui-scale));
+      text-shadow: 1px 1px 0 #000;
+    }
+    #boss-comms.faction-efsf .comms-sig { color: #9cd0ff; }
+    #boss-comms.phase-retreat .comms-sig {
+      color: #ff4d4d;
+      animation: commsBlinkErr 0.28s steps(2) infinite;
+    }
+    @keyframes commsBlinkErr {
+      0% { opacity: 1; }
+      50% { opacity: 0.25; }
+      100% { opacity: 1; }
+    }
+
+    /* Live Jumping Radio Voice Equalizer Bars (bottom-right of portrait) */
+    .comms-eq {
+      position: absolute;
+      right: calc(9px * var(--ui-scale));
+      bottom: calc(8px * var(--ui-scale));
+      height: calc(24px * var(--ui-scale));
+      display: flex;
+      align-items: flex-end;
+      gap: calc(3px * var(--ui-scale));
+      padding: calc(3px * var(--ui-scale)) calc(5px * var(--ui-scale));
+      background: linear-gradient(180deg, rgba(6, 10, 16, 0) 0%, rgba(6, 10, 16, 0.78) 100%);
+      pointer-events: none;
+    }
+    .comms-eq span {
+      width: calc(3.5px * var(--ui-scale));
+      height: 100%;
+      background: #f4f9ff;
+      transform-origin: bottom center;
+      transform: scaleY(0.25);
+      animation: commsEqBounce 0.48s ease-in-out infinite alternate;
+      will-change: transform;
+    }
+    .comms-eq span:nth-child(1) { animation-duration: 0.36s; animation-delay: 0.00s; }
+    .comms-eq span:nth-child(2) { animation-duration: 0.44s; animation-delay: 0.12s; }
+    .comms-eq span:nth-child(3) { animation-duration: 0.31s; animation-delay: 0.05s; }
+    .comms-eq span:nth-child(4) { animation-duration: 0.50s; animation-delay: 0.18s; }
+    .comms-eq span:nth-child(5) { animation-duration: 0.34s; animation-delay: 0.08s; }
+    .comms-eq span:nth-child(6) { animation-duration: 0.46s; animation-delay: 0.22s; }
+    .comms-eq span:nth-child(7) { animation-duration: 0.38s; animation-delay: 0.03s; }
+    .comms-eq span:nth-child(8) { animation-duration: 0.42s; animation-delay: 0.15s; }
+    .comms-eq span:nth-child(9) { animation-duration: 0.33s; animation-delay: 0.09s; }
+    @keyframes commsEqBounce {
+      0%   { transform: scaleY(0.18); }
+      55%  { transform: scaleY(0.92); }
+      100% { transform: scaleY(0.36); }
+    }
+
+    /* 2. Bottom-Center Translucent Movie-Subtitle Strip (Resolution-Independent via --ui-scale!) */
+    .comms-sub-bar {
+      position: fixed;
+      left: 50%;
+      bottom: calc(114px * var(--ui-scale));
+      width: min(calc(820px * var(--ui-scale)), 78vw);
+      transform: translate3d(-50%, 10px, 0);
+      padding: calc(7px * var(--ui-scale)) calc(60px * var(--ui-scale)) calc(10px * var(--ui-scale));
+      background: linear-gradient(
+        90deg,
+        rgba(6, 10, 16, 0) 0%,
+        rgba(6, 10, 16, 0.78) 14%,
+        rgba(6, 10, 16, 0.78) 86%,
+        rgba(6, 10, 16, 0) 100%
+      );
+      transition: transform 0.24s ease-out;
+      will-change: transform;
+      text-align: center;
+    }
+    #boss-comms.open .comms-sub-bar {
+      transform: translate3d(-50%, 0, 0);
+    }
+    .comms-sub-head {
+      display: flex;
+      align-items: baseline;
+      gap: calc(10px * var(--ui-scale));
+      padding-bottom: calc(4px * var(--ui-scale));
+      margin-bottom: calc(6px * var(--ui-scale));
+      border-bottom: calc(1.5px * var(--ui-scale)) solid rgba(255, 168, 154, 0.68);
+      text-align: left;
+    }
+    #boss-comms.faction-efsf .comms-sub-head {
+      border-bottom-color: rgba(140, 200, 255, 0.68);
+    }
+    .comms-pilot {
+      font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", Consolas, sans-serif;
+      font-size: calc(15px * var(--ui-scale));
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      color: #ffada4;
+      text-shadow: 1.5px 1.5px 0 #04070b, 0 0 8px rgba(0, 0, 0, 0.9);
+    }
+    #boss-comms.faction-efsf .comms-pilot { color: #9cd0ff; }
+    .comms-text {
+      font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", "Yu Gothic", sans-serif;
+      font-size: calc(17px * var(--ui-scale));
+      font-weight: 800;
+      line-height: 1.52;
+      color: #ffffff;
+      text-shadow:
+        -1.5px 0 0 #04070b,
+         1.5px 0 0 #04070b,
+         0 -1.5px 0 #04070b,
+         0  1.5px 0 #04070b,
+         2px 2px 3px rgba(0, 0, 0, 0.95);
+      word-break: break-word;
+    }
+
+    /* Mobile Landscape Touch-Mode Layout: Portrait under Pause button, Subtitle at Bottom-Center between thumbs! */
+    #boss-comms.touch-mode .comms-holo-stage {
+      top: max(48px, calc(env(safe-area-inset-top) + 44px));
+      right: max(10px, env(safe-area-inset-right));
+      width: clamp(122px, 34vmin, 152px);
+      height: clamp(118px, 33vmin, 148px);
+      perspective: 620px;
+    }
+    #boss-comms.touch-mode .comms-portrait-wrap { border-width: 2px; }
+    #boss-comms.touch-mode .comms-sig { font-size: 8px; padding: 0 4px; top: 4px; left: 5px; }
+    #boss-comms.touch-mode .comms-eq { height: 16px; gap: 2px; right: 6px; bottom: 5px; padding: 2px 4px; }
+    #boss-comms.touch-mode .comms-eq span { width: 2.5px; }
+    #boss-comms.touch-mode .comms-sub-bar {
+      bottom: max(8px, env(safe-area-inset-bottom));
+      left: 44%;
+      width: min(470px, 56vw);
+      padding: 4px 24px 6px;
+    }
+    #boss-comms.touch-mode .comms-sub-head { padding-bottom: 2px; margin-bottom: 4px; gap: 6px; border-bottom-width: 1.5px; }
+    #boss-comms.touch-mode .comms-pilot { font-size: 11px; }
+    #boss-comms.touch-mode .comms-text { font-size: 11.5px; line-height: 1.4; }
   </style>
 </head>
 <body>
@@ -1513,7 +1795,7 @@
         <button id="btn-open-hangar" class="title-menu-item" data-i18n="menu.hangar">機體展示庫</button>
       </div>
     </div>
-    <div id="title-version-stamp">V1.1 · 2026-12-18</div>
+    <div id="title-version-stamp">V1.2 · 2026-12-19</div>
   </div>
 
   <!-- 2A. FACTION SELECT OVERLAY (Pixelated EFSF & ZEON Emblems, Monochrome Stencil Style) -->
@@ -1719,6 +2001,27 @@
         <button id="btn-retry" class="px-btn active" style="padding: 9px 20px;" data-i18n="go.retry">[R] 同陣營再戰</button>
         <button id="btn-go-menu" class="px-btn" style="padding: 9px 20px;" data-i18n="go.menu">返回首頁 / 換陣營</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 6. MEGA-BOSS IN-BATTLE SCHEME B: 3D HOLOGRAM CRT PORTRAIT + BOTTOM SUBTITLE -->
+  <div id="boss-comms" aria-live="polite">
+    <div class="comms-holo-stage">
+      <div class="comms-portrait-wrap">
+        <img id="boss-comms-img" alt="Boss Pilot Portrait" />
+        <div class="comms-crt-overlay"></div>
+        <div class="comms-static-noise"></div>
+        <div class="comms-sig" id="boss-comms-sig">REC ●</div>
+        <div class="comms-eq" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+    </div>
+    <div class="comms-sub-bar">
+      <div class="comms-sub-head">
+        <span class="comms-pilot" id="boss-comms-pilot">夏亞・阿茲納布爾</span>
+      </div>
+      <div class="comms-text" id="boss-comms-text"></div>
     </div>
   </div>
 

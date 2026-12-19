@@ -418,4 +418,22 @@ export class SoundEngine {
     osc.start(now);
     osc.stop(now + dur * 0.85);
   }
+
+  playCommsBeep(urgent = false) {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const freqs = urgent ? [1320, 980, 1480] : [1180, 1520];
+    for (let i = 0; i < freqs.length; i++) {
+      const t0 = now + i * 0.055;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freqs[i], t0);
+      g.gain.setValueAtTime(0.08, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.045);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.05);
+    }
+  }
 }
