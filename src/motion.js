@@ -264,16 +264,55 @@ export function pose(id, bones, input, bladeOnly=false) {
     equipment.gun=gun;
     muzzle=move(p,r,[0,12.0,0.5]);
   }else if(domBaz){
-    // MS-09 Dom: 360mm Giant Bazooka tucked cleanly onto right shoulder, right forearm tilted slightly higher onto grip!
-    const r = rot(aim, -0.06 + 0.10*recoil - 0.06*walk - 0.1*dash);
-    joint('upperArmR', rot(aim, 0.58 - 0.14*recoil, -half + 0.10));
-    joint('forearmR',  rot(aim, 2.54 - 0.10*recoil, -half + 0.04));
-    joint('handR',     rot(aim, 2.54 - 0.10*recoil, -half + 0.04));
-    const palmR = move(joints.handR.p, joints.handR.r, [-0.89, -0.19, 0.30]);
-    const p = move(palmR, r, [3.2, -1.4, 5.8]);
+    // User-tuned Blender 5.3 exact MS-09 Dom Giant Bazooka pose (1:1 relative to torso.p & aimYaw!)
+    const mul3=(a,b)=>[
+      a[0]*b[0]+a[3]*b[1]+a[6]*b[2], a[1]*b[0]+a[4]*b[1]+a[7]*b[2], a[2]*b[0]+a[5]*b[1]+a[8]*b[2],
+      a[0]*b[3]+a[3]*b[4]+a[6]*b[5], a[1]*b[3]+a[4]*b[4]+a[7]*b[5], a[2]*b[3]+a[5]*b[4]+a[8]*b[5],
+      a[0]*b[6]+a[3]*b[7]+a[6]*b[8], a[1]*b[6]+a[4]*b[7]+a[7]*b[8], a[2]*b[6]+a[5]*b[7]+a[8]*b[8],
+    ];
+    const baseR=rot(aim, 0.10*recoil - 0.06*walk - 0.1*dash);
+    const aimR=rot(aim);
+    const tp=joints.torso.p;
+    const applyRel=(k, dp, lr, recScale=0.55)=>{
+      joints[k]={p:move(tp, aimR, [dp[0], dp[1]-recoil*recScale, dp[2]]), r:mul3(baseR, lr)};
+    };
+    applyRel('upperArmR', [-10.3577,-2.6388, 8.9538], [ 0.09983,-0.37003, 0.92364, 0.0,     0.92828, 0.37189,-0.99500,-0.03713, 0.09267]);
+    applyRel('forearmR',  [-13.2584, 0.6282, 4.3563], [ 0.14966,-0.89477,-0.42070, 0.98334, 0.17908,-0.03108, 0.10315,-0.40904, 0.90667]);
+    applyRel('handR',     [-12.6473, 8.1876,11.5044], [-0.84325, 0.12592,-0.52256, 0.53689, 0.15012,-0.83019,-0.02609,-0.98062,-0.19419]);
+    applyRel('shoulderL', [ 10.3577, 1.4596, 8.5506], [ 0.99022, 0.12510, 0.06183,-0.13954, 0.88769, 0.43878, 0.0,    -0.44312, 0.89646], 0.15);
+    applyRel('upperArmL', [ 10.3577,-0.5178, 9.9247], [ 0.27633, 0.06359,-0.95896, 0.11911, 0.98785, 0.09983, 0.95365,-0.14181, 0.26540], 0.15);
+    applyRel('forearmL',  [ 12.9358, 0.5495, 0.9776], [ 0.32961, 0.89363,-0.30461,-0.45147, 0.43255, 0.78043, 0.82918,-0.11971, 0.54602], 0.15);
+    applyRel('handL',     [ 14.7343, 7.6637,-1.6376], [ 0.49880, 0.74925,-0.43568, 0.24144, 0.36267, 0.90010, 0.83241,-0.55416, 0.0    ], 0.15);
+    const gR=mul3(baseR, [1.0,0.0,0.0, 0.0,0.99820,-0.05996, 0.0,0.05996,0.99820]);
+    const gP=move(tp, aimR, [-8.6824, 12.6330-recoil*1.05, 13.9174]);
     delete equipment.gun;
-    equipment.gun = {p, r};
-    muzzle = move(p, r, [0, 20.0, 0.4]);
+    equipment.gun={p:gP, r:gR};
+    muzzle=move(gP, gR, [0, 20.0, 0.4]);
+  }else if(id==='kampfer'&&!blade){
+    // User-tuned Blender 5.3 exact Kampfer shotgun pose (1:1 relative to torso.p & aimYaw!)
+    const mul3=(a,b)=>[
+      a[0]*b[0]+a[3]*b[1]+a[6]*b[2], a[1]*b[0]+a[4]*b[1]+a[7]*b[2], a[2]*b[0]+a[5]*b[1]+a[8]*b[2],
+      a[0]*b[3]+a[3]*b[4]+a[6]*b[5], a[1]*b[3]+a[4]*b[4]+a[7]*b[5], a[2]*b[3]+a[5]*b[4]+a[8]*b[5],
+      a[0]*b[6]+a[3]*b[7]+a[6]*b[8], a[1]*b[6]+a[4]*b[7]+a[7]*b[8], a[2]*b[6]+a[5]*b[7]+a[8]*b[8],
+    ];
+    const baseR=rot(aim, .052*recoil-.28*reload-.06*walk-.1*dash);
+    const aimR=rot(aim);
+    const tp=joints.torso.p;
+    const applyRel=(k, dp, lr)=>{
+      joints[k]={p:move(tp, aimR, [dp[0], dp[1]-recoil*.65, dp[2]]), r:mul3(baseR, lr)};
+    };
+    applyRel('upperArmR', [-6.5354,-4.6657, 6.85],   [-0.29788,-0.89403, 0.33462, 0.55642, 0.12222, 0.82186,-0.77567, 0.43100, 0.46106]);
+    applyRel('forearmR',  [-5.7073,-2.1803, 5.9197], [-0.31391,-0.89721, 0.31060, 0.54754, 0.09619, 0.83123,-0.77567, 0.43100, 0.46106]);
+    applyRel('handR',     [-3.7265, 3.4811, 3.9598], [-0.31391,-0.89721, 0.31060, 0.54754, 0.09619, 0.83123,-0.77567, 0.43100, 0.46106]);
+    applyRel('shoulderL', [ 6.3055, 5.6916, 6.85],   [ 0.81388, 0.58104, 0.0,    -0.58104, 0.81388, 0.0,     0.0,     0.0,     1.0    ]);
+    applyRel('upperArmL', [ 6.5354, 4.6657, 6.85],   [-0.53469, 0.68177,-0.49929, 0.51761,-0.20281,-0.83123,-0.66797,-0.70289,-0.24445]);
+    applyRel('forearmL',  [ 3.3928, 7.2805, 5.3258], [-0.88315, 0.45911,-0.09625,-0.08632, 0.04261, 0.99536, 0.46108, 0.88736, 0.00200]);
+    applyRel('handL',     [-2.0581,12.8315, 3.6906], [-0.86470, 0.21771,-0.45264, 0.29237, 0.95094,-0.10115, 0.40842,-0.21980,-0.88594]);
+    const gR=mul3(baseR, [0.97431,-0.22523,0.0, 0.22523,0.97431,0.0, 0.0,0.0,1.0]);
+    const gP=move(tp, aimR, [-5.2089, 7.2895-recoil*.86, 2.7256]);
+    delete equipment.gun;
+    equipment.gun={p:gP, r:gR};
+    muzzle=move(gP, gR, [0, 17.5, 1.2]);
   }else if(zaku&&!blade){
     const name=input.heavy||'gun', shoulder=name==='bazooka'||id==='dom';
     const center=joints.shoulderL.p.map((v,i)=>(v+joints.shoulderR.p[i])*.5);
