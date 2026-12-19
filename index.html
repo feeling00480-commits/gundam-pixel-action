@@ -224,22 +224,24 @@
         inset 0 0 0 6px #06090d,
         0 0 0 4px #06090d,
         8px 8px 0 0 rgba(0, 0, 0, 0.86);
-      padding: 28px 30px;
+      padding: 16px 30px 24px;
       text-align: center;
       position: relative;
     }
     .modal-header-bar {
-      display: inline-block;
-      background: #141a22;
-      border: 3px solid #ffffff;
-      box-shadow: 0 0 0 2px #06090d, 4px 4px 0 0 #06090d;
-      padding: 6px 24px;
-      margin-bottom: 16px;
+      display: block;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      padding: 4px 136px;
+      margin: 0 0 14px;
+      min-height: 30px;
+      line-height: 22px;
       font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", Consolas, monospace;
       font-size: 20px;
       font-weight: 900;
       color: #ffffff;
-      letter-spacing: 0.18em;
+      letter-spacing: 0.16em;
       text-shadow: 2px 2px 0 #05080c;
     }
     .modal-sub {
@@ -356,13 +358,13 @@
     /* Step 1: Faction Emblem Select (Monochrome Pixel Military Style) */
     #faction-overlay .modal-box {
       width: min(920px, 94vw);
-      padding: 34px 38px 30px;
+      padding: 16px 38px 26px;
     }
     .emblem-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
       gap: 26px;
-      margin: 14px 0 26px;
+      margin: 10px 0 6px;
     }
     .emblem-card {
       background: #11161e;
@@ -421,7 +423,7 @@
     /* Step 2: Unit Select Cards (Monochrome Pixel Military Style) */
     #unit-overlay .modal-box {
       width: min(980px, calc(94vw / var(--pc-scale)));
-      padding: 32px 36px 28px;
+      padding: 16px 36px 24px;
       max-height: calc(92vh / var(--pc-scale));
       overflow: auto;
     }
@@ -528,10 +530,11 @@
     }
     .modal-box .px-back-btn {
       position: absolute;
-      top: 14px;
-      right: 16px;
+      top: 15px;
+      right: 18px;
       margin: 0 !important;
       z-index: 12;
+      line-height: 18px;
     }
     .px-back-btn:hover {
       border-color: #ffffff;
@@ -552,7 +555,7 @@
     }
     .pause-box {
       width: min(680px, 94vw);
-      padding: 46px 36px 26px;
+      padding: 16px 36px 24px;
     }
     .pause-menu-list {
       display: flex;
@@ -843,12 +846,12 @@
     }
     #upgrade-overlay .modal-box {
       width: min(1060px, 95vw);
-      padding: 32px 34px;
+      padding: 20px 34px 28px;
     }
     #upgrade-overlay .modal-header-bar {
       font-size: 21px;
-      padding: 7px 24px;
-      margin-bottom: 12px;
+      padding: 4px 16px;
+      margin-bottom: 10px;
     }
     #upgrade-overlay .modal-sub {
       font-size: 14px;
@@ -1216,8 +1219,10 @@
       .modal-header-bar,
       #upgrade-overlay .modal-header-bar {
         font-size: 13px;
-        padding: 3px 12px;
+        padding: 2px 96px;
         margin-bottom: 8px;
+        min-height: 22px;
+        line-height: 18px;
         letter-spacing: 0.12em;
       }
       .modal-sub,
@@ -1229,13 +1234,11 @@
         font-size: 10px;
         padding: 3px 10px;
         margin-top: 0;
+        line-height: 16px;
       }
       .modal-box .px-back-btn {
-        top: 7px;
-        right: 9px;
-      }
-      .pause-box {
-        padding-top: 28px;
+        top: 8px;
+        right: 10px;
       }
       .title-clean-wrap {
         padding: 8px;
@@ -2013,7 +2016,7 @@
         <button id="btn-open-hangar" class="title-menu-item" data-i18n="menu.hangar">機體展示庫</button>
       </div>
     </div>
-    <div id="title-version-stamp">V1.4.3 · 2026-12-19</div>
+    <div id="title-version-stamp">V1.4.4 · 2026-12-19</div>
   </div>
 
   <!-- 2A. FACTION SELECT OVERLAY (Pixelated EFSF & ZEON Emblems, Monochrome Stencil Style) -->
@@ -2213,7 +2216,7 @@
   <!-- 5. GAME OVER MODAL -->
   <div id="gameover-overlay" class="modal-backdrop">
     <div class="modal-box" style="max-width: 480px; border-color: #e65540;">
-      <div class="modal-header-bar" id="go-title" style="background: #301715; border-color: #ff6952; color: #ff9c8a;">機體大破 // 任務中斷</div>
+      <div class="modal-header-bar" id="go-title" style="color: #ff9c8a; padding: 4px 16px;">機體大破 // 任務中斷</div>
       <div class="modal-sub" id="go-stats">到達波次：WAVE 1 · 擊破敵軍：0</div>
       <div style="display:flex;gap:12px;justify-content:center;">
         <button id="btn-retry" class="px-btn active" style="padding: 9px 20px;" data-i18n="go.retry">[R] 同陣營再戰</button>
