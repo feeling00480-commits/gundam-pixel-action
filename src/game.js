@@ -1,4 +1,4 @@
-import { drawMotion, pose, combatPose, strikes } from './motion.js?v=1.5.5';
+import { drawMotion, pose, combatPose, strikes } from './motion.js?v=1.5.6';
 // UC 0079 // 廢墟都市戰線 — Dual-Faction FHD 1920x1080 2D Pixel Action Roguelite
 // - Title Menu -> [Play: ZEON MS-06J Zaku II vs EFSF RGM-79[G] Ground GM] & [Live 3D Pixel Mecha Hangar]
 // - Official Artwork Pixel-Filtered Portraits (Bayer dithered + quantized military palette)

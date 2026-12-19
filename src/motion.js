@@ -119,12 +119,13 @@ export function pose(id, bones, input, bladeOnly=false) {
     joint(foot,rot(base+toeOut+s*.16*dash,-.36*flight-dash*(s<0?.82:.28)-glide*.12));
   }
   if(gouf && walk < 0.05 && !air && !dash && swing < 0){
-    // User-tuned Blender 5.3 exact Gouf Custom wide non-clipping leg stance (relative to pelvis.p & legYaw!)
+    // User-tuned Blender 5.3 exact Gouf Custom wide non-clipping leg stance (lifted +1.445 Z so soles rest flush at Z=0.0!)
     const mul3=(a,b)=>[
       a[0]*b[0]+a[3]*b[1]+a[6]*b[2], a[1]*b[0]+a[4]*b[1]+a[7]*b[2], a[2]*b[0]+a[5]*b[1]+a[8]*b[2],
       a[0]*b[3]+a[3]*b[4]+a[6]*b[5], a[1]*b[3]+a[4]*b[4]+a[7]*b[5], a[2]*b[3]+a[5]*b[4]+a[8]*b[5],
       a[0]*b[6]+a[3]*b[7]+a[6]*b[8], a[1]*b[6]+a[4]*b[7]+a[7]*b[8], a[2]*b[6]+a[5]*b[7]+a[8]*b[8],
     ];
+    joints.pelvis.p[2] += 1.445;
     const baseR=rot(base);
     const pp=joints.pelvis.p;
     const setLeg=(k, dp, lr)=>{ joints[k]={p:move(pp, baseR, dp), r:mul3(baseR, lr)}; };
