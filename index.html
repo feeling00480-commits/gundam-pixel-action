@@ -1690,6 +1690,68 @@
       box-shadow: 0 0 18px rgba(255, 213, 107, 0.55), inset 0 0 0 2px rgba(255, 232, 160, 0.35) !important;
       transform: translateY(-2px);
     }
+    .gp-bind-hint {
+      font-size: 11px;
+      color: #a6b8ca;
+      text-align: center;
+      margin-bottom: 10px;
+      letter-spacing: 0.04em;
+    }
+    .gp-bind-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+    .gp-bind-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      background: #131b24;
+      border: 2px solid #445668;
+      color: #dce6f0;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+    .gp-bind-row:hover {
+      background: #1b2633;
+      border-color: #7ea3c4;
+    }
+    .gp-bind-row.listening {
+      background: #2b2210;
+      border-color: #ffd56b;
+      color: #fff4cc;
+      animation: gpBindPulse 0.7s ease-in-out infinite alternate;
+    }
+    @keyframes gpBindPulse {
+      from { box-shadow: 0 0 6px rgba(255, 213, 107, 0.35); }
+      to   { box-shadow: 0 0 16px rgba(255, 213, 107, 0.85); }
+    }
+    .gp-bind-key {
+      padding: 2px 7px;
+      background: #0c1219;
+      border: 1px solid #63798f;
+      color: #ffd56b;
+      font-family: Consolas, monospace;
+      font-weight: 800;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .gp-bind-row.listening .gp-bind-key {
+      background: #3d2c0d;
+      border-color: #ffd56b;
+      color: #ffffff;
+    }
+    .gp-bind-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
   </style>
   <script>
     // Compute exact --ui-scale & --pc-scale synchronously BEFORE first paint (zero startup layout jump!)
@@ -1893,7 +1955,7 @@
           <div class="ctrl-row"><span data-i18n="ctrl.melee">近戰三連斬（第一刀朝滑鼠短距衝刺）</span><span><span class="ctrl-key">2</span> &nbsp; <span class="ctrl-key">LMB</span></span></div>
           <div class="ctrl-row"><span data-i18n="ctrl.special">空投武裝（波次補給抽取，古夫為全 BUFF 型）</span><span><span class="ctrl-key">3</span> &nbsp; <span class="ctrl-key">LMB</span></span></div>
           <div class="ctrl-row"><span data-i18n="ctrl.sub">副武裝（火神炮 / 追蹤飛彈 / 古夫近戰為電熱鞭）</span><span class="ctrl-key" data-i18n="ctrl.sub_key">滑鼠右鍵 RMB</span></div>
-          <div class="ctrl-row" style="flex-direction:column;align-items:flex-start;gap:4px;"><span data-i18n="ctrl.gamepad">手把／掌機搖桿（預設自動支援）</span><span class="ctrl-key" style="font-size:11px;line-height:1.4;" data-i18n="ctrl.gamepad_key">LS移 RS瞄 RT/X射 Y/RB斬 LT重裝 LB副武 A跳 B閃 L3換彈 R3縮放</span></div>
+          <div class="ctrl-row" style="flex-direction:column;align-items:flex-start;gap:4px;"><span data-i18n="ctrl.gamepad">手把／掌機搖桿（預設自動支援）</span><span class="ctrl-key" style="font-size:11px;line-height:1.4;" data-i18n="ctrl.gamepad_key">LS移 RS瞄 X射 Y斬 R2重裝 L2副武 L1自動 R1衝刺 A跳 L3換彈 R3縮放</span></div>
           <div class="ctrl-row" style="font-size:12px;color:#aeb8c4;"><span id="hud-keys-1" data-i18n="ctrl.loadout">目前機體武裝配置</span></div>
         </div>
         <div style="text-align:center;">
@@ -1906,6 +1968,7 @@
         <div class="ctrl-grid">
           <div class="setting-row"><span data-i18n="set.lang">語言設定</span><div class="lang-btn-group"><button id="btn-lang-zh" class="px-btn active" data-lang="zh">中文</button><button id="btn-lang-ja" class="px-btn" data-lang="ja">日本語</button><button id="btn-lang-en" class="px-btn" data-lang="en">EN</button></div></div>
           <div class="setting-row"><span data-i18n="set.touch">觸控介面</span><button id="btn-touch-mode" class="px-btn">自動</button></div>
+          <div class="setting-row"><span data-i18n="set.gamepad">搖桿按鍵設定</span><button id="btn-open-gp-config" class="px-btn" data-i18n="set.gamepad_btn">自訂按鍵...</button></div>
           <div class="setting-row"><span data-i18n="set.zoom">戰場鏡頭縮放</span><button id="btn-zoom" class="px-btn">[C] 縮放 1.0×</button></div>
           <div class="setting-row"><span data-i18n="set.light">戰場天候光影</span><button id="btn-light" class="px-btn">[G] 暖金夕陽</button></div>
           <div class="setting-row"><span data-i18n="set.mute">戰鬥音效開關</span><button id="btn-mute" class="px-btn">[M] 音效 ON</button></div>
@@ -1913,6 +1976,16 @@
         </div>
         <div style="text-align:center;">
           <button id="btn-pause-set-back" class="px-back-btn" data-i18n="pause.back_pause">← 返回暫停選單</button>
+        </div>
+      </div>
+
+      <!-- Sub-Panel: 搖桿按鍵自訂 -->
+      <div class="pause-subpanel" id="pause-gamepad-panel">
+        <div class="gp-bind-hint" data-i18n="gp.hint">點選任一項目後，直接按下搖桿按鍵即完成設定（重複按鍵將自動互換）</div>
+        <div class="gp-bind-grid" id="gp-bind-grid"></div>
+        <div class="gp-bind-actions">
+          <button id="btn-gp-reset" class="px-btn" data-i18n="gp.reset">恢復預設按鍵</button>
+          <button id="btn-pause-gp-back" class="px-back-btn" style="margin-top:0;" data-i18n="gp.back_set">← 返回環境設定</button>
         </div>
       </div>
     </div>
@@ -1928,7 +2001,7 @@
         <button id="btn-open-hangar" class="title-menu-item" data-i18n="menu.hangar">機體展示庫</button>
       </div>
     </div>
-    <div id="title-version-stamp">V1.4 · 2026-12-19</div>
+    <div id="title-version-stamp">V1.4.1 · 2026-12-19</div>
   </div>
 
   <!-- 2A. FACTION SELECT OVERLAY (Pixelated EFSF & ZEON Emblems, Monochrome Stencil Style) -->
@@ -2158,6 +2231,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=1.4"></script>
+  <script type="module" src="./src/game.js?v=1.4.1"></script>
 </body>
 </html>

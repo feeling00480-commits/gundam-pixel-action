@@ -10,7 +10,7 @@ import {
   clamp, lerp, wrapAngle, lerpAngle, buildRot3, transformVec3,
   screenToWorld, worldToScreen,
 } from './math.js';
-import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.4';
+import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.4.1';
 import { buildHeavyGear, buildZakuParts, buildGmGroundParts } from './assets_mech.js';
 import {
   buildGoufCustomParts, buildGroundGundamParts,
@@ -25,9 +25,9 @@ import {
 } from './assets_city.js';
 import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './portraits.js';
 import { loadScultaGlb } from './glb_loader.js';
-import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.4';
-import { SoundEngine } from './audio.js?v=1.4';
-import { t, getLang, setLang } from './i18n.js?v=1.4';
+import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.4.1';
+import { SoundEngine } from './audio.js?v=1.4.1';
+import { t, getLang, setLang } from './i18n.js?v=1.4.1';
 
 window.__bootAlive = true;
 (function () {
@@ -421,6 +421,8 @@ const pauseHeader = document.getElementById('pause-header');
 const pauseMainList = document.getElementById('pause-main-list');
 const pauseControlsPanel = document.getElementById('pause-controls-panel');
 const pauseSettingsPanel = document.getElementById('pause-settings-panel');
+const pauseGamepadPanel = document.getElementById('pause-gamepad-panel');
+const gpBindGridEl = document.getElementById('gp-bind-grid');
 const hangarUi = document.getElementById('hangar-ui');
 const upgOverlay = document.getElementById('upgrade-overlay');
 const upgTitle = document.getElementById('upg-title');
@@ -1261,13 +1263,17 @@ function setHudVisible(vis) {
 
 function showPausePanel(panel) {
   state.pauseSubPanel = panel;
+  if (panel !== 'gamepad') cancelGamepadBind();
   pauseMainList.classList.toggle('hidden-group', panel !== 'main');
   pauseControlsPanel.classList.toggle('open', panel === 'controls');
   pauseSettingsPanel.classList.toggle('open', panel === 'settings');
+  if (pauseGamepadPanel) pauseGamepadPanel.classList.toggle('open', panel === 'gamepad');
   pauseHeader.textContent =
     panel === 'controls' ? t('pause.header.controls') :
     panel === 'settings' ? t('pause.header.settings') :
+    panel === 'gamepad' ? t('pause.header.gamepad') :
     t('pause.header.main');
+  if (panel === 'gamepad') renderGamepadBindUi();
   const setBackBtn = document.getElementById('btn-pause-set-back');
   if (setBackBtn) {
     setBackBtn.textContent = state.settingsFromTitle ? t('pause.back_title') : t('pause.back_pause');
@@ -1632,6 +1638,12 @@ document.getElementById('btn-pause-set-back').addEventListener('click', () => {
   if (state.settingsFromTitle) closePauseMenu();
   else showPausePanel('main');
 });
+const btnOpenGpConfig = document.getElementById('btn-open-gp-config');
+if (btnOpenGpConfig) btnOpenGpConfig.addEventListener('click', () => { sfx.unlock(); showPausePanel('gamepad'); });
+const btnPauseGpBack = document.getElementById('btn-pause-gp-back');
+if (btnPauseGpBack) btnPauseGpBack.addEventListener('click', () => { sfx.unlock(); showPausePanel('settings'); });
+const btnGpReset = document.getElementById('btn-gp-reset');
+if (btnGpReset) btnGpReset.addEventListener('click', () => { sfx.unlock(); resetGamepadMap(); });
 
 document.querySelectorAll('[data-lang]').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -2751,8 +2763,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (code === 'Escape') {
+    if (_gpListeningAction) { cancelGamepadBind(); return; }
     if (!upgOverlay.classList.contains('open')) {
       if (!state.pauseMenuOpen) openPauseMenu();
+      else if (state.pauseSubPanel === 'gamepad') showPausePanel('settings');
       else if (state.pauseSubPanel !== 'main') showPausePanel('main');
       else closePauseMenu();
     }
@@ -4343,7 +4357,7 @@ function update(dt) {
   mech.roll = lerp(mech.roll, clamp(rightDot * 0.20, -0.26, 0.26), Math.min(1, dt * 8.5));
 
   if (mech.axeSwingTime > 0) state.lastSkill23Time = state.time;
-  if (state.autoFireMg && mech.weapon !== 1 && !state.touchFire2 && !state.touchFire3 && mech.axeSwingTime <= 0 && (state.time - state.lastSkill23Time) >= 0.5) {
+  if (state.autoFireMg && mech.weapon !== 1 && !state.touchFire2 && !state.touchFire3 && !state.gpFire2 && !state.gpFire3 && mech.axeSwingTime <= 0 && (state.time - state.lastSkill23Time) >= 0.5) {
     mech.weapon = 1;
   }
   const activeUnit = getActiveUnit();
@@ -6553,10 +6567,17 @@ function drawHud(frame) {
   // [1] Primary MG / Gatling
   const s1X = slotsX;
   const act1 = mech.weapon === 1;
-  drawPixelBox(ctx, s1X, slotY, slotW, slotH, act1 ? '#1a232e' : '#0f141b', act1 ? '#ffffff' : '#4a5868', '#0a0e14');
-  ctx.fillStyle = act1 ? '#ffffff' : '#8a98a8';
+  const auto1 = state.autoFireMg;
+  drawPixelBox(ctx, s1X, slotY, slotW, slotH, auto1 ? '#1e281e' : (act1 ? '#1a232e' : '#0f141b'), auto1 ? '#ffd56b' : (act1 ? '#ffffff' : '#4a5868'), '#0a0e14');
+  ctx.fillStyle = auto1 ? '#ffe082' : (act1 ? '#ffffff' : '#8a98a8');
   ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
   ctx.fillText(`[1] ${wl.rifle}`, s1X + 9, slotY + 20);
+  if (auto1) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ffd56b';
+    ctx.fillText('AUTO', s1X + slotW - 9, slotY + 20);
+    ctx.textAlign = 'left';
+  }
   if (mech.reloadTimer > 0) {
     ctx.fillStyle = '#ffffff';
     ctx.font = '700 13px Consolas, "Microsoft JhengHei", monospace';
@@ -6695,6 +6716,102 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ======================== NATIVE GAMEPAD CONTROLLER (RAZER EDGE / XBOX / PS / SWITCH) ========================
+// Customizable button map (Razer Edge default: L2=Sub, R2=Heavy/W3, L1=Auto-Fire, R1=Dash, X=W1, Y=Melee, A=Jump)
+const GP_STORAGE_KEY = 'gundam_pixel_gp_map_v1';
+const GP_DEFAULT_MAP = {
+  fire1: 2,     // X / □
+  melee: 3,     // Y / △
+  heavy: 7,     // R2 / RT
+  sub: 6,       // L2 / LT
+  autoFire: 4,  // L1 / LB
+  dash: 5,      // R1 / RB
+  jump: 0,      // A / ×
+  reload: 10,   // L3
+  zoom: 11,     // R3
+};
+const GP_ACTION_ORDER = ['fire1', 'melee', 'heavy', 'sub', 'autoFire', 'dash', 'jump', 'reload', 'zoom'];
+const GP_BTN_LABELS = {
+  0: 'A / ×', 1: 'B / ○', 2: 'X / □', 3: 'Y / △',
+  4: 'L1 / LB', 5: 'R1 / RB', 6: 'L2 / LT', 7: 'R2 / RT',
+  8: 'VIEW', 9: 'START', 10: 'L3', 11: 'R3',
+  12: 'D-UP', 13: 'D-DN', 14: 'D-LT', 15: 'D-RT',
+};
+
+function loadGamepadMap() {
+  try {
+    const raw = window.localStorage.getItem(GP_STORAGE_KEY);
+    if (!raw) return { ...GP_DEFAULT_MAP };
+    const parsed = JSON.parse(raw);
+    const out = { ...GP_DEFAULT_MAP };
+    for (const k of GP_ACTION_ORDER) {
+      if (typeof parsed[k] === 'number' && parsed[k] >= 0 && parsed[k] <= 15 && parsed[k] !== 9) {
+        out[k] = parsed[k];
+      }
+    }
+    return out;
+  } catch {
+    return { ...GP_DEFAULT_MAP };
+  }
+}
+
+let gpMap = loadGamepadMap();
+let _gpListeningAction = null;
+let _gpBindWaitRelease = false;
+
+function saveGamepadMap() {
+  try { window.localStorage.setItem(GP_STORAGE_KEY, JSON.stringify(gpMap)); } catch {}
+}
+
+function getGamepadBtnLabel(idx) {
+  return GP_BTN_LABELS[idx] || `BTN ${idx}`;
+}
+
+function cancelGamepadBind() {
+  if (_gpListeningAction) {
+    _gpListeningAction = null;
+    _gpBindWaitRelease = false;
+    renderGamepadBindUi();
+  }
+}
+
+function resetGamepadMap() {
+  gpMap = { ...GP_DEFAULT_MAP };
+  _gpListeningAction = null;
+  _gpBindWaitRelease = false;
+  saveGamepadMap();
+  sfx.playHitClank();
+  renderGamepadBindUi();
+}
+
+function startListeningGamepadBind(actionKey) {
+  if (_gpListeningAction === actionKey) {
+    cancelGamepadBind();
+    return;
+  }
+  _gpListeningAction = actionKey;
+  _gpBindWaitRelease = true; // Wait until all buttons (e.g., A used to select row) are released first!
+  sfx.playHitClank();
+  renderGamepadBindUi();
+}
+
+function renderGamepadBindUi() {
+  if (!gpBindGridEl) return;
+  gpBindGridEl.innerHTML = '';
+  for (const act of GP_ACTION_ORDER) {
+    const isList = _gpListeningAction === act;
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = `gp-bind-row${isList ? ' listening' : ''}`;
+    row.dataset.gpAct = act;
+    row.innerHTML = `<span>${t(`gp.act.${act}`)}</span><span class="gp-bind-key">${isList ? t('gp.listening') : getGamepadBtnLabel(gpMap[act])}</span>`;
+    row.addEventListener('click', () => {
+      sfx.unlock();
+      startListeningGamepadBind(act);
+    });
+    gpBindGridEl.appendChild(row);
+  }
+}
+
 const _gpPrevBtn = new Array(20).fill(false);
 let _gpFocusEl = null;
 let _gpFocusKey = '';
@@ -6708,6 +6825,10 @@ function clearGamepadFocus() {
 
 function getActiveMenuFocusable() {
   if (pauseOverlay && pauseOverlay.classList.contains('open')) {
+    if (pauseGamepadPanel && pauseGamepadPanel.classList.contains('open')) {
+      const items = [...pauseGamepadPanel.querySelectorAll('button')].filter((el) => el.offsetParent !== null);
+      return { key: 'pause_gp', items, back: document.getElementById('btn-pause-gp-back') };
+    }
     if (pauseControlsPanel && pauseControlsPanel.classList.contains('open')) {
       return { key: 'pause_ctrl', items: [document.getElementById('btn-pause-ctrl-back')].filter(Boolean), back: document.getElementById('btn-pause-ctrl-back') };
     }
@@ -6794,6 +6915,47 @@ function pollGamepad(dt) {
   const isDown = (i) => !!(btns[i] && (btns[i].pressed || btns[i].value > 0.35));
   const justPressed = (i) => isDown(i) && !_gpPrevBtn[i];
 
+  // Interactive "Press Any Button to Bind" Capture Mode!
+  if (_gpListeningAction) {
+    let anyPressedNow = false;
+    for (let i = 0; i < Math.min(btns.length, 16); i++) {
+      if (isDown(i)) { anyPressedNow = true; break; }
+    }
+    if (_gpBindWaitRelease) {
+      if (!anyPressedNow) _gpBindWaitRelease = false;
+    } else {
+      for (let i = 0; i < Math.min(btns.length, 16); i++) {
+        if (i === 9) continue; // Reserve Start for Pause/Cancel
+        if (justPressed(i)) {
+          const oldBtn = gpMap[_gpListeningAction];
+          // Auto-swap if another action already uses button i!
+          for (const k of GP_ACTION_ORDER) {
+            if (k !== _gpListeningAction && gpMap[k] === i) {
+              gpMap[k] = oldBtn;
+            }
+          }
+          gpMap[_gpListeningAction] = i;
+          saveGamepadMap();
+          const boundAct = _gpListeningAction;
+          _gpListeningAction = null;
+          _gpBindWaitRelease = false;
+          sfx.playQuickBoost();
+          renderGamepadBindUi();
+          // Keep focus right on the row we just bound!
+          if (gpBindGridEl) {
+            const items = [...pauseGamepadPanel.querySelectorAll('button')].filter((el) => el.offsetParent !== null);
+            const idx = items.findIndex((el) => el.dataset.gpAct === boundAct);
+            if (idx >= 0) setGamepadFocus(items, idx, 'pause_gp');
+          }
+          break;
+        }
+      }
+      if (justPressed(9)) cancelGamepadBind();
+    }
+    for (let i = 0; i < 20; i++) _gpPrevBtn[i] = isDown(i);
+    return;
+  }
+
   // Raw sticks (standard mapping: 0,1 = Left Stick, 2,3 = Right Stick)
   const rawLx = axes[0] || 0, rawLy = axes[1] || 0;
   const rawRx = axes[2] || 0, rawRy = axes[3] || 0;
@@ -6879,20 +7041,30 @@ function pollGamepad(dt) {
     state.gpAimX = rMag > 0.22 ? rawRx : 0;
     state.gpAimY = rMag > 0.22 ? rawRy : 0;
 
-    // Jump / Hover (A = Btn 0)
-    state.gpJumpHeld = isDown(0);
+    // Jump / Hover (default A = 0)
+    state.gpJumpHeld = isDown(gpMap.jump);
 
-    // Quick Boost Dash (B = Btn 1)
-    if (justPressed(1) && state.countdownTimer <= 0) triggerQuickBoost();
+    // Quick Boost Dash (default R1 = 5)
+    if (justPressed(gpMap.dash) && state.countdownTimer <= 0) triggerQuickBoost();
 
-    // Reload (L3 = Btn 10 or Back/View = Btn 8)
-    if (justPressed(10) || justPressed(8)) startReload();
+    // Auto-Fire Toggle (default L1 = 4)
+    if (justPressed(gpMap.autoFire)) {
+      state.autoFireMg = !state.autoFireMg;
+      if (state.autoFireMg) mech.weapon = 1;
+      sfx.playHitClank();
+      state.waveBannerTimer = 1.25;
+      state.waveBannerText = state.autoFireMg ? 'AUTO FIRE // 自動攻擊 ON' : 'AUTO FIRE // 自動攻擊 OFF';
+      updateTouchButtonsUi();
+    }
 
-    // Zoom Toggle (R3 = Btn 11)
-    if (justPressed(11)) toggleZoom();
+    // Reload (default L3 = 10, plus View/Back = 8)
+    if (justPressed(gpMap.reload) || justPressed(8)) startReload();
 
-    // Sub-Weapon (LB = Btn 4)
-    if (justPressed(4) && state.countdownTimer <= 0 && mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
+    // Zoom Toggle (default R3 = 11)
+    if (justPressed(gpMap.zoom)) toggleZoom();
+
+    // Sub-Weapon (default L2 = 6)
+    if (justPressed(gpMap.sub) && state.countdownTimer <= 0 && mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
       const u = getActiveUnit();
       if (u.vulcan || u.tripleGunSub) triggerAutoSubBurst();
       else if (u.scatterBeamSub) fireScatteringBeam();
@@ -6900,10 +7072,11 @@ function pollGamepad(dt) {
       else fireMissilePods();
     }
 
-    // Weapon 3 / Gouf Heat Rod (LT = Btn 6)
-    const ltDown = isDown(6);
-    state.gpFire3 = ltDown;
-    if (justPressed(6) && state.countdownTimer <= 0 && mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
+    // Weapon 3 / Gouf Heat Rod (default R2 = 7)
+    const heavyDown = isDown(gpMap.heavy);
+    state.gpFire3 = heavyDown;
+    if (heavyDown) state.lastSkill23Time = state.time;
+    if (justPressed(gpMap.heavy) && state.countdownTimer <= 0 && mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
       const unit = getActiveUnit();
       if (state.unitId === 'gouf') {
         firePlayerHeatRod();
@@ -6921,20 +7094,21 @@ function pollGamepad(dt) {
       }
     }
 
-    // Weapon 2 Melee (Y = Btn 3 or RB = Btn 5)
-    const meleeDown = isDown(3) || isDown(5);
+    // Weapon 2 Melee (default Y = 3)
+    const meleeDown = isDown(gpMap.melee);
     state.gpFire2 = meleeDown;
-    if ((justPressed(3) || justPressed(5)) && state.countdownTimer <= 0 && mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
+    if (meleeDown) state.lastSkill23Time = state.time;
+    if (justPressed(gpMap.melee) && state.countdownTimer <= 0 && mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
       mech.weapon = 2;
       triggerMeleeCombo();
     }
 
-    // Weapon 1 Primary Fire (RT = Btn 7 or X = Btn 2)
-    const fire1Down = isDown(7) || isDown(2);
+    // Weapon 1 Primary Fire (default X = 2)
+    const fire1Down = isDown(gpMap.fire1);
     state.gpFire1 = fire1Down;
-    if (fire1Down && !meleeDown && !ltDown) {
+    if (fire1Down && !meleeDown && !heavyDown) {
       mech.weapon = 1;
-      if ((justPressed(7) || justPressed(2)) && state.countdownTimer <= 0 && getActiveUnit().beam) {
+      if (justPressed(gpMap.fire1) && state.countdownTimer <= 0 && getActiveUnit().beam) {
         state.beamClick = true;
       }
     }
