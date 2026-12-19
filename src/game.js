@@ -10,7 +10,7 @@ import {
   clamp, lerp, wrapAngle, lerpAngle, buildRot3, transformVec3,
   screenToWorld, worldToScreen,
 } from './math.js';
-import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.5.1';
+import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.5.2';
 import { buildHeavyGear, buildZakuParts, buildGmGroundParts } from './assets_mech.js';
 import {
   buildGoufCustomParts, buildGroundGundamParts,
@@ -25,9 +25,9 @@ import {
 } from './assets_city.js';
 import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './portraits.js';
 import { loadScultaGlb } from './glb_loader.js';
-import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.5.1';
-import { SoundEngine } from './audio.js?v=1.5.1';
-import { t, getLang, setLang } from './i18n.js?v=1.5.1';
+import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.5.2';
+import { SoundEngine } from './audio.js?v=1.5.2';
+import { t, getLang, setLang } from './i18n.js?v=1.5.2';
 
 window.__bootAlive = true;
 (function () {
@@ -3495,7 +3495,11 @@ function firePrimary() {
   if(unit.beam){
     mech.beamReady=.85;
     sfx.playBeam(unit.id==='ref_rx78' || unit.id==='guncannon');
-  }else sfx.playAutocannon();
+  }else if(unit.shotgunPellets){
+    sfx.playShotgun();
+  }else if(!unit.explosivePrimary){
+    sfx.playAutocannon(false);
+  }
 
   let tx = state.lockedTarget ? state.lockedTarget.x : state.mouseGroundX;
   let ty = state.lockedTarget ? state.lockedTarget.y : state.mouseGroundY;

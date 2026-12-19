@@ -5,7 +5,7 @@
 const SAMPLE_MANIFEST = {
   beam_rifle:   './assets/audio/beam_rifle.mp3',
   boss_warning: './assets/audio/boss_warning.mp3',
-  vulcan_mg:    './assets/audio/vulcan_mg.mp3',
+  vulcan_mg:    './assets/audio/vulcan_mg.mp3?v=1.5.2',
   beam_magnum:  './assets/audio/beam_magnum.mp3',
   sortie:       './assets/audio/sortie.mp3',
   melee_swing:  './assets/audio/melee_swing.mp3',
@@ -14,10 +14,10 @@ const SAMPLE_MANIFEST = {
 const BGM_MANIFEST = {
   zeon: './assets/audio/bgm_zeon.mp3',
   efsf: './assets/audio/bgm_efsf.mp3',
-  gameover: './assets/audio/bgm_gameover.mp3',
+  gameover: './assets/audio/bgm_gameover.mp3?v=1.5.2',
 };
 const BGM_VOLUME = 0.16; // Soft background level so combat SFX stays crisp!
-const BGM_GAMEOVER_VOLUME = 0.13; // Extra-gentle somber BGM for Mission Failed screen
+const BGM_GAMEOVER_VOLUME = 0.25; // Matches perceived loudness of battle BGM for soft piano intro
 
 export class SoundEngine {
   constructor() {
@@ -226,37 +226,69 @@ export class SoundEngine {
   playAutocannon(vulcan=false) {
     if (this.muted || !this.ctx || !this.noiseBuf) return;
     const played = this.playSample('vulcan_mg', {
-      volume: vulcan ? 0.24 : 0.34,
-      rate: vulcan ? (1.16 + Math.random() * 0.08) : (0.92 + Math.random() * 0.07),
-      duration: vulcan ? 0.16 : 0.22,
-      minGap: vulcan ? 0.075 : 0.085,
+      volume: vulcan ? 0.22 : 0.36,
+      rate: vulcan ? (1.22 + Math.random() * 0.08) : (0.86 + Math.random() * 0.06),
+      offset: vulcan ? 0.01 : 0.0,
+      duration: vulcan ? 0.14 : 0.19,
+      minGap: vulcan ? 0.068 : 0.060,
     });
-    if (played) return;
     const now = this.ctx.currentTime;
-    // Punchy low mechanical thump
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime((vulcan?280:165) + Math.random() * 25, now);
-    osc.frequency.exponentialRampToValueAtTime(42, now + 0.085);
-    g.gain.setValueAtTime(vulcan?.06:0.16, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + (vulcan?.045:0.09));
-    osc.connect(g).connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.095);
+    if (!vulcan) {
+      // Heavy 120mm/100mm MS Machine Gun low-end bolt thump + metallic breech punch layered with authentic sample!
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(145 + Math.random() * 18, now);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.075);
+      g.gain.setValueAtTime(played ? 0.14 : 0.22, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.085);
+    }
+    if (played) return;
 
-    // Crisp muzzle transient crack
+    // Fallback crisp muzzle transient crack if sample hasn't decoded yet
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuf;
     const bp = this.ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(1400, now);
+    bp.frequency.setValueAtTime(vulcan ? 2200 : 1200, now);
     bp.Q.value = 1.4;
     const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(vulcan?.055:0.15, now);
+    ng.gain.setValueAtTime(vulcan ? 0.055 : 0.15, now);
     ng.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
     src.connect(bp).connect(ng).connect(this.ctx.destination);
     src.start(now, Math.random() * 0.5, 0.06);
+  }
+
+  playShotgun() {
+    if (this.muted || !this.ctx || !this.noiseBuf) return;
+    const now = this.ctx.currentTime;
+    this.playSample('vulcan_mg', { volume: 0.42, rate: 0.68 + Math.random() * 0.05, duration: 0.28, minGap: 0.12 });
+    // Deep booming 12-gauge MS shotgun thump
+    const osc = this.ctx.createOscillator();
+    const og = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(135, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 0.16);
+    og.gain.setValueAtTime(0.28, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(og).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.19);
+    // Wide explosive scatter crack
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(2400, now);
+    lp.frequency.exponentialRampToValueAtTime(360, now + 0.22);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.26, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+    src.connect(lp).connect(ng).connect(this.ctx.destination);
+    src.start(now, Math.random() * 0.4, 0.24);
   }
 
   playQuickBoost() {
