@@ -97,7 +97,7 @@ export function pose(id, bones, input, bladeOnly=false) {
       :(sn*s*walk*7.7+flight*(s*4-2)+dash*(s>0?5:-12)+grounded*s*drive*7);
     const clearance=lift+flight*(3.6+s*1.35+vertical*.65)+dash*(s>0?9:4);
     // Solve in a tilted plane to separate the boots without stretching either leg (heroic Gunpla A-stance + outward toe-out!).
-    const stance=grounded*(id==='dom'?.022:hoverMs?.075:(.105-walk*.032));
+    const stance=grounded*(id==='dom'?.022:hoverMs?.075:gouf?(.22-walk*.04):(.105-walk*.032));
     const cant=-s*(stance+dash*.23+flight*.14+grounded*Math.abs(drive)*.15);
     const down=Math.min((a+b-drop+breath-clearance)/Math.cos(cant),Math.sqrt(Math.max(0,(a+b)**2-advance**2))-.001);
     const d=Math.hypot(advance,down);
@@ -117,6 +117,23 @@ export function pose(id, bones, input, bladeOnly=false) {
     joint(shin,legRotation(lower));
     const toeOut=-s*(grounded*(hoverMs?.16:(.24-walk*.08)));
     joint(foot,rot(base+toeOut+s*.16*dash,-.36*flight-dash*(s<0?.82:.28)-glide*.12));
+  }
+  if(gouf && walk < 0.05 && !air && !dash && swing < 0){
+    // User-tuned Blender 5.3 exact Gouf Custom wide non-clipping leg stance (relative to pelvis.p & legYaw!)
+    const mul3=(a,b)=>[
+      a[0]*b[0]+a[3]*b[1]+a[6]*b[2], a[1]*b[0]+a[4]*b[1]+a[7]*b[2], a[2]*b[0]+a[5]*b[1]+a[8]*b[2],
+      a[0]*b[3]+a[3]*b[4]+a[6]*b[5], a[1]*b[3]+a[4]*b[4]+a[7]*b[5], a[2]*b[3]+a[5]*b[4]+a[8]*b[5],
+      a[0]*b[6]+a[3]*b[7]+a[6]*b[8], a[1]*b[6]+a[4]*b[7]+a[7]*b[8], a[2]*b[6]+a[5]*b[7]+a[8]*b[8],
+    ];
+    const baseR=rot(base);
+    const pp=joints.pelvis.p;
+    const setLeg=(k, dp, lr)=>{ joints[k]={p:move(pp, baseR, dp), r:mul3(baseR, lr)}; };
+    setLeg('thighR', [-3.4153, 0.0,     0.0    ], [ 0.95075, 0.16418,-0.26291,-0.07676, 0.94649, 0.31347, 0.30031,-0.27785, 0.91248]);
+    setLeg('shinR',  [-6.0038, 2.3068, -6.6778 ], [ 0.95252, 0.18509,-0.24174,-0.22725, 0.96062,-0.15991, 0.20262, 0.20726, 0.95707]);
+    setLeg('footR',  [-8.7419, 1.7164,-20.7446 ], [ 0.93561, 0.35304, 0.0,    -0.35304, 0.93561, 0.0,     0.0,     0.0,     1.0    ]);
+    setLeg('thighL', [ 4.0714, 0.0,     0.0    ], [ 0.94646,-0.17261, 0.27279, 0.08249, 0.94630, 0.31258,-0.31210,-0.27334, 0.90988]);
+    setLeg('shinL',  [ 6.0038, 2.3068, -6.6778 ], [ 0.94688,-0.25936, 0.19013, 0.28874, 0.94597,-0.14755,-0.14159, 0.19461, 0.97061]);
+    setLeg('footL',  [ 8.4060, 1.9703,-20.7446 ], [ 0.97134,-0.23770, 0.0,     0.23770, 0.97134, 0.0,     0.0,     0.0,     1.0    ]);
   }
 
   const goufMeleeGuard=gouf&&weapon===2&&swing<0&&!goufWhip;
@@ -173,6 +190,21 @@ export function pose(id, bones, input, bladeOnly=false) {
       const tip={gun:[0,21.3,1.9],rifle:[.1,13.1,2.5],supplyLauncher:[0,4.3,6.8],gatling:[5.85,25.9,5.15]}[name];
       if(!goufWhip)muzzle=move(grip,r,tip);
     }
+  }
+  if(gouf && swing < 0 && !goufWhip){
+    // User-tuned Blender 5.3 exact Gouf Custom right sword-arm & Heat Sword pose (relative to torso.p & aimYaw!)
+    const mul3=(a,b)=>[
+      a[0]*b[0]+a[3]*b[1]+a[6]*b[2], a[1]*b[0]+a[4]*b[1]+a[7]*b[2], a[2]*b[0]+a[5]*b[1]+a[8]*b[2],
+      a[0]*b[3]+a[3]*b[4]+a[6]*b[5], a[1]*b[3]+a[4]*b[4]+a[7]*b[5], a[2]*b[3]+a[5]*b[4]+a[8]*b[5],
+      a[0]*b[6]+a[3]*b[7]+a[6]*b[8], a[1]*b[6]+a[4]*b[7]+a[7]*b[8], a[2]*b[6]+a[5]*b[7]+a[8]*b[8],
+    ];
+    const aimR=rot(aim+twist, lean, bank+roll*.65);
+    const tp=joints.torso.p;
+    const setArm=(k, dp, lr)=>{ joints[k]={p:move(tp, aimR, dp), r:mul3(aimR, lr)}; };
+    setArm('upperArmR', [-8.4532, 0.0,    9.2395], [ 0.43079,-0.22424, 0.87415,-0.85246, 0.21682, 0.47572,-0.29621,-0.95011,-0.09775]);
+    setArm('forearmR',  [-12.1743,0.2969, 1.9411], [ 0.48719,-0.28515, 0.82543, 0.86911, 0.06592,-0.49020, 0.08537, 0.95621, 0.27995]);
+    setArm('handR',     [-14.2076,1.5563,-1.7905], [ 0.20692, 0.13457, 0.96906,-0.74712, 0.66124, 0.06771,-0.63167,-0.73801, 0.23736]);
+    equipment.sword={p:move(tp, aimR, [-14.1165, 1.3331, -3.3962]), r:mul3(aimR, [0.13301,0.98865,-0.06983, -0.95471,0.10889,-0.27689, -0.26614,0.10349,0.95836])};
   }
   if(guncannon&&blade){
     // RX-77-2 Guncannon: Bare-handed 3-hit Boxing / Power-Punch Melee (never overwrite torso after shoulders so joints stay 100% locked!)
