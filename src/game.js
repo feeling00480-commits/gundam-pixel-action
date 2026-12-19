@@ -10,7 +10,7 @@ import {
   clamp, lerp, wrapAngle, lerpAngle, buildRot3, transformVec3,
   screenToWorld, worldToScreen,
 } from './math.js';
-import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.4.2';
+import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.4.3';
 import { buildHeavyGear, buildZakuParts, buildGmGroundParts } from './assets_mech.js';
 import {
   buildGoufCustomParts, buildGroundGundamParts,
@@ -25,9 +25,9 @@ import {
 } from './assets_city.js';
 import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './portraits.js';
 import { loadScultaGlb } from './glb_loader.js';
-import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.4.2';
-import { SoundEngine } from './audio.js?v=1.4.2';
-import { t, getLang, setLang } from './i18n.js?v=1.4.2';
+import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.4.3';
+import { SoundEngine } from './audio.js?v=1.4.3';
+import { t, getLang, setLang } from './i18n.js?v=1.4.3';
 
 window.__bootAlive = true;
 (function () {
@@ -6755,17 +6755,17 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ======================== NATIVE GAMEPAD CONTROLLER (RAZER EDGE / XBOX / PS / SWITCH) ========================
-// Customizable button map (Razer Edge default: L2=Sub, R2=Heavy/W3, L1=Auto-Fire, R1=Dash, X=W1, Y=Melee, A=Jump)
-const GP_STORAGE_KEY = 'gundam_pixel_gp_map_v1';
+// Customizable button map (Razer Edge default: L2=Sub, R2=Heavy/W3, L1=Auto-Fire, R1=Reload, X=W1, Y=Melee, A=Jump, B=Dash)
+const GP_STORAGE_KEY = 'gundam_pixel_gp_map_v2';
 const GP_DEFAULT_MAP = {
   fire1: 2,     // X / □
   melee: 3,     // Y / △
   heavy: 7,     // R2 / RT
   sub: 6,       // L2 / LT
   autoFire: 4,  // L1 / LB
-  dash: 5,      // R1 / RB
+  dash: 1,      // B / ○
   jump: 0,      // A / ×
-  reload: 10,   // L3
+  reload: 5,    // R1 / RB
   zoom: 11,     // R3
 };
 const GP_ACTION_ORDER = ['fire1', 'melee', 'heavy', 'sub', 'autoFire', 'dash', 'jump', 'reload', 'zoom'];

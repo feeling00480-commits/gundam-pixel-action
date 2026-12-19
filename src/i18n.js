@@ -120,7 +120,7 @@ const DICT = {
     'ctrl.sub': '副武裝（火神炮 / 3連裝35mm / 飛彈 / 擴散光束 / 鐵拳）',
     'ctrl.sub_key': '滑鼠右鍵 RMB',
     'ctrl.gamepad': '搖桿／手把（預設自動支援）',
-    'ctrl.gamepad_key': 'LS移 RS瞄 X射 Y斬 R2重裝 L2副武 L1自動 R1衝刺 A跳 L3換彈 R3縮放',
+    'ctrl.gamepad_key': 'LS移 RS瞄 X射 Y斬 R2重裝 L2副武 L1自動 R1換彈 A跳 B衝刺 R3縮放',
     'ctrl.loadout': '目前機體武裝配置',
 
     'set.gamepad': '搖桿按鍵設定',
@@ -399,7 +399,7 @@ const DICT = {
     'ctrl.sub': 'サブ武装（バルカン / 3連装35mm / ミサイル / 拡散ビーム / 鉄拳）',
     'ctrl.sub_key': '右クリック RMB',
     'ctrl.gamepad': 'ゲームパッド（自動対応）',
-    'ctrl.gamepad_key': 'LS移動 RS照準 X射撃 Y格闘 R2重装 L2サブ L1自動 R1回避 A跳 L3装填 R3倍率',
+    'ctrl.gamepad_key': 'LS移動 RS照準 X射撃 Y格闘 R2重装 L2サブ L1自動 R1装填 A跳 B回避 R3倍率',
     'ctrl.loadout': '現在の機体装備',
 
     'set.gamepad': 'コントローラー設定',
@@ -672,7 +672,7 @@ const DICT = {
     'ctrl.sub': 'Sub Weapon (Vulcan / 3-Barrel 35mm / Missiles / Scatter / Faust)',
     'ctrl.sub_key': 'RIGHT CLICK RMB',
     'ctrl.gamepad': 'Gamepad / Handheld (Auto)',
-    'ctrl.gamepad_key': 'LS Move · RS Aim · X Fire · Y Melee · R2 Heavy · L2 Sub · L1 Auto · R1 Dash · A Jump',
+    'ctrl.gamepad_key': 'LS Move · RS Aim · X Fire · Y Melee · R2 Heavy · L2 Sub · L1 Auto · R1 Reload · A Jump · B Dash',
     'ctrl.loadout': 'ACTIVE UNIT LOADOUT',
 
     'set.gamepad': 'Gamepad Mapping',
