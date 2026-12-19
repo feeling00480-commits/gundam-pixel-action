@@ -125,6 +125,8 @@ const DICT = {
 
     'set.gamepad': '搖桿按鍵設定',
     'set.gamepad_btn': '自訂按鍵...',
+    'set.fullscreen': '全螢幕顯示',
+    'set.fullscreen_btn': '全螢幕 {val}',
     'gp.hint': '點選任一項目後，直接按下搖桿按鍵即完成設定（重複按鍵自動互換）',
     'gp.listening': '請按按鍵...',
     'gp.reset': '恢復預設按鍵',
@@ -402,6 +404,8 @@ const DICT = {
 
     'set.gamepad': 'コントローラー設定',
     'set.gamepad_btn': 'キー設定...',
+    'set.fullscreen': 'フルスクリーン',
+    'set.fullscreen_btn': '全画面 {val}',
     'gp.hint': '項目を選んでからコントローラーのボタンを押すと割り当て完了（重複は自動入替）',
     'gp.listening': '入力待ち...',
     'gp.reset': '初期設定に戻す',
@@ -673,6 +677,8 @@ const DICT = {
 
     'set.gamepad': 'Gamepad Mapping',
     'set.gamepad_btn': 'Remap Buttons...',
+    'set.fullscreen': 'Fullscreen Mode',
+    'set.fullscreen_btn': 'FULLSCREEN {val}',
     'gp.hint': 'Select any action, then press a gamepad button to bind (duplicates auto-swap).',
     'gp.listening': 'PRESS BTN...',
     'gp.reset': 'Reset Defaults',

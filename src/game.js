@@ -10,7 +10,7 @@ import {
   clamp, lerp, wrapAngle, lerpAngle, buildRot3, transformVec3,
   screenToWorld, worldToScreen,
 } from './math.js';
-import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.4.1';
+import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.4.2';
 import { buildHeavyGear, buildZakuParts, buildGmGroundParts } from './assets_mech.js';
 import {
   buildGoufCustomParts, buildGroundGundamParts,
@@ -25,9 +25,9 @@ import {
 } from './assets_city.js';
 import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './portraits.js';
 import { loadScultaGlb } from './glb_loader.js';
-import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.4.1';
-import { SoundEngine } from './audio.js?v=1.4.1';
-import { t, getLang, setLang } from './i18n.js?v=1.4.1';
+import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.4.2';
+import { SoundEngine } from './audio.js?v=1.4.2';
+import { t, getLang, setLang } from './i18n.js?v=1.4.2';
 
 window.__bootAlive = true;
 (function () {
@@ -388,6 +388,7 @@ const btnZoom = document.getElementById('btn-zoom');
 const btnLight = document.getElementById('btn-light');
 const btnMenu = document.getElementById('btn-menu');
 const btnMute = document.getElementById('btn-mute');
+const btnFullscreen = document.getElementById('btn-fullscreen');
 const btnTouchMode = document.getElementById('btn-touch-mode');
 
 const touchControlsEl = document.getElementById('touch-controls');
@@ -1602,6 +1603,7 @@ function applyI18n() {
   }
   if (btnLight) btnLight.textContent = `[G] ${t(`light.${state.lightPresetIdx}`)}`;
   if (btnMute) btnMute.textContent = t('set.mute_btn', { val: sfx.muted ? 'OFF' : 'ON' });
+  syncFullscreenUi();
   syncTouchUiVisibility();
 
   // Update Pause header & back button
@@ -1653,7 +1655,44 @@ document.querySelectorAll('[data-lang]').forEach((btn) => {
   });
 });
 
-document.getElementById('btn-start-play').addEventListener('click', () => { sfx.unlock(); showFactionSelect(); });
+function isFullscreenActive() {
+  return !!(document.fullscreenElement || document.webkitFullscreenElement);
+}
+function syncFullscreenUi() {
+  if (!btnFullscreen) return;
+  const on = isFullscreenActive();
+  btnFullscreen.textContent = t('set.fullscreen_btn', { val: on ? 'ON' : 'OFF' });
+  btnFullscreen.classList.toggle('active', on);
+}
+function enterFullscreenSafe() {
+  try {
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req && !isFullscreenActive()) {
+      const p = req.call(el, { navigationUI: 'hide' });
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  } catch {}
+}
+function toggleFullscreen() {
+  try {
+    if (isFullscreenActive()) {
+      const ex = document.exitFullscreen || document.webkitExitFullscreen;
+      if (ex) { const p = ex.call(document); if (p && typeof p.catch === 'function') p.catch(() => {}); }
+    } else {
+      enterFullscreenSafe();
+    }
+  } catch {}
+}
+document.addEventListener('fullscreenchange', () => { syncFullscreenUi(); resizeViewports(); });
+document.addEventListener('webkitfullscreenchange', () => { syncFullscreenUi(); resizeViewports(); });
+if (btnFullscreen) btnFullscreen.addEventListener('click', () => { sfx.unlock(); toggleFullscreen(); });
+
+document.getElementById('btn-start-play').addEventListener('click', () => {
+  sfx.unlock();
+  if (IS_MOBILE_DEVICE) enterFullscreenSafe();
+  showFactionSelect();
+});
 document.getElementById('btn-open-settings').addEventListener('click', () => { sfx.unlock(); openTitleSettings(); });
 document.getElementById('btn-open-hangar').addEventListener('click', () => { sfx.unlock(); openHangar(); });
 document.getElementById('btn-faction-back').addEventListener('click', showTitleMenu);
