@@ -1715,6 +1715,34 @@
       <div class="boot-status" id="boot-status">SYSTEM INITIALIZING...</div>
     </div>
   </div>
+  <script>
+    // Self-healing boot watchdog: never lets stale cache or slow mobile networks lock the screen at 6%
+    (function () {
+      var loader = document.getElementById('boot-loader');
+      var statusEl = document.getElementById('boot-status');
+      var dismissed = false;
+      window.__bootDismiss = function () {
+        if (dismissed || !loader) return;
+        dismissed = true;
+        loader.classList.add('done');
+        setTimeout(function () { if (loader) loader.style.display = 'none'; }, 400);
+      };
+      window.addEventListener('error', function (ev) {
+        if (window.__bootReady) return;
+        if (statusEl) statusEl.textContent = 'BOOT WARN: ' + (ev.message || 'SCRIPT ERROR');
+        setTimeout(window.__bootDismiss, 1200);
+      });
+      setTimeout(function () {
+        if (!window.__bootAlive && !window.__bootReady) {
+          if (statusEl) statusEl.textContent = 'CACHE SYNC — ENTERING GAME...';
+          setTimeout(window.__bootDismiss, 600);
+        }
+      }, 4500);
+      setTimeout(function () {
+        if (!window.__bootReady) window.__bootDismiss();
+      }, 12500);
+    })();
+  </script>
   <!-- PORTRAIT ROTATE PROMPT OVERLAY (Forces Landscape on Mobile/Tablet) -->
   <div id="rotate-overlay">
     <svg viewBox="0 0 64 64">
@@ -1885,7 +1913,7 @@
         <button id="btn-open-hangar" class="title-menu-item" data-i18n="menu.hangar">機體展示庫</button>
       </div>
     </div>
-    <div id="title-version-stamp">V1.3 · 2026-12-19</div>
+    <div id="title-version-stamp">V1.3.1 · 2026-12-19</div>
   </div>
 
   <!-- 2A. FACTION SELECT OVERLAY (Pixelated EFSF & ZEON Emblems, Monochrome Stencil Style) -->
@@ -2115,6 +2143,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js"></script>
+  <script type="module" src="./src/game.js?v=1.3.1"></script>
 </body>
 </html>

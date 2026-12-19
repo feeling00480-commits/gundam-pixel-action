@@ -26,8 +26,18 @@ import {
 import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './portraits.js';
 import { loadScultaGlb } from './glb_loader.js';
 import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js';
-import { SoundEngine } from './audio.js';
-import { t, getLang, setLang } from './i18n.js';
+import { SoundEngine } from './audio.js?v=1.3.1';
+import { t, getLang, setLang } from './i18n.js?v=1.3.1';
+
+window.__bootAlive = true;
+(function () {
+  const f = document.getElementById('boot-bar-fill');
+  const p = document.getElementById('boot-pct');
+  const s = document.getElementById('boot-status');
+  if (f) f.style.width = '12%';
+  if (p) p.textContent = '12%';
+  if (s) s.textContent = 'BUILDING PIXEL RENDERER...';
+})();
 
 const MAX_HOVER_ALTITUDE = 42;
 const MAX_WAIST_TWIST = (70 * Math.PI) / 180; // ±70° (140° total waist twist!)
@@ -639,13 +649,15 @@ function tickBootAsset(tag) {
 function finishBootLoader() {
   if (_bootDone) return;
   _bootDone = true;
+  window.__bootReady = true;
   if (bootBarFillEl) bootBarFillEl.style.width = '100%';
   if (bootPctEl) bootPctEl.textContent = '100%';
   if (bootStatusEl) bootStatusEl.textContent = 'ALL SYSTEMS ONLINE // READY';
   resizeViewports();
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
-      if (bootLoaderEl) {
+      if (typeof window.__bootDismiss === 'function') window.__bootDismiss();
+      else if (bootLoaderEl) {
         bootLoaderEl.classList.add('done');
         setTimeout(() => { if (bootLoaderEl) bootLoaderEl.style.display = 'none'; }, 400);
       }
