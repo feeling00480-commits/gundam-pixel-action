@@ -244,25 +244,30 @@ export function pose(id, bones, input, bladeOnly=false) {
     equipment.faustL = {p:move(palmL, r, [0, 2.8, 0.8]), r};
     const mid = palmR.map((v,i)=>(v+palmL[i])*.5);
     muzzle = move(mid, r, [0, 12.0, 0.8]);
-  }else if(id==='kampfer'&&!blade){
-    // MS-18E Kampfer: Two-handed Shotgun with exact 2-pass palm-mesh compensation so BOTH actual fists lock onto grip & forend!
-    const center=joints.shoulderL.p.map((v,i)=>(v+joints.shoulderR.p[i])*.5);
-    const r=rot(aim,.052*recoil-.28*reload-.06*walk-.1*dash);
-    const p=move(center,rot(aim),[-5.2, 12.6-recoil*.86, -4.4+.4*recoil]);
-    const gun={p,r};
-    const rear=[0, -4.94, -1.99], front=[0.2, 3.2, -1.0];
-    // 2-pass compensation for Kampfer's measured hand-mesh offset [s*0.92, -3.22, +1.24]
-    for(const [side, sock] of [[-1, rear], [1, front]]){
-      const l = side<0?'R':'L';
-      holdGun(joints,bones,aim,gun,side,sock);
-      const palm = move(joints['hand'+l].p, joints['hand'+l].r, [side*0.92, -3.22, 1.24]);
-      const goal = move(p, r, sock);
-      const comp = minus(goal, minus(palm, joints['hand'+l].p));
-      holdGun(joints,bones,aim,{p:comp,r:[1,0,0,0,1,0,0,0,1]},side,[0,0,0]);
-    }
+  }else if(guncannon&&!blade&&!gcCannon){
+    // User-tuned Blender 5.3 exact RX-77-2 Guncannon Beam Rifle pose (1:1 relative to torso.p & aimYaw!)
+    const mul3=(a,b)=>[
+      a[0]*b[0]+a[3]*b[1]+a[6]*b[2], a[1]*b[0]+a[4]*b[1]+a[7]*b[2], a[2]*b[0]+a[5]*b[1]+a[8]*b[2],
+      a[0]*b[3]+a[3]*b[4]+a[6]*b[5], a[1]*b[3]+a[4]*b[4]+a[7]*b[5], a[2]*b[3]+a[5]*b[4]+a[8]*b[5],
+      a[0]*b[6]+a[3]*b[7]+a[6]*b[8], a[1]*b[6]+a[4]*b[7]+a[7]*b[8], a[2]*b[6]+a[5]*b[7]+a[8]*b[8],
+    ];
+    const baseR=rot(aim, .052*recoil-.28*reload-.06*walk-.1*dash);
+    const aimR=rot(aim);
+    const tp=joints.torso.p;
+    const applyRel=(k, dp, lr, recScale=0.55)=>{
+      joints[k]={p:move(tp, aimR, [dp[0], dp[1]-recoil*recScale, dp[2]]), r:mul3(baseR, lr)};
+    };
+    applyRel('upperArmR', [-7.6300, 0.0,    5.9400], [ 0.14944,-0.34832, 0.92539, 0.0,     0.93590, 0.35227,-0.98877,-0.05264, 0.13986]);
+    applyRel('forearmR',  [-8.4848, 1.9924, 0.6468], [ 0.0,    -1.0,     0.0,     0.0,     0.0,     1.0,    -1.0,     0.0,     0.0    ]);
+    applyRel('handR',     [-8.4848, 8.4124, 0.6468], [ 0.0,    -1.0,     0.0,     0.50087, 0.0,     0.86552,-0.86552, 0.0,     0.50087]);
+    applyRel('upperArmL', [ 7.6300, 0.0,    5.9400], [ 0.27633, 0.06359,-0.95896, 0.11911, 0.98785, 0.09983, 0.95365,-0.14181, 0.26540], 0.12);
+    applyRel('forearmL',  [ 9.2106, 0.3638, 0.4548], [ 0.10775, 0.89363,-0.43568, 0.05216, 0.43255, 0.90010, 0.99281,-0.11971, 0.0    ], 0.12);
+    applyRel('handL',     [ 9.9024, 6.1008,-2.3423], [ 0.10775, 0.89363,-0.43568, 0.05216, 0.43255, 0.90010, 0.99281,-0.11971, 0.0    ], 0.12);
+    const gR=mul3(baseR, [0.94712,0.08397,0.30971, 0.0,0.96516,-0.26167, -0.32089,0.24783,0.91412]);
+    const gP=move(tp, aimR, [-8.0008, 6.6329-recoil*.86, 4.5506]);
     delete equipment.gun;
-    equipment.gun=gun;
-    muzzle=move(p,r,[0,12.0,0.5]);
+    equipment.rifle={p:gP, r:gR};
+    muzzle=move(gP, gR, [0, 18.5, 0.8]);
   }else if(domBaz){
     // User-tuned Blender 5.3 exact MS-09 Dom Giant Bazooka pose (1:1 relative to torso.p & aimYaw!)
     const mul3=(a,b)=>[
