@@ -110,7 +110,7 @@ const FACTIONS = {
 
 // Player chassis stats are independent of enemy wave and boss scaling.
 const BASE_DASH_CD = .44;
-const standardChassis = {tier:'C',baseAp:900,speed:1,boost:100,regen:1,dashCd:1,armorPct:0};
+const standardChassis = {tier:'C',baseAp:900,speed:1,boost:100,regen:1,dashCd:1,armorPct:0,meleeMult:1.0};
 const PLAYABLE_UNITS = {
   zaku: {
     id: 'zaku', faction: 'zeon',
@@ -128,7 +128,7 @@ const PLAYABLE_UNITS = {
     hasSpecialWeapons:false,
     builtin3:{weapon:'bazooka',ammo:4,twin:false,dmg:400,cd:7.0,labelKey:'wpn.zaku_bazooka_short'},
     baseAmmo:120,baseDmg:34,baseFireCd:.076,
-    tier:'A',baseAp:1460,speed:1.50,boost:172,regen:1.55,dashCd:.60,armorPct:12
+    tier:'A',baseAp:1460,speed:1.50,boost:172,regen:1.55,dashCd:.60,armorPct:12,meleeMult:1.45
   },
   gouf: {
     id: 'gouf', faction: 'zeon',
@@ -136,8 +136,8 @@ const PLAYABLE_UNITS = {
     titleColor: '#8cc8ff', accent: '#66b8ff', portraitKey: 'gouf',
     rifleLabel: '75mm 格林機砲', meleeLabel: '電熱軍刀三連斬',
     meleeColor: [1.0, 0.56, 0.18],
-    hasSpecialWeapons: false,
-    tier:'B',baseAp:1080,speed:1.26,boost:134,regen:1.28,dashCd:.78,armorPct:4,
+    hasSpecialWeapons: false, tripleGunSub: true,
+    tier:'B',baseAp:1080,speed:1.26,boost:134,regen:1.28,dashCd:.78,armorPct:4,meleeMult:1.45,
     baseAmmo: 140, baseDmg: 23, baseFireCd: 0.064,
   },
   dom: {
@@ -147,7 +147,7 @@ const PLAYABLE_UNITS = {
     rifleLabel: '巨人火箭筒', meleeLabel: '電熱軍刀三連斬',
     meleeColor: [1.0, 0.88, 0.24],
     hasSpecialWeapons: false, hoverGlide: true, explosivePrimary: true, scatterBeamSub: true,
-    tier:'B', baseAp: 1220, speed: 1.18, boost: 122, regen: 1.18, dashCd: 0.88, armorPct: 6,
+    tier:'B', baseAp: 1220, speed: 1.18, boost: 122, regen: 1.18, dashCd: 0.88, armorPct: 6, meleeMult: 1.20,
     baseAmmo: 12, baseDmg: 245, baseFireCd: 0.78,
   },
   kampfer: {
@@ -159,7 +159,7 @@ const PLAYABLE_UNITS = {
     hasSpecialWeapons: false, hoverGlide: true, shotgunPellets: 10, shotgunShortRange: true,
     builtin3:{weapon:'bazooka',ammo:3,twin:true,dmg:195,cd:8.0,speed:470,lat:10.2,zOff:0,labelKey:'wpn.twin_bazooka'},
     sturmFaustSub: true,
-    tier:'B', baseAp: 820, speed: 1.42, boost: 156, regen: 1.46, dashCd: 0.66, armorPct: 0,
+    tier:'B', baseAp: 820, speed: 1.42, boost: 156, regen: 1.46, dashCd: 0.66, armorPct: 0, meleeMult: 1.20,
     baseAmmo: 14, baseDmg: 19, baseFireCd: 0.54,
   },
   gm: {
@@ -179,7 +179,7 @@ const PLAYABLE_UNITS = {
     meleeColor: [1.0, 0.38, 0.65],
     hasSpecialWeapons: false,
     builtin3:{weapon:'asr',ammo:3,twin:false,dmg:360,cd:7.5,labelKey:'wpn.efsf_cannon_short'},
-    tier:'B',baseAp:1340,speed:0.98,boost:102,regen:1.02,dashCd:1.04,armorPct:12,
+    tier:'B',baseAp:1340,speed:0.98,boost:102,regen:1.02,dashCd:1.04,armorPct:12,meleeMult:1.20,
     baseAmmo: 100, baseDmg: 28, baseFireCd: 0.084,
   },
   ref_gm79: {
@@ -194,7 +194,7 @@ const PLAYABLE_UNITS = {
     meleeColor:[1,.38,.65],hasSpecialWeapons:false,
     builtin3:{weapon:'bazooka',ammo:4,twin:false,dmg:400,cd:7.0,labelKey:'wpn.efsf_bazooka_short'},
     baseAmmo:14,
-    tier:'A',baseAp:1600,speed:1.38,boost:158,regen:1.42,dashCd:.66,armorPct:16,
+    tier:'A',baseAp:1600,speed:1.38,boost:158,regen:1.42,dashCd:.66,armorPct:16,meleeMult:1.45,
     baseDmg:305,baseFireCd:.76,vulcan:true,beam:{length:135,range:760,speed:1350,width:2.1}
   },
   guncannon: {
@@ -203,7 +203,7 @@ const PLAYABLE_UNITS = {
     meleeColor:[1.0, 0.72, 0.28], hasSpecialWeapons:false,
     builtin3:{weapon:'bazooka',ammo:3,twin:true,dmg:215,cd:7.5,speed:580,lat:5.0,zOff:3,labelKey:'wpn.shoulder_cannon'},
     vulcan:true, baseAmmo:12,
-    tier:'B', baseAp:1500, speed:0.90, boost:92, regen:0.94, dashCd:1.14, armorPct:16,
+    tier:'B', baseAp:1500, speed:0.90, boost:92, regen:0.94, dashCd:1.14, armorPct:16, meleeMult:1.0,
     baseDmg:248, baseFireCd:.90, beam:{length:135,range:760,speed:1350,width:2.1}
   },
 };
@@ -303,38 +303,54 @@ const UPGRADE_POOL = [
   {
     id: 'mg_power',
     name: '主武裝強化',
-    desc: '主武裝傷害 +28%、射速 +18%，並加速換彈 20%。',
-    apply: (m) => { m.mgDmgMult *= 1.28; m.mgRateMult *= 1.18; m.reloadMult *= 0.80; },
+    desc: '主武裝傷害 +16%、射速 +8%（上限 +60%），換彈加速 10%。',
+    apply: (m) => {
+      m.mgDmgMult += 0.16;
+      m.mgRateMult = Math.min(1.60, m.mgRateMult + 0.08);
+      m.reloadMult = Math.max(0.45, m.reloadMult * 0.90);
+    },
   },
   {
     id: 'axe_power',
     name: '近戰武裝出力過載',
-    desc: '近戰連斬傷害 +38%、斬擊範圍 +22%，更容易破防擊退。',
-    apply: (m) => { m.axeDmgMult *= 1.38; m.axeRangeMult *= 1.22; },
+    desc: '近戰連斬傷害 +35%、斬擊範圍 +14%、揮刀速度 +10%，強化破防連段。',
+    apply: (m) => {
+      m.axeDmgMult += 0.35;
+      m.axeRangeMult = Math.min(1.85, m.axeRangeMult + 0.14);
+      m.axeSpeedMult = Math.min(1.55, m.axeSpeedMult + 0.10);
+    },
   },
   {
     id: 'missile_salvo',
-    name: '飛彈齊射擴充莢艙',
-    desc: '右鍵齊射增加 +2 枚追蹤飛彈，飛彈 CD 縮短 24%。',
-    apply: (m) => { m.missileCount = Math.min(12, m.missileCount + 2); m.missileCdMult *= 0.76; },
+    name: '副武／重裝出力過載',
+    desc: '副武裝與 3 號重武裝傷害 +25%、冷卻縮短 15%（飛彈額外 +2 枚）。',
+    apply: (m) => {
+      m.specialDmgMult += 0.25;
+      m.missileCount = Math.min(12, m.missileCount + 2);
+      m.missileCdMult = Math.max(0.42, m.missileCdMult * 0.85);
+    },
   },
   {
     id: 'thruster_boost',
     name: '高出力陸戰推進器',
-    desc: '推進條上限 +25%、回復速度 +30%，制空與閃避更持久。',
-    apply: (m) => { m.maxBoost = Math.round(m.maxBoost * 1.25); m.boost = m.maxBoost; m.boostRegenMult *= 1.30; },
+    desc: '推進條上限 +22%、回復速度 +25%，制空與閃避更持久。',
+    apply: (m) => { m.maxBoost = Math.round(m.maxBoost * 1.22); m.boost = m.maxBoost; m.boostRegenMult += 0.25; },
   },
   {
     id: 'armor_repair',
     name: '超硬鋼裝甲補強',
-    desc: '最大 AP +250 並立即緊急修復 +450 AP。',
-    apply: (m) => { m.maxAp += 250; m.ap = Math.min(m.maxAp, m.ap + 450); },
+    desc: '最大 AP +18%，並立即緊急修復 35% 最大 AP。',
+    apply: (m) => {
+      const addAp = Math.round(m.maxAp * 0.18);
+      m.maxAp += addAp;
+      m.ap = Math.min(m.maxAp, m.ap + Math.round(m.maxAp * 0.35));
+    },
   },
   {
     id: 'mobility_tune',
     name: '關節驅動液壓強化',
-    desc: '移動與空中橫移速度 +15%，噴射閃避冷卻縮短 28%。',
-    apply: (m) => { m.speedMult *= 1.15; m.qbCdMult *= 0.72; },
+    desc: '移動與空中橫移速度 +12%，噴射閃避冷卻縮短 18%。',
+    apply: (m) => { m.speedMult = Math.min(2.15, m.speedMult + 0.12); m.qbCdMult = Math.max(0.42, m.qbCdMult * 0.82); },
   },
 ];
 
@@ -466,11 +482,15 @@ function getActiveGrassCount() {
 }
 
 function getZoomPresets() {
-  return isTouchUiEnabled() ? [1.2, 1.5] : [1.0, 1.2];
+  return isTouchUiEnabled() ? [0.8, 1.2, 1.5] : [0.8, 1.0, 1.2];
 }
 
 function getDefaultZoom() {
-  return getZoomPresets()[0]; // Default is the smaller zoom: 1.0x on PC, 1.2x on Mobile/Touch
+  return getZoomPresets()[1]; // Default stays unchanged: 1.0x on PC, 1.2x on Mobile/Touch (0.8x available via Settings)
+}
+
+function getPreferredBattleZoom() {
+  return state.userZoomOverride !== null ? state.userZoomOverride : getDefaultZoom();
 }
 
 function resizeViewports() {
@@ -593,6 +613,50 @@ const tankMeshes = {
   turret: renderer.uploadVoxelMesh(tankBaked.turret),
 };
 
+// ======================== BOOT PRELOADER PROGRESS ========================
+const bootLoaderEl = document.getElementById('boot-loader');
+const bootBarFillEl = document.getElementById('boot-bar-fill');
+const bootPctEl = document.getElementById('boot-pct');
+const bootStatusEl = document.getElementById('boot-status');
+let _bootDone = false;
+let _bootCompletedItems = 0;
+const _bootTotalItems = 24; // 6 Sculta CAD + 11 Hero Rigs + 6 Heavy Gear + 1 Title Logo
+
+function setBootProgress(pct, label) {
+  if (_bootDone) return;
+  const p = clamp(Math.round(pct), 6, 100);
+  if (bootBarFillEl) bootBarFillEl.style.width = `${p}%`;
+  if (bootPctEl) bootPctEl.textContent = `${p}%`;
+  if (bootStatusEl && label) bootStatusEl.textContent = label;
+}
+
+function tickBootAsset(tag) {
+  _bootCompletedItems++;
+  const pct = 18 + Math.round((_bootCompletedItems / _bootTotalItems) * 80);
+  setBootProgress(pct, `LOADING MS ASSETS (${Math.min(_bootCompletedItems, _bootTotalItems)}/${_bootTotalItems}) · ${tag}`);
+}
+
+function finishBootLoader() {
+  if (_bootDone) return;
+  _bootDone = true;
+  if (bootBarFillEl) bootBarFillEl.style.width = '100%';
+  if (bootPctEl) bootPctEl.textContent = '100%';
+  if (bootStatusEl) bootStatusEl.textContent = 'ALL SYSTEMS ONLINE // READY';
+  resizeViewports();
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      if (bootLoaderEl) {
+        bootLoaderEl.classList.add('done');
+        setTimeout(() => { if (bootLoaderEl) bootLoaderEl.style.display = 'none'; }, 400);
+      }
+    });
+  });
+}
+
+setBootProgress(18, 'WEBGL PIXEL ENGINE ONLINE...');
+// Safety fallback so slow connections never stall on the boot screen
+setTimeout(finishBootLoader, 12000);
+
 // Upgrade all 6 Mobile Suits & Armored Tanks with smooth Sculta CAD .glb meshes rendered into
 // our crisp 800x450 pixel-snapped 2D pixel-art framebuffer (clean cel-shading + 1px bevel highlight + 1px ink outline)!
 async function loadScultaCadUnits() {
@@ -607,14 +671,15 @@ async function loadScultaCadUnits() {
     targetRig.isScultaCad = true;
     targetRig.totalTris = tris;
   };
+  const trackedGlb = (url, scale, tag) => loadScultaGlb(url, scale).finally(() => tickBootAsset(tag));
   try {
     const [zakuP, gmP, goufP, gundamP, magP, t61P] = await Promise.all([
-      loadScultaGlb('./assets/models/zaku.glb', zakuRig.scale),
-      loadScultaGlb('./assets/models/gm.glb', gmRig.scale),
-      loadScultaGlb('./assets/models/gouf.glb', goufRig.scale),
-      loadScultaGlb('./assets/models/gundam.glb', gundamRig.scale),
-      loadScultaGlb('./assets/models/magella.glb', magellaMeshes.scale),
-      loadScultaGlb('./assets/models/type61.glb', tankMeshes.scale),
+      trackedGlb('./assets/models/zaku.glb', zakuRig.scale, 'MS-06J'),
+      trackedGlb('./assets/models/gm.glb', gmRig.scale, 'RGM-79[G]'),
+      trackedGlb('./assets/models/gouf.glb', goufRig.scale, 'MS-07B-3'),
+      trackedGlb('./assets/models/gundam.glb', gundamRig.scale, 'RX-79[G]'),
+      trackedGlb('./assets/models/magella.glb', magellaMeshes.scale, 'MAGELLA'),
+      trackedGlb('./assets/models/type61.glb', tankMeshes.scale, 'TYPE-61'),
     ]);
     const playableKeys = [
       'pelvis', 'legR', 'legL', 'torso', 'backpack',
@@ -654,15 +719,16 @@ async function loadHeroGlbUnits() {
     ['ref_rx78', () => loadCombatRig(gl,'./assets/models/ref_rx78_rifle.glb',{bindId:'ref_rx78',gradeMode:'rxArmor',detailLevel:.75})],
     ['refRx78Saber', () => loadSkinnedGlb(gl, './assets/models/ref_rx78_saber.glb', { bindId: 'saber', targetHeight: 43.5, detailLevel: 0.75 })],
   ];
+  const trackedGear = (url, tag) => loadScultaGlb(url, 1.0).finally(() => tickBootAsset(tag));
   const blenderTask = (async () => {
     try {
       const [canP, efsfBazP, podsP, zBazP, zAsrP, charPodP] = await Promise.all([
-        loadScultaGlb('./assets/models/cannon_180mm.glb', 1.0),
-        loadScultaGlb('./assets/models/efsf_bazooka.glb', 1.0),
-        loadScultaGlb('./assets/models/zaku_leg_pods.glb', 1.0),
-        loadScultaGlb('./assets/models/zaku_bazooka.glb', 1.0),
-        loadScultaGlb('./assets/models/zaku_asr.glb', 1.0),
-        loadScultaGlb('./assets/models/char_shield_pod.glb', 1.0),
+        trackedGear('./assets/models/cannon_180mm.glb', '180MM'),
+        trackedGear('./assets/models/efsf_bazooka.glb', 'EFSF-BAZ'),
+        trackedGear('./assets/models/zaku_leg_pods.glb', 'LEG-PODS'),
+        trackedGear('./assets/models/zaku_bazooka.glb', 'ZAKU-BAZ'),
+        trackedGear('./assets/models/zaku_asr.glb', 'ASR-78'),
+        trackedGear('./assets/models/char_shield_pod.glb', 'SHIELD-POD'),
       ]);
       if (canP.cannon) heroModels.heavy.cannon = renderer.uploadTriMesh(canP.cannon, 1.0);
       if (efsfBazP.bazooka) heroModels.heavy.efsfBazooka = renderer.uploadTriMesh(efsfBazP.bazooka, 1.0);
@@ -682,13 +748,24 @@ async function loadHeroGlbUnits() {
         heroModels[key] = await fn();
       } catch (err) {
         console.error(`Hero GLB load failed (${key}):`, err);
+      } finally {
+        tickBootAsset(key.toUpperCase());
       }
     }),
   ]);
 }
 
-loadScultaCadUnits();
-loadHeroGlbUnits();
+const titleLogoReady = new Promise((resolve) => {
+  const img = document.querySelector('.title-logo-img');
+  if (!img || (img.complete && img.naturalWidth > 0)) { tickBootAsset('TITLE'); resolve(); return; }
+  const done = () => { tickBootAsset('TITLE'); resolve(); };
+  img.addEventListener('load', done, { once: true });
+  img.addEventListener('error', done, { once: true });
+});
+
+Promise.allSettled([loadScultaCadUnits(), loadHeroGlbUnits(), titleLogoReady]).then(() => {
+  finishBootLoader();
+});
 
 const supplyCrateMesh = renderer.uploadVoxelMesh(buildSupplyCrateMesh());
 const carRustMesh = renderer.uploadVoxelMesh(buildWreckedCarMesh('#6e5544'));
@@ -913,6 +990,7 @@ const state = {
   shake: 0,
   zoom: 1.0,
   targetZoom: 1.0,
+  userZoomOverride: null,
   lightPresetIdx: 0,
   lightFrom: null,
   lightBlend: 1.0,
@@ -1008,7 +1086,8 @@ const mech = {
   hitstunTimer: 0, paralysisTimer: 0,
   meleeHitChain: 0, meleeChainWindow: 0, stunImmuneTimer: 0, statusVfxTimer: 0,
 
-  mgDmgMult: 1.0, mgRateMult: 1.0, axeDmgMult: 1.0, axeRangeMult: 1.0,
+  mgDmgMult: 1.0, mgRateMult: 1.0, axeDmgMult: 1.0, axeRangeMult: 1.0, axeSpeedMult: 1.0, specialDmgMult: 1.0,
+  vulcanBurstTimer: 0,
   missileCount: 6, missileCdMult: 1.0, boostRegenMult: 1.0, speedMult: 1.0, qbCdMult: 1.0,
 
   stepRippleTimer: 0,
@@ -1400,11 +1479,11 @@ function startGameWithFaction(factionId, unitId = null) {
   state.faction = unit.faction;
   state.unitId = unit.id;
   state.mode = 'playing';
-  state.targetZoom = getDefaultZoom();
+  state.targetZoom = getPreferredBattleZoom();
   state.zoom = state.targetZoom;
   try { screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch {}
   btnZoom.textContent = t('set.zoom_btn', { val: state.targetZoom.toFixed(1) });
-  btnZoom.classList.toggle('active', state.targetZoom > 1.25);
+  btnZoom.classList.toggle('active', Math.abs(state.targetZoom - getDefaultZoom()) > 0.05);
 
   const fac = FACTIONS[state.faction];
   const wl = getLocalizedWeaponLabel(unit);
@@ -1493,7 +1572,11 @@ function applyI18n() {
     btnTouchMode.textContent = t(`set.touch.${state.touchMode}`);
     btnTouchMode.classList.toggle('active', state.touchMode === 'on');
   }
-  if (btnZoom) btnZoom.textContent = t('set.zoom_btn', { val: state.targetZoom.toFixed(1) });
+  if (btnZoom) {
+    const shownZoom = state.mode === 'playing' ? state.targetZoom : getPreferredBattleZoom();
+    btnZoom.textContent = t('set.zoom_btn', { val: shownZoom.toFixed(1) });
+    btnZoom.classList.toggle('active', Math.abs(shownZoom - getDefaultZoom()) > 0.05);
+  }
   if (btnLight) btnLight.textContent = `[G] ${t(`light.${state.lightPresetIdx}`)}`;
   if (btnMute) btnMute.textContent = t('set.mute_btn', { val: sfx.muted ? 'OFF' : 'ON' });
   syncTouchUiVisibility();
@@ -1571,7 +1654,7 @@ btnHangarRig.addEventListener('click', () => {
 // ======================== ENEMY & BOSS FACTORY ========================
 function createEnemyMs(msType, x, y, z = 0, wave = 1, perched = false) {
   const diff = getDifficultyMult(wave);
-  const hp = Math.round((400 + (wave - 1) * 65) * (0.85 + 0.15 * diff));
+  const hp = Math.round((400 + (wave - 1) * 70) * (0.58 + 0.42 * diff));
   const a = Math.atan2(mech.y - y, mech.x - x);
   return {
     id: nextEntityId++,
@@ -1594,14 +1677,14 @@ function createEnemyMs(msType, x, y, z = 0, wave = 1, perched = false) {
     evadeTimer: 0,
     smokeCd: 0,
     hitFlash: 0,
-    hitstunTimer: 0, paralysisTimer: 0,
+    hitstunTimer: 0, paralysisTimer: 0, armorBreakTimer: 0,
     meleeHitChain: 0, meleeChainWindow: 0, stunImmuneTimer: 0, statusVfxTimer: 0,
   };
 }
 
 function createEnemyTank(tankType, x, y, wave = 1) {
   const diff = getDifficultyMult(wave);
-  const hp = Math.round((215 + (wave - 1) * 38) * (0.85 + 0.15 * diff));
+  const hp = Math.round((215 + (wave - 1) * 40) * (0.58 + 0.42 * diff));
   const a = Math.atan2(mech.y - y, mech.x - x);
   return {
     id: nextEntityId++,
@@ -1619,7 +1702,7 @@ function createEnemyTank(tankType, x, y, wave = 1) {
     mgCd: 1.2,
     smokeCd: 0,
     hitFlash: 0,
-    hitstunTimer: 0, paralysisTimer: 0,
+    hitstunTimer: 0, paralysisTimer: 0, armorBreakTimer: 0,
     meleeHitChain: 0, meleeChainWindow: 0, stunImmuneTimer: 0, statusVfxTimer: 0,
   };
 }
@@ -1654,14 +1737,22 @@ function pickRandomBTierBossTypes(faction, count) {
   return out;
 }
 
-function createBossUnit(bossType, wave, sx, sy, squadHpScale, encounterNum = 0) {
+function createBossUnit(bossType, wave, sx, sy, squadHpScale, encounterNum = 0, bossEncTotal = 1) {
   const meta = BOSS_META[bossType] || BOSS_META.boss_gundam;
   const isMegaBoss = !!meta.isMegaBoss;
   const diff = getDifficultyMult(wave);
+  const activeTier = getActiveUnit().tier;
+  const tierBase = activeTier === 'A' ? 1.32 : (activeTier === 'B' ? 1.14 : 1.0);
+  const tierScale = (0.66 + 0.34 * diff) * tierBase;
+  const encBoost = Math.pow(1.09, Math.max(0, bossEncTotal - 1));
   const baseHp = isMegaBoss
-    ? ((bossType === 'boss_ref_rx78' ? 2350 : 2250) + Math.max(0, wave - 2) * 380) * (0.82 + 0.18 * diff)
-    : (1450 + Math.max(0, wave - 2) * 320) * (0.82 + 0.18 * diff) * (meta.hpMult || 1.0) * squadHpScale;
+    ? ((bossType === 'boss_ref_rx78' ? 3450 : 3300) + Math.max(0, wave - 2) * 360) * tierScale * encBoost
+    : (2050 + Math.max(0, wave - 2) * 260) * tierScale * encBoost * (meta.hpMult || 1.0) * squadHpScale;
   const hp = Math.round(baseHp);
+  // Progressive Ranged Armor vs Weapon 1 starting Boss #4 (bypassed 100% by Melee & Weapon 3!)
+  const rangedArmorPct = bossEncTotal >= 12
+    ? Math.min(0.45, 0.35 + Math.floor((bossEncTotal - 8) / 4) * 0.05)
+    : (bossEncTotal >= 8 ? 0.35 : (bossEncTotal >= 6 ? 0.28 : (bossEncTotal >= 4 ? 0.20 : 0)));
   const a = Math.atan2(mech.y - sy, mech.x - sx);
 
   return {
@@ -1674,6 +1765,9 @@ function createBossUnit(bossType, wave, sx, sy, squadHpScale, encounterNum = 0) 
     isEnemy: true,
     isBoss: true,
     isMegaBoss,
+    bossEncNum: bossEncTotal,
+    rangedArmorPct,
+    armorBreakTimer: 0,
     encounterNum: isMegaBoss ? encounterNum : 0,
     damagedDialogShown: false,
     isMs: true,
@@ -1734,7 +1828,7 @@ function spawnFactionBoss(wave) {
     const spreadX = (i - (total - 1) * 0.5) * 86 + (Math.random() - 0.5) * 18;
     const sx = clamp(MAP_CX + spreadX, 240, WORLD_W - 240);
     const sy = gate.y + 30 + (i % 2) * 18;
-    const boss = createBossUnit(spawnList[i], wave, sx, sy, bScale, state.megaBossEncounters);
+    const boss = createBossUnit(spawnList[i], wave, sx, sy, bScale, state.megaBossEncounters, enc);
     destructibles.push(boss);
     state.activeBosses.push(boss);
     spawned.push(boss);
@@ -1830,12 +1924,12 @@ function resetRun() {
     weapon: 1, specialWeapon: null, specialAmmo: 0, specialMaxAmmo: 0, specialCooldown: 0, twinBazReloadTimer: 0,
     ammo: unit.baseAmmo, maxAmmo: unit.baseAmmo, reloadTimer: 0, reloadMult: 1.0,
     missileCooldown: 0, missileMaxCd: BASE_MISSILE_CD, whipCooldown: 0, whipMaxCd: BASE_WHIP_CD, whipTime: 0,
-    vulcanCooldown:0, vulcanSide:1, salvoTime:0, airBlend:0, dashBlend:0, reverse:1, recoilR:0,
+    vulcanCooldown:0, vulcanBurstTimer:0, vulcanSide:1, salvoTime:0, airBlend:0, dashBlend:0, reverse:1, recoilR:0,
     axeSwingTime: 0, axeComboStep: 0, axeCooldown: 0,
     meleeDashTimer: 0, meleeDashCooldown: 0, meleeDashTx: 0, meleeDashTy: 0, meleeDashStop: 16,
     hitstunTimer: 0, paralysisTimer: 0,
     meleeHitChain: 0, meleeChainWindow: 0, stunImmuneTimer: 0, statusVfxTimer: 0,
-    mgDmgMult: 1.0, mgRateMult: 1.0, axeDmgMult: 1.0, axeRangeMult: 1.0,
+    mgDmgMult: 1.0, mgRateMult: 1.0, axeDmgMult: 1.0, axeRangeMult: 1.0, axeSpeedMult: 1.0, specialDmgMult: 1.0,
     missileCount: 6, missileCdMult: 1.0, boostRegenMult: 1.0, speedMult: 1.0, qbCdMult: 1.0,
   });
   mech.speedMult=unit.speed??1;
@@ -1991,7 +2085,6 @@ function openWaveUpgrade() {
   }));
 
   const shuffledPassives = UPGRADE_POOL
-    .filter((u) => !unit.vulcan || u.id !== 'missile_salvo')
     .map((u) => ({
       ...u,
       name: t(`upg.${u.id}.name`),
@@ -2273,11 +2366,29 @@ function spawnMetalSlugExplosion(x, y, z, big = true) {
   }
 }
 
-function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle = 0) {
+function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle = 0, dmgKind = 'primary') {
   if (t.hp <= 0) return;
-  t.hp -= dmg;
+  let finalDmg = dmg;
+  let deflected = false;
+  // Progressive Boss Ranged Armor reduces Weapon 1 shots unless Armor-Broken by Melee! Melee & Weapon 3 bypass 100%.
+  if (t.isBoss && dmgKind === 'primary' && (t.rangedArmorPct || 0) > 0 && (t.armorBreakTimer || 0) <= 0) {
+    finalDmg = Math.max(1, Math.round(finalDmg * (1 - t.rangedArmorPct)));
+    deflected = true;
+  }
+  if ((t.armorBreakTimer || 0) > 0) {
+    finalDmg = Math.round(finalDmg * 1.30);
+  }
+  t.hp -= finalDmg;
   t.hitFlash = 1.0;
   sfx.playHitClank();
+
+  if (deflected && Math.random() < 0.45) {
+    addParticle({
+      x: impactX, y: impactY, z: impactZ, vx: (Math.random() - 0.5) * 35, vy: (Math.random() - 0.5) * 35, vz: 25,
+      size: 9, growRate: 18, sprite: 20, age: 0, life: 0.14,
+      r: 0.48, g: 0.82, b: 1.0, alpha: 0.85, emissive: true,
+    });
+  }
 
   if (t.isMegaBoss && t.hp > 0 && !t.damagedDialogShown && t.hp <= t.maxHp * 0.35) {
     t.damagedDialogShown = true;
@@ -2466,6 +2577,7 @@ function applyParalysis(ent, isPlayer, dur = WHIP_PARALYSIS_DUR) {
 function tickStaggerAndStatus(ent, dt) {
   if ((ent.hitstunTimer || 0) > 0) ent.hitstunTimer = Math.max(0, ent.hitstunTimer - dt);
   if ((ent.paralysisTimer || 0) > 0) ent.paralysisTimer = Math.max(0, ent.paralysisTimer - dt);
+  if ((ent.armorBreakTimer || 0) > 0) ent.armorBreakTimer = Math.max(0, ent.armorBreakTimer - dt);
   if ((ent.stunImmuneTimer || 0) > 0) ent.stunImmuneTimer = Math.max(0, ent.stunImmuneTimer - dt);
   if ((ent.meleeChainWindow || 0) > 0) {
     ent.meleeChainWindow = Math.max(0, ent.meleeChainWindow - dt);
@@ -2563,7 +2675,9 @@ function damagePlayer(dmg, ix, iy, iz) {
     return;
   }
   const waveDmgMult = 1.0 + Math.max(0, state.wave - 1) * 0.06 * getTierDiffRate();
-  const scaledDmg = dmg * waveDmgMult;
+  let scaledDmg = dmg * waveDmgMult;
+  // Melee Swing Hyper-Armor: 40% damage reduction while actively slashing!
+  if (mech.axeSwingTime > 0) scaledDmg *= 0.60;
   // Keep fractional AP so armor works equally well against small rapid hits.
   mech.ap = Math.max(0, Math.round(mech.ap*100 - scaledDmg*(100-getActiveUnit().armorPct))/100);
   mech.hitFlash = 0.42;
@@ -2713,19 +2827,11 @@ glCanvas.addEventListener('mousedown', (e) => {
   if (e.button === 2) {
     state.mouseDownR = true;
     if (mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
-      if (state.unitId === 'gouf' && mech.weapon === 2) {
-        const target = (state.lockedTarget && state.lockedTarget.hp > 0) ? state.lockedTarget : null;
-        const tx = target ? target.x : state.mouseGroundX;
-        const ty = target ? target.y : state.mouseGroundY;
-        const tz = target ? (target.z + target.height * 0.45) : (state.mouseGroundZ + 14);
-        fireHeatRod(mech, true, tx, ty, tz);
-      } else {
-        const u = getActiveUnit();
-        if (u.vulcan) fireVulcan();
-        else if (u.scatterBeamSub) fireScatteringBeam();
-        else if (u.sturmFaustSub) fireSturmFaust();
-        else fireMissilePods();
-      }
+      const u = getActiveUnit();
+      if (u.vulcan || u.tripleGunSub) triggerAutoSubBurst();
+      else if (u.scatterBeamSub) fireScatteringBeam();
+      else if (u.sturmFaustSub) fireSturmFaust();
+      else fireMissilePods();
     }
   }
 });
@@ -2736,10 +2842,15 @@ window.addEventListener('mouseup', (e) => {
 glCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function toggleZoom() {
-  const [lo, hi] = getZoomPresets();
-  state.targetZoom = Math.abs(state.targetZoom - lo) < 0.05 ? hi : lo;
-  btnZoom.textContent = t('set.zoom_btn', { val: state.targetZoom.toFixed(1) });
-  btnZoom.classList.toggle('active', state.targetZoom > lo + 0.05);
+  const presets = getZoomPresets();
+  const cur = state.mode === 'playing' ? state.targetZoom : getPreferredBattleZoom();
+  let idx = presets.findIndex((z) => Math.abs(z - cur) < 0.05);
+  if (idx < 0) idx = 1;
+  const next = presets[(idx + 1) % presets.length];
+  state.userZoomOverride = next;
+  if (state.mode === 'playing') state.targetZoom = next;
+  btnZoom.textContent = t('set.zoom_btn', { val: next.toFixed(1) });
+  btnZoom.classList.toggle('active', Math.abs(next - getDefaultZoom()) > 0.05);
 }
 function cloneLighting(p) {
   return {
@@ -2812,6 +2923,7 @@ if (btnTouchMode) {
     const order = ['auto', 'on', 'off'];
     state.touchMode = order[(order.indexOf(state.touchMode) + 1) % order.length];
     try { window.localStorage.setItem('gundam_pixel_touch', state.touchMode); } catch {}
+    state.userZoomOverride = null;
     if (state.mode === 'playing') state.targetZoom = getDefaultZoom();
     resizeViewports();
     applyI18n();
@@ -3009,7 +3121,7 @@ bindTouchBtn(tbtnSub, () => {
   state.touchSubHeld = true;
   if (state.countdownTimer > 0 || mech.hitstunTimer > 0 || mech.paralysisTimer > 0) return;
   const u = getActiveUnit();
-  if (u.vulcan) fireVulcan();
+  if (u.vulcan || u.tripleGunSub) triggerAutoSubBurst();
   else if (u.scatterBeamSub) fireScatteringBeam();
   else if (u.sturmFaustSub) fireSturmFaust();
   else fireMissilePods();
@@ -3080,12 +3192,16 @@ function updateTouchButtonsUi() {
 
   // [SUB] Sub-Weapon
   let subTxt;
-  if (unit.vulcan) subTxt = '∞';
-  else if (unit.scatterBeamSub) subTxt = mech.missileCooldown <= 0.01 ? '130°' : `${mech.missileCooldown.toFixed(1)}s`;
+  const isBurstSub = !!(unit.vulcan || unit.tripleGunSub);
+  const burstActive = isBurstSub && mech.vulcanBurstTimer > 0.01;
+  if (isBurstSub) {
+    subTxt = burstActive ? `${mech.vulcanBurstTimer.toFixed(1)}s` : (mech.missileCooldown <= 0.01 ? '3.5s' : `${mech.missileCooldown.toFixed(1)}s`);
+  } else if (unit.scatterBeamSub) subTxt = mech.missileCooldown <= 0.01 ? '130°' : `${mech.missileCooldown.toFixed(1)}s`;
   else if (unit.sturmFaustSub) subTxt = mech.missileCooldown <= 0.01 ? '×2' : `${mech.missileCooldown.toFixed(1)}s`;
   else subTxt = mech.missileCooldown <= 0.01 ? `${mech.missileCount}` : `${mech.missileCooldown.toFixed(1)}s`;
   _setTxt('subs', tbtnSubSub, subTxt);
-  _setCls('subd', tbtnSub, 'dimmed', !unit.vulcan && mech.missileCooldown > 0.01);
+  _setCls('suba', tbtnSub, 'auto-fire', burstActive);
+  _setCls('subd', tbtnSub, 'dimmed', !burstActive && mech.missileCooldown > 0.01);
 
   // [JUMP] Jump / Hover (boost % only)
   _setTxt('jmps', tbtnJumpSub, mech.overheated ? '!' : `${Math.round((mech.boost / Math.max(1, mech.maxBoost)) * 100)}%`);
@@ -3269,23 +3385,110 @@ function firePrimary() {
   });
 }
 
+function triggerAutoSubBurst() {
+  if (state.paused || mech.vulcanBurstTimer > 0 || mech.missileCooldown > 0) return;
+  const u = getActiveUnit();
+  mech.vulcanBurstTimer = 3.5;
+  mech.missileMaxCd = 2.5 * mech.missileCdMult;
+  if (u.vulcan) fireVulcan();
+  else if (u.tripleGunSub) fireGoufTripleGun();
+}
+
 function fireVulcan() {
-  if(mech.vulcanCooldown>0) return;
-  mech.vulcanCooldown=.085;
-  mech.vulcanSide*=-1;
-  const head=heroModels[state.unitId]?.inspection && combatPose(heroModels,state.unitId,playerMotion()).joints.head;
-  const offset=head && transformVec3(head.r,1.65*mech.vulcanSide,1.6,2.85);
-  const x=head?head.p[0]+offset.x:mech.x, y=head?head.p[1]+offset.y:mech.y, z=head?head.p[2]+offset.z:mech.z+40;
-  const target=state.lockedTarget;
-  const dx=(target?.x??state.mouseGroundX)-x, dy=(target?.y??state.mouseGroundY)-y;
-  const dz=(target?target.z+target.height*.5:state.mouseGroundZ+4)-z;
-  const yaw=Math.atan2(dy,dx)+(Math.random()-.5)*.045;
-  const speed=480/Math.max(1,Math.hypot(dx,dy,dz));
-  const flat=Math.hypot(dx,dy)*speed;
-  projectiles.push({type:'bullet',friendly:true,vulcan:true,x,y,z,
-    vx:flat*Math.cos(yaw),vy:flat*Math.sin(yaw),vz:dz*speed,damage:8,age:0,life:.95});
-  addParticle({x,y,z,vx:0,vy:0,vz:0,size:10.5,sprite:16,rot:yaw,age:0,life:.05,r:1.0,g:0.94,b:0.12,alpha:1,emissive:true});
-  addFlashLight(x,y,z,1.0,0.90,0.10,42,1.25,0.045);
+  if (mech.vulcanCooldown > 0) return;
+  mech.vulcanCooldown = 0.075;
+  mech.vulcanSide *= -1;
+  const head = heroModels[state.unitId]?.inspection && combatPose(heroModels, state.unitId, playerMotion()).joints.head;
+  const offset = head && transformVec3(head.r, 1.65 * mech.vulcanSide, 1.6, 2.85);
+  const x = head ? head.p[0] + offset.x : mech.x, y = head ? head.p[1] + offset.y : mech.y, z = head ? head.p[2] + offset.z : mech.z + 40;
+
+  // Canon Head-Vulcan CIWS: auto-intercept incoming enemy missiles within 210 units!
+  let interceptProj = null;
+  let bestMD = 210;
+  for (let k = 0; k < projectiles.length; k++) {
+    const ep = projectiles[k];
+    if (!ep.friendly && ep.type === 'missile') {
+      const md = Math.hypot(ep.x - x, ep.y - y);
+      if (md < bestMD) { bestMD = md; interceptProj = ep; }
+    }
+  }
+  if (interceptProj) {
+    const yaw = Math.atan2(interceptProj.y - y, interceptProj.x - x);
+    const dx = interceptProj.x - x, dy = interceptProj.y - y, dz = interceptProj.z - z;
+    const speed = 560 / Math.max(1, Math.hypot(dx, dy, dz));
+    const flat = Math.hypot(dx, dy) * speed;
+    projectiles.push({
+      type: 'bullet', friendly: true, vulcan: true, dmgKind: 'sub', x, y, z,
+      vx: flat * Math.cos(yaw), vy: flat * Math.sin(yaw), vz: dz * speed,
+      damage: Math.round(10 * mech.specialDmgMult), age: 0, life: 0.45,
+    });
+    // Shoot down the missile cleanly!
+    interceptProj.life = 0;
+    spawnMetalSlugExplosion(interceptProj.x, interceptProj.y, interceptProj.z, false);
+    addParticle({ x, y, z, vx: 0, vy: 0, vz: 0, size: 10.5, sprite: 16, rot: yaw, age: 0, life: 0.05, r: 1.0, g: 0.94, b: 0.12, alpha: 1, emissive: true });
+    addFlashLight(x, y, z, 1.0, 0.90, 0.10, 42, 1.25, 0.045);
+    sfx.playAutocannon(true);
+    return;
+  }
+
+  const target = (state.lockedTarget && state.lockedTarget.hp > 0) ? state.lockedTarget : null;
+  let tx = target ? target.x : state.mouseGroundX;
+  let ty = target ? target.y : state.mouseGroundY;
+  const tz = target ? (target.z + target.height * 0.5) : (state.mouseGroundZ + 4);
+  if (target && target.isEnemy) {
+    const leadT = clamp(Math.hypot(tx - x, ty - y) / 540, 0, 0.35);
+    tx += (target.vx || 0) * leadT * 0.65;
+    ty += (target.vy || 0) * leadT * 0.65;
+  }
+  const dx = tx - x, dy = ty - y, dz = tz - z;
+  const yaw = Math.atan2(dy, dx) + (Math.random() - 0.5) * 0.042;
+  const speed = 540 / Math.max(1, Math.hypot(dx, dy, dz));
+  const flat = Math.hypot(dx, dy) * speed;
+  projectiles.push({
+    type: 'bullet', friendly: true, vulcan: true, dmgKind: 'sub', x, y, z,
+    vx: flat * Math.cos(yaw), vy: flat * Math.sin(yaw), vz: dz * speed,
+    damage: Math.round(10 * mech.specialDmgMult), age: 0, life: 0.9,
+  });
+  addParticle({ x, y, z, vx: 0, vy: 0, vz: 0, size: 10.5, sprite: 16, rot: yaw, age: 0, life: 0.05, r: 1.0, g: 0.94, b: 0.12, alpha: 1, emissive: true });
+  addFlashLight(x, y, z, 1.0, 0.90, 0.10, 42, 1.25, 0.045);
+  sfx.playAutocannon(true);
+}
+
+function fireGoufTripleGun() {
+  if (mech.vulcanCooldown > 0) return;
+  mech.vulcanCooldown = 0.27;
+  // MS-07B-3 Gouf Custom Canon Left-Forearm 3-Barrel 35mm Machine Gun (3 parallel high-velocity shells!)
+  const perpA = mech.aimYaw + Math.PI * 0.5;
+  const ox = mech.x + Math.cos(mech.aimYaw) * 14 - Math.cos(perpA) * 9;
+  const oy = mech.y + Math.sin(mech.aimYaw) * 14 - Math.sin(perpA) * 9;
+  const oz = mech.z + 20;
+  const target = (state.lockedTarget && state.lockedTarget.hp > 0) ? state.lockedTarget : null;
+  let tx = target ? target.x : state.mouseGroundX;
+  let ty = target ? target.y : state.mouseGroundY;
+  const tz = target ? (target.z + target.height * 0.5) : (state.mouseGroundZ + 4);
+  if (target && target.isEnemy) {
+    const leadT = clamp(Math.hypot(tx - ox, ty - oy) / 560, 0, 0.35);
+    tx += (target.vx || 0) * leadT * 0.65;
+    ty += (target.vy || 0) * leadT * 0.65;
+  }
+  const baseYaw = Math.atan2(ty - oy, tx - ox);
+  const distXY = Math.max(12, Math.hypot(tx - ox, ty - oy));
+  const spd = 560;
+  const vz = clamp((tz - oz) / Math.max(0.04, distXY / spd), -150, 150);
+  const dmg = Math.round(12 * mech.specialDmgMult);
+  for (let b = -1; b <= 1; b++) {
+    const yaw = baseYaw + b * 0.022 + (Math.random() - 0.5) * 0.012;
+    const lx = ox + Math.cos(perpA) * (b * 2.4);
+    const ly = oy + Math.sin(perpA) * (b * 2.4);
+    projectiles.push({
+      type: 'bullet', friendly: true, vulcan: true, dmgKind: 'sub',
+      x: lx, y: ly, z: oz + (b === 0 ? 1.5 : -0.5),
+      vx: Math.cos(yaw) * spd, vy: Math.sin(yaw) * spd, vz,
+      damage: dmg, age: 0, life: 0.78,
+    });
+  }
+  addParticle({ x: ox, y: oy, z: oz, vx: 0, vy: 0, vz: 0, size: 14, sprite: 16, rot: baseYaw, age: 0, life: 0.06, r: 1.0, g: 0.78, b: 0.20, alpha: 1, emissive: true });
+  addFlashLight(ox, oy, oz, 1.0, 0.76, 0.18, 54, 1.5, 0.055);
   sfx.playAutocannon(true);
 }
 
@@ -3326,7 +3529,7 @@ function fireScatteringBeam() {
     if (d <= range) {
       const angDiff = Math.abs(wrapAngle(Math.atan2(dy, dx) - mech.aimYaw));
       if (angDiff <= halfCone) {
-        damageTarget(t, 75, t.x, t.y, (t.z || 0) + 18);
+        damageTarget(t, Math.round(75 * mech.specialDmgMult), t.x, t.y, (t.z || 0) + 18, 0, 0, 'sub');
         if (t.hp > 0) applyParalysis(t, false, 2.0);
       }
     }
@@ -3368,9 +3571,9 @@ function fireSturmFaust() {
         const dXY = Math.max(12, Math.hypot(tx - lx, ty - ly));
         const vz = clamp((tz - lz) / Math.max(0.05, dXY / rSpd), -160, 160);
         projectiles.push({
-          type: 'bazooka_rocket', friendly: true,
+          type: 'bazooka_rocket', friendly: true, dmgKind: 'sub',
           x: lx, y: ly, z: lz, vx: Math.cos(a) * rSpd, vy: Math.sin(a) * rSpd, vz,
-          damage: 205, age: 0, life: 1.5, smokeTimer: 0,
+          damage: Math.round(205 * mech.specialDmgMult), age: 0, life: 1.5, smokeTimer: 0,
         });
         addFlashLight(lx, ly, lz, 1.0, 0.72, 0.30, 85, 2.2, 0.12);
         addParticle({
@@ -3431,12 +3634,12 @@ function fireMissilePods() {
         const tightScatter = target ? 3 : 7;
 
         projectiles.push({
-          type: 'missile', friendly: true,
+          type: 'missile', friendly: true, dmgKind: 'sub',
           x: launchX, y: launchY, z: launchZ,
           vx: Math.cos(initA) * 125, vy: Math.sin(initA) * 125, vz: 95 + (i % 3) * 16,
           targetRef: target, tx: aimX + (Math.random() - 0.5) * tightScatter,
           ty: aimY + (Math.random() - 0.5) * tightScatter, tz: aimZ + 2,
-          damage: 75, age: 0, life: 2.2, smokeTimer: 0,
+          damage: Math.round(75 * mech.specialDmgMult), age: 0, life: 2.2, smokeTimer: 0,
         });
         addParticle({
           x: launchX, y: launchY, z: launchZ,
@@ -3487,17 +3690,17 @@ function fireSpecialWeapon() {
       for (const side of [-1, 1]) {
         const sAim = aim + side * 0.015;
         projectiles.push({
-          type: 'bazooka_rocket', friendly: true,
+          type: 'bazooka_rocket', friendly: true, dmgKind: 'heavy',
           x: mx + perpX * lat * side, y: my + perpY * lat * side, z: mz + zOff,
           vx: Math.cos(sAim) * speed, vy: Math.sin(sAim) * speed, vz,
-          damage: b3.dmg || 190, age: 0, life: 1.8, smokeTimer: 0,
+          damage: Math.round((b3.dmg || 190) * mech.specialDmgMult), age: 0, life: 1.8, smokeTimer: 0,
         });
       }
     } else {
       projectiles.push({
-        type: 'bazooka_rocket', friendly: true,
+        type: 'bazooka_rocket', friendly: true, dmgKind: 'heavy',
         x: mx, y: my, z: mz, vx: Math.cos(aim) * speed, vy: Math.sin(aim) * speed, vz,
-        damage: b3 ? b3.dmg : 350, age: 0, life: 1.8, smokeTimer: 0,
+        damage: Math.round((b3 ? b3.dmg : 350) * mech.specialDmgMult), age: 0, life: 1.8, smokeTimer: 0,
       });
     }
     addParticle({
@@ -3527,9 +3730,9 @@ function fireSpecialWeapon() {
     const speed = 980;
     const vz = clamp((tz - mz) / Math.max(0.03, distXY / speed), -240, 240);
     projectiles.push({
-      type: 'asr_slug', friendly: true,
+      type: 'asr_slug', friendly: true, dmgKind: 'heavy',
       x: mx, y: my, z: mz, vx: Math.cos(aim) * speed, vy: Math.sin(aim) * speed, vz,
-      damage: b3 ? b3.dmg : 400, age: 0, life: 0.9, hitIds: new Set(), trailTimer: 0,
+      damage: Math.round((b3 ? b3.dmg : 400) * mech.specialDmgMult), age: 0, life: 0.9, hitIds: new Set(), trailTimer: 0,
     });
     addParticle({
       x: mx, y: my, z: mz, vx: 0, vy: 0, vz: 0, size: 28, growRate: 28, sprite: 17, rot: aim,
@@ -3546,7 +3749,7 @@ function fireSpecialWeapon() {
 
   if (mech.specialAmmo <= 0) {
     if (b3) {
-      mech.twinBazReloadTimer = b3.cd;
+      mech.twinBazReloadTimer = Math.max(2.5, b3.cd * mech.missileCdMult);
       delayedBlasts.push({
         delay: 0.25,
         fn: () => {
@@ -3579,9 +3782,9 @@ function triggerMeleeCombo() {
 
 function startStrike(step) {
   mech.axeComboStep = step;
-  mech.axeSwingDur = strikes[step].duration;
+  mech.axeSwingDur = strikes[step].duration / mech.axeSpeedMult;
   mech.axeSwingTime = mech.axeSwingDur;
-  mech.axeCooldown = mech.axeSwingDur + (step === 2 ? 0.24 : 0);
+  mech.axeCooldown = mech.axeSwingDur + (step === 2 ? 0.22 / mech.axeSpeedMult : 0);
   mech.axeHitApplied = false;
   mech.meleeDashTimer = 0;
   sfx.playPlasmaBlade();
@@ -3659,18 +3862,54 @@ function executeMeleeStrikeHit() {
     state.shake = Math.min(9, state.shake + 4.0);
   }
 
-  const dmg = Math.round((isSlam ? 215 : 145) * mech.axeDmgMult);
+  const activeUnit = getActiveUnit();
+  const baseDmg = (isSlam ? 215 : 145) * (activeUnit.meleeMult || 1.0) * mech.axeDmgMult;
+
+  // Melee Blade Cleave: slice incoming small enemy projectiles out of the air!
+  for (let pi = projectiles.length - 1; pi >= 0; pi--) {
+    const ep = projectiles[pi];
+    if (!ep.friendly && !ep.beam && Math.hypot(ep.x - sx, ep.y - sy) < reach + 20 && Math.abs(ep.z - sz) < 34) {
+      addParticle({
+        x: ep.x, y: ep.y, z: ep.z, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 40, vz: 28,
+        size: 11, growRate: 24, sprite: 20, age: 0, life: 0.14, r: 1.0, g: 0.92, b: 0.45, alpha: 0.95, emissive: true,
+      });
+      projectiles.splice(pi, 1);
+    }
+  }
+
   let landed = false;
   for (const t of destructibles) {
     if (t.hp <= 0) continue;
     const d = Math.hypot(t.x - sx, t.y - sy);
     if (d < t.radius + reach && Math.abs((t.z + t.height * 0.45) - sz) < 34) {
-      damageTarget(t, dmg, t.x, t.y, t.z + 14, isSlam ? 180 : 110, mech.aimYaw);
+      // Execution Bonus (+40%) on Paralyzed / Heavy-Stunned enemies (Gouf Heat Rod / Dom Scatter Beam combo!)
+      const isCrowdControlled = (t.paralysisTimer || 0) > 0 || (t.hitstunTimer || 0) > 0.35;
+      const dmg = Math.round(baseDmg * (isCrowdControlled ? 1.40 : 1.0));
+      const wasAlive = t.hp > 0;
+      // Melee applies 4.0s Armor Break (+30% all damage taken & shatters Boss ranged armor!)
+      if (t.isEnemy) {
+        t.armorBreakTimer = Math.max(t.armorBreakTimer || 0, 4.0);
+        if (t.isBoss) {
+          addParticle({
+            x: t.x, y: t.y, z: t.z + 24, vx: 0, vy: 0, vz: 22,
+            size: 18, growRate: 34, sprite: 20, age: 0, life: 0.22,
+            r: 1.0, g: 0.65, b: 0.18, alpha: 0.95, emissive: true,
+          });
+        }
+      }
+      damageTarget(t, dmg, t.x, t.y, t.z + 14, isSlam ? 180 : 110, mech.aimYaw, 'melee');
       if (t.isEnemy && t.hp > 0) applyMeleeHitstun(t, false);
+      // Melee Grunt Kill Sustain (+25 AP)
+      if (wasAlive && t.hp <= 0 && t.isEnemy && !t.isBoss) {
+        mech.ap = Math.min(mech.maxAp, mech.ap + 25);
+      }
       landed = true;
     }
   }
   if (landed) {
+    // Refund +18% Boost per landed slash so player can always Quick Boost out cleanly!
+    mech.boost = Math.min(mech.maxBoost, mech.boost + mech.maxBoost * 0.18);
+    mech.overheated = false;
     state.hitstop = Math.max(state.hitstop, isSlam ? 0.048 : 0.028);
     state.shake = Math.min(10, state.shake + 4.5);
   }
@@ -4074,7 +4313,17 @@ function update(dt) {
     Math.hypot(autoTarget.x - mech.x, autoTarget.y - mech.y) <= 210 + (autoTarget.radius || 12);
   const autoPrimaryShouldFire = state.autoFireMg && mech.weapon === 1 &&
     autoTarget && autoTarget.isEnemy && autoTarget.hp > 0 && autoRangeOk;
-  if((state.mouseDownR || state.touchSubHeld) && !playerIncap && activeUnit.vulcan) fireVulcan();
+  if (mech.vulcanBurstTimer > 0) {
+    mech.vulcanBurstTimer = Math.max(0, mech.vulcanBurstTimer - dt);
+    if (!playerIncap) {
+      if (activeUnit.vulcan) fireVulcan();
+      else if (activeUnit.tripleGunSub) fireGoufTripleGun();
+    }
+    if (mech.vulcanBurstTimer <= 0) {
+      mech.missileMaxCd = 2.5 * mech.missileCdMult;
+      mech.missileCooldown = mech.missileMaxCd;
+    }
+  }
   if (activeUnit.beam && mech.weapon===1) {
     if((state.beamClick || state.touchFire1 || autoPrimaryShouldFire) && !playerIncap && mech.fireCooldown<=0 && !mech.salvoTime) firePrimary();
   } else if ((state.mouseDownL || state.touchFire1 || state.touchFire2 || state.touchFire3 || autoPrimaryShouldFire) && !playerIncap) {
@@ -4337,7 +4586,8 @@ function update(dt) {
         t.cannonTime = Math.max(0, (t.cannonTime || 0) - dt);
         t.heavyCd -= dt;
         if (t.heavyCd <= 0 && distP < 420) {
-          t.heavyCd = t.isMegaBoss ? (2.6 + Math.random() * 1.1) : (3.3 + Math.random() * 1.3);
+          const bossTempo = clamp(1.0 - Math.max(0, (t.bossEncNum || 1) - 4) * 0.035, 0.74, 1.0);
+          t.heavyCd = (t.isMegaBoss ? (2.6 + Math.random() * 1.1) : (3.3 + Math.random() * 1.3)) * bossTempo;
           let fx = t.x + Math.cos(t.aimYaw) * 20, fy = t.y + Math.sin(t.aimYaw) * 20, fz = t.z + 22;
           const launchEnemyMissiles = (count, dmg, zLaunch) => {
             for (let mi = 0; mi < count; mi++) {
@@ -4636,7 +4886,7 @@ function update(dt) {
         w.pullGoalX = clamp(c.x + Math.cos(angFromCaster) * stopD, 185, WORLD_W - 185);
         w.pullGoalY = clamp(c.y + Math.sin(angFromCaster) * stopD, 185, WORLD_H - 185);
         if (w.friendly) {
-          damageTarget(caught, Math.round(85 * mech.axeDmgMult), caught.x, caught.y, (caught.z || 0) + 16, 0, w.aim);
+          damageTarget(caught, Math.round(85 * Math.max(mech.axeDmgMult, mech.specialDmgMult)), caught.x, caught.y, (caught.z || 0) + 16, 0, w.aim, 'heavy');
           if (caught.hp > 0) applyParalysis(caught, false, WHIP_PARALYSIS_DUR);
         } else {
           damagePlayer(18, mech.x, mech.y, mech.z + 18);
@@ -4763,7 +5013,7 @@ function update(dt) {
             if (dx * dx + dy * dy < r * r) { target = t; break; }
           }
           if(target){
-            damageTarget(target,p.damage,p.x,p.y,p.z,p.vulcan?6:p.beam.width*10,Math.atan2(p.vy,p.vx));
+            damageTarget(target,p.damage,p.x,p.y,p.z,p.vulcan?6:p.beam.width*10,Math.atan2(p.vy,p.vx),p.dmgKind||(p.vulcan?'sub':'primary'));
             reachedGoal=true;
             break;
           }
@@ -4803,7 +5053,7 @@ function update(dt) {
           const dxy = Math.hypot(p.x - t.x, p.y - t.y);
           if (dxy < t.radius + 14 && p.z >= t.z - 6 && p.z <= t.z + t.height + 10) {
             p.hitIds.add(t.id);
-            damageTarget(t, p.damage, p.x, p.y, p.z, 190, Math.atan2(p.vy, p.vx));
+            damageTarget(t, p.damage, p.x, p.y, p.z, 190, Math.atan2(p.vy, p.vx), p.dmgKind || 'heavy');
             spawnMetalSlugExplosion(p.x, p.y, p.z, false);
             state.hitstop = Math.max(state.hitstop, 0.036);
           }
@@ -4828,13 +5078,15 @@ function update(dt) {
         const dxy = Math.hypot(p.x - t.x, p.y - t.y);
         const radBonus = p.type === 'bazooka_rocket' ? 16 : (p.type === 'missile' ? 9 : 5);
         if (dxy < t.radius + radBonus && p.z >= t.z - 4 && p.z <= t.z + t.height + 6) {
-          damageTarget(t, p.damage, p.x, p.y, p.z, p.type === 'bazooka_rocket' ? 160 : (p.type === 'missile' ? 65 : 14), Math.atan2(p.vy, p.vx));
+          const pk = p.dmgKind || (p.type === 'missile' ? 'sub' : 'primary');
+          damageTarget(t, p.damage, p.x, p.y, p.z, p.type === 'bazooka_rocket' ? 160 : (p.type === 'missile' ? 65 : 14), Math.atan2(p.vy, p.vx), pk);
           if (p.type === 'missile') spawnMetalSlugExplosion(p.x, p.y, p.z, false);
           if (p.type === 'bazooka_rocket') {
             spawnMetalSlugExplosion(p.x, p.y, p.z, true);
+            const splashDmg = Math.round(220 * (pk === 'heavy' || pk === 'sub' ? mech.specialDmgMult : mech.mgDmgMult));
             for (const other of destructibles) {
               if (other !== t && other.hp > 0 && Math.hypot(other.x - p.x, other.y - p.y) < 84) {
-                damageTarget(other, 220, other.x, other.y, other.z + 10, 120, Math.atan2(other.y - p.y, other.x - p.x));
+                damageTarget(other, splashDmg, other.x, other.y, other.z + 10, 120, Math.atan2(other.y - p.y, other.x - p.x), pk);
               }
             }
           }
@@ -4860,9 +5112,11 @@ function update(dt) {
       if (p.type === 'bazooka_rocket') {
         spawnMetalSlugExplosion(p.x, p.y, iz, true);
         if (p.friendly) {
+          const pk = p.dmgKind || 'primary';
+          const splashDmg = Math.round(220 * (pk === 'heavy' || pk === 'sub' ? mech.specialDmgMult : mech.mgDmgMult));
           delayedBlasts.push({ delay: 0.11, fn: () => spawnMetalSlugExplosion(p.x + (Math.random() - 0.5) * 16, p.y + (Math.random() - 0.5) * 16, iz + 6, true) });
           for (const t of destructibles) {
-            if (t.hp > 0 && Math.hypot(t.x - p.x, t.y - p.y) < 84) damageTarget(t, 220, t.x, t.y, t.z + 10, 130, Math.atan2(t.y - p.y, t.x - p.x));
+            if (t.hp > 0 && Math.hypot(t.x - p.x, t.y - p.y) < 84) damageTarget(t, splashDmg, t.x, t.y, t.z + 10, 130, Math.atan2(t.y - p.y, t.x - p.x), pk);
           }
         } else if (Math.hypot(mech.x - p.x, mech.y - p.y) < 52) {
           damagePlayer(Math.round((p.damage || 34) * 0.65), p.x, p.y, iz);
@@ -4874,10 +5128,10 @@ function update(dt) {
             let directTarget = null;
             if (reachedGoal && p.targetRef && p.targetRef.hp > 0 && Math.hypot(p.targetRef.x - p.x, p.targetRef.y - p.y) < p.targetRef.radius + 22) {
               directTarget = p.targetRef;
-              damageTarget(directTarget, p.damage || 75, p.x, p.y, iz, 65, Math.atan2(p.vy, p.vx));
+              damageTarget(directTarget, p.damage || 75, p.x, p.y, iz, 65, Math.atan2(p.vy, p.vx), 'sub');
             }
             for (const t of destructibles) {
-              if (t !== directTarget && t.hp > 0 && Math.hypot(t.x - p.x, t.y - p.y) < 38) damageTarget(t, 45, t.x, t.y, t.z + 8);
+              if (t !== directTarget && t.hp > 0 && Math.hypot(t.x - p.x, t.y - p.y) < 38) damageTarget(t, Math.round(45 * mech.specialDmgMult), t.x, t.y, t.z + 8, 0, 0, 'sub');
             }
           } else if (Math.hypot(mech.x - p.x, mech.y - p.y) < 30) {
             damagePlayer(p.damage || 20, p.x, p.y, iz);
@@ -5378,7 +5632,7 @@ function buildRenderFrame() {
   const renderParticles = _frameParticles; renderParticles.length = 0;
 
   // Static Ruined City Architecture (viewport-culled for 60fps across the 1536×1536 megacity!)
-  const invZoom = 1.0 / Math.max(0.8, state.zoom * 0.85);
+  const invZoom = 1.0 / Math.max(0.62, state.zoom * 0.85);
   const cullX = 460 * invZoom;
   const cullY = 390 * invZoom;
   const fxCullX = cullX + 40;
@@ -6099,11 +6353,21 @@ function drawHud(frame) {
       ctx.fillStyle = b.isMegaBoss ? '#ffd36b' : '#ff8c99';
       const bPrefix = b.isMegaBoss ? t('hud.megaboss_prefix') : t('hud.boss_prefix');
       ctx.fillText(`${bPrefix} // ${b.label}`, tx0, byy + (multi ? 14 : 18));
+      const isBroken = (b.armorBreakTimer || 0) > 0;
+      const hasRDef = !isBroken && (b.rangedArmorPct || 0) > 0;
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#ffd6dc';
-      ctx.fillText(`${Math.ceil(b.hp)}/${b.maxHp}`, bxx + bw - 10, byy + (multi ? 14 : 18));
+      if (isBroken) {
+        ctx.fillStyle = '#ffbe3d';
+        ctx.fillText(`[${t('hud.armor_break')}] ${Math.ceil(b.hp)}/${b.maxHp}`, bxx + bw - 10, byy + (multi ? 14 : 18));
+      } else if (hasRDef) {
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillText(`[${t('hud.ranged_def', { pct: Math.round(b.rangedArmorPct * 100) })}] ${Math.ceil(b.hp)}/${b.maxHp}`, bxx + bw - 10, byy + (multi ? 14 : 18));
+      } else {
+        ctx.fillStyle = '#ffd6dc';
+        ctx.fillText(`${Math.ceil(b.hp)}/${b.maxHp}`, bxx + bw - 10, byy + (multi ? 14 : 18));
+      }
       ctx.textAlign = 'left';
-      drawPixelGauge(ctx, tx0, byy + (multi ? 20 : 25), bw - (tx0 - bxx) - 10, multi ? 10 : 12, b.hp / b.maxHp, b.isMegaBoss ? '#ff6b3d' : '#ff4757', 24);
+      drawPixelGauge(ctx, tx0, byy + (multi ? 20 : 25), bw - (tx0 - bxx) - 10, multi ? 10 : 12, b.hp / b.maxHp, isBroken ? '#ffaa2b' : (b.isMegaBoss ? '#ff6b3d' : '#ff4757'), 24);
     }
     bossHudBottomY = 50 + livingBosses.length * (bh + bGap) + 4;
   }
@@ -6299,9 +6563,10 @@ function drawHud(frame) {
   } else if (unit.builtin3) {
     const b3 = unit.builtin3;
     const bazReady = mech.specialAmmo > 0 && mech.twinBazReloadTimer <= 0;
+    const bazMaxCd = Math.max(2.5, b3.cd * mech.missileCdMult);
     const bazRatio = bazReady
       ? (mech.specialAmmo / Math.max(1, mech.specialMaxAmmo))
-      : (1.0 - clamp(mech.twinBazReloadTimer / b3.cd, 0, 1));
+      : (1.0 - clamp(mech.twinBazReloadTimer / bazMaxCd, 0, 1));
     drawPixelBox(ctx, s3X, slotY, slotW, slotH,
       act3 && bazReady ? '#1a232e' : '#0f141b',
       act3 && bazReady ? '#ffffff' : (bazReady ? '#aeb8c4' : '#4a5868'),
@@ -6342,27 +6607,29 @@ function drawHud(frame) {
     }
   }
 
-  // [RMB] Sub-Weapon (Missile Pod / Vulcan / Heat Rod / Scattering Beam / Sturm Faust)
+  // [RMB] Sub-Weapon (Missile Pod / Vulcan / Gouf 3-Barrel 35mm / Scattering Beam / Sturm Faust)
   const s4X = s3X + slotW + gap;
-  const isGoufWhipSlot = state.unitId === 'gouf' && mech.weapon === 2;
-  const vulcan = unit.vulcan;
-  const subCd = isGoufWhipSlot ? mech.whipCooldown : mech.missileCooldown;
-  const subMax = isGoufWhipSlot ? mech.whipMaxCd : mech.missileMaxCd;
-  const misReady = subCd <= 0.01;
-  const misRatio = 1.0 - clamp(subCd / Math.max(0.1, subMax), 0, 1);
-  drawPixelBox(ctx, s4X, slotY, slotW, slotH, misReady ? '#18202a' : '#0f141b', misReady ? '#dce4ee' : '#4a5868', '#0a0e14');
-  ctx.fillStyle = misReady ? '#ffffff' : '#8a98a8';
+  const isBurstSub = !!(unit.vulcan || unit.tripleGunSub);
+  const burstActive = isBurstSub && mech.vulcanBurstTimer > 0.01;
+  const subCd = mech.missileCooldown;
+  const subMax = mech.missileMaxCd;
+  const misReady = burstActive || subCd <= 0.01;
+  const misRatio = burstActive
+    ? clamp(mech.vulcanBurstTimer / 3.5, 0, 1)
+    : (1.0 - clamp(subCd / Math.max(0.1, subMax), 0, 1));
+  drawPixelBox(ctx, s4X, slotY, slotW, slotH, burstActive ? '#2a2210' : (misReady ? '#18202a' : '#0f141b'), burstActive ? '#ffd54f' : (misReady ? '#dce4ee' : '#4a5868'), '#0a0e14');
+  ctx.fillStyle = burstActive ? '#ffe082' : (misReady ? '#ffffff' : '#8a98a8');
   ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
-  const rmbLabel = vulcan ? `[RMB] ${t('wpn.vulcan')}`
-    : isGoufWhipSlot ? `[RMB] ${t('wpn.whip')}`
+  const rmbLabel = unit.vulcan ? `[RMB] ${t('wpn.vulcan')}`
+    : unit.tripleGunSub ? `[RMB] ${t('wpn.triple_35mm')}`
     : unit.scatterBeamSub ? `[RMB] ${t('wpn.scatter_beam')}`
     : unit.sturmFaustSub ? `[RMB] ${t('wpn.sturm_faust')}×2`
     : `[RMB] MSL×${mech.missileCount}`;
   ctx.fillText(rmbLabel, s4X + 9, slotY + 20);
-  ctx.fillStyle = misReady ? '#ffffff' : '#aeb8c4';
+  ctx.fillStyle = burstActive ? '#ffe082' : (misReady ? '#ffffff' : '#aeb8c4');
   ctx.font = '900 14px Consolas, monospace';
-  ctx.fillText(vulcan ? '∞' : misReady ? 'READY' : `CD ${subCd.toFixed(1)}s`, s4X + 9, slotY + 44);
-  drawPixelGauge(ctx, s4X + 9, slotY + 54, slotW - 18, 9, misRatio, misReady ? '#ffffff' : '#6e7c8c', 10);
+  ctx.fillText(burstActive ? `AUTO ${mech.vulcanBurstTimer.toFixed(1)}s` : (misReady ? 'READY' : `CD ${subCd.toFixed(1)}s`), s4X + 9, slotY + 44);
+  drawPixelGauge(ctx, s4X + 9, slotY + 54, slotW - 18, 9, misRatio, burstActive ? '#ffd54f' : (misReady ? '#ffffff' : '#6e7c8c'), 10);
 
   ctx.restore();
   updateTouchButtonsUi();

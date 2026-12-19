@@ -1622,9 +1622,99 @@
     #boss-comms.touch-mode .comms-sub-head { padding-bottom: 2px; margin-bottom: 4px; gap: 6px; border-bottom-width: 1.5px; }
     #boss-comms.touch-mode .comms-pilot { font-size: 11px; }
     #boss-comms.touch-mode .comms-text { font-size: 11.5px; line-height: 1.4; }
+    /* Preload System Boot Overlay (prevents any initial layout jump & tracks 3D MS asset preload) */
+    #boot-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 950;
+      background: radial-gradient(circle at 50% 45%, #121a24 0%, #070a0e 78%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: calc(14px * var(--pc-scale));
+      transition: opacity 0.36s ease;
+    }
+    #boot-loader.done {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .boot-frame {
+      width: min(calc(440px * var(--pc-scale)), 86vw);
+      padding: calc(20px * var(--pc-scale)) calc(24px * var(--pc-scale));
+      background: rgba(13, 19, 27, 0.94);
+      border: 2px solid #4c6278;
+      box-shadow: inset 0 0 0 2px #1a2430, 0 0 32px rgba(0, 0, 0, 0.85);
+      display: flex;
+      flex-direction: column;
+      gap: calc(10px * var(--pc-scale));
+    }
+    .boot-title {
+      font-size: calc(14px * var(--pc-scale));
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      color: #f0f6fc;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .boot-pct {
+      color: #ffd56b;
+      font-family: Consolas, monospace;
+      font-size: calc(15px * var(--pc-scale));
+    }
+    .boot-bar-track {
+      width: 100%;
+      height: calc(12px * var(--pc-scale));
+      background: #0a0f16;
+      border: 2px solid #3d5064;
+      padding: 2px;
+      overflow: hidden;
+    }
+    #boot-bar-fill {
+      width: 6%;
+      height: 100%;
+      background: linear-gradient(90deg, #4fa3e8 0%, #ffd56b 100%);
+      transition: width 0.14s ease-out;
+    }
+    .boot-status {
+      font-size: calc(11px * var(--pc-scale));
+      color: #8ea4ba;
+      letter-spacing: 0.08em;
+      min-height: 1.4em;
+    }
   </style>
+  <script>
+    // Compute exact --ui-scale & --pc-scale synchronously BEFORE first paint (zero startup layout jump!)
+    (function () {
+      var vw = window.visualViewport ? Math.round(window.visualViewport.width) : window.innerWidth;
+      var vh = window.visualViewport ? Math.round(window.visualViewport.height) : window.innerHeight;
+      var rawAspect = vw / Math.max(1, vh);
+      var cssW = rawAspect > 2.5 ? Math.floor(vh * 2.5) : vw;
+      var cssH = rawAspect < 1.15 ? Math.floor(vw / 1.15) : vh;
+      var savedTouch = 'auto';
+      try { savedTouch = window.localStorage.getItem('gundam_pixel_touch') || 'auto'; } catch (e) {}
+      var isTouch = savedTouch === 'on' || (savedTouch !== 'off' && (('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)));
+      var mobilePerf = isTouch || Math.min(vw, vh) <= 560;
+      var rawScale = Math.max(0.42, Math.min(3.2, Math.min(cssW / 1280, cssH / 720)));
+      var uiScale = mobilePerf ? rawScale : Math.max(0.52, Math.min(2.4, rawScale * 0.65));
+      var pcScale = mobilePerf ? 1.0 : Math.max(0.72, Math.min(1.9, rawScale * 0.68));
+      document.documentElement.style.setProperty('--ui-scale', uiScale.toFixed(4));
+      document.documentElement.style.setProperty('--pc-scale', pcScale.toFixed(4));
+    })();
+  </script>
 </head>
 <body>
+  <div id="boot-loader" aria-live="polite">
+    <div class="boot-frame">
+      <div class="boot-title">
+        <span>MOBILE SUIT GUNDAM // BOOT</span>
+        <span class="boot-pct" id="boot-pct">6%</span>
+      </div>
+      <div class="boot-bar-track"><div id="boot-bar-fill"></div></div>
+      <div class="boot-status" id="boot-status">SYSTEM INITIALIZING...</div>
+    </div>
+  </div>
   <!-- PORTRAIT ROTATE PROMPT OVERLAY (Forces Landscape on Mobile/Tablet) -->
   <div id="rotate-overlay">
     <svg viewBox="0 0 64 64">
@@ -1795,7 +1885,7 @@
         <button id="btn-open-hangar" class="title-menu-item" data-i18n="menu.hangar">機體展示庫</button>
       </div>
     </div>
-    <div id="title-version-stamp">V1.2 · 2026-12-19</div>
+    <div id="title-version-stamp">V1.3 · 2026-12-19</div>
   </div>
 
   <!-- 2A. FACTION SELECT OVERLAY (Pixelated EFSF & ZEON Emblems, Monochrome Stencil Style) -->
