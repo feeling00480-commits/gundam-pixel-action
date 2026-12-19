@@ -282,7 +282,7 @@ export async function loadSkinnedGlb(gl, url, opts = {}) {
 
   const skin = gltf.skins[0];
   const ibms = readAcc(skin.inverseBindMatrices);
-  const jointMats = new Float32Array(72 * 16);
+  const jointMats = new Float32Array(56 * 16);
 
   // Locate key semantic bone indices by name substring for procedural walking, waist aim & T-Pose!
   const findBone = (sub) => gltf.nodes.findIndex(n => (n.name || '').toLowerCase().includes(sub));
@@ -440,7 +440,7 @@ export async function loadSkinnedGlb(gl, url, opts = {}) {
       else worldMats[i].set(curLocalMats[i]);
     }
     const tmp = new Float32Array(16);
-    for (let j = 0; j < skin.joints.length && j < 72; j++) {
+    for (let j = 0; j < skin.joints.length && j < 56; j++) {
       const jNode = skin.joints[j];
       const ibm = ibms.subarray(j * 16, j * 16 + 16);
       mulM4(worldMats[jNode], ibm, tmp);

@@ -1683,6 +1683,13 @@
       letter-spacing: 0.08em;
       min-height: 1.4em;
     }
+    /* Gamepad / Handheld Controller Menu Focus Ring (Razer Edge / Xbox / PS) */
+    .gp-focus {
+      outline: 3px solid #ffd56b !important;
+      outline-offset: 2px;
+      box-shadow: 0 0 18px rgba(255, 213, 107, 0.55), inset 0 0 0 2px rgba(255, 232, 160, 0.35) !important;
+      transform: translateY(-2px);
+    }
   </style>
   <script>
     // Compute exact --ui-scale & --pc-scale synchronously BEFORE first paint (zero startup layout jump!)
@@ -1729,8 +1736,13 @@
       };
       window.addEventListener('error', function (ev) {
         if (window.__bootReady) return;
-        if (statusEl) statusEl.textContent = 'BOOT WARN: ' + (ev.message || 'SCRIPT ERROR');
-        setTimeout(window.__bootDismiss, 1200);
+        var msg = (ev && ev.message) ? ev.message : 'SCRIPT ERROR';
+        if (statusEl) { statusEl.style.color = '#ff8a80'; statusEl.textContent = 'BOOT ERROR: ' + msg; }
+      });
+      window.addEventListener('unhandledrejection', function (ev) {
+        if (window.__bootReady) return;
+        var msg = (ev && ev.reason && (ev.reason.message || String(ev.reason))) || 'PROMISE REJECTION';
+        if (statusEl) { statusEl.style.color = '#ff8a80'; statusEl.textContent = 'BOOT ERROR: ' + msg; }
       });
       setTimeout(function () {
         if (!window.__bootAlive && !window.__bootReady) {
@@ -1739,7 +1751,9 @@
         }
       }, 4500);
       setTimeout(function () {
-        if (!window.__bootReady) window.__bootDismiss();
+        if (!window.__bootReady && statusEl && !String(statusEl.textContent || '').startsWith('BOOT ERROR')) {
+          window.__bootDismiss();
+        }
       }, 12500);
     })();
   </script>
@@ -1879,6 +1893,7 @@
           <div class="ctrl-row"><span data-i18n="ctrl.melee">近戰三連斬（第一刀朝滑鼠短距衝刺）</span><span><span class="ctrl-key">2</span> &nbsp; <span class="ctrl-key">LMB</span></span></div>
           <div class="ctrl-row"><span data-i18n="ctrl.special">空投武裝（波次補給抽取，古夫為全 BUFF 型）</span><span><span class="ctrl-key">3</span> &nbsp; <span class="ctrl-key">LMB</span></span></div>
           <div class="ctrl-row"><span data-i18n="ctrl.sub">副武裝（火神炮 / 追蹤飛彈 / 古夫近戰為電熱鞭）</span><span class="ctrl-key" data-i18n="ctrl.sub_key">滑鼠右鍵 RMB</span></div>
+          <div class="ctrl-row" style="flex-direction:column;align-items:flex-start;gap:4px;"><span data-i18n="ctrl.gamepad">手把／掌機搖桿（預設自動支援）</span><span class="ctrl-key" style="font-size:11px;line-height:1.4;" data-i18n="ctrl.gamepad_key">LS移 RS瞄 RT/X射 Y/RB斬 LT重裝 LB副武 A跳 B閃 L3換彈 R3縮放</span></div>
           <div class="ctrl-row" style="font-size:12px;color:#aeb8c4;"><span id="hud-keys-1" data-i18n="ctrl.loadout">目前機體武裝配置</span></div>
         </div>
         <div style="text-align:center;">
@@ -1913,7 +1928,7 @@
         <button id="btn-open-hangar" class="title-menu-item" data-i18n="menu.hangar">機體展示庫</button>
       </div>
     </div>
-    <div id="title-version-stamp">V1.3.1 · 2026-12-19</div>
+    <div id="title-version-stamp">V1.4 · 2026-12-19</div>
   </div>
 
   <!-- 2A. FACTION SELECT OVERLAY (Pixelated EFSF & ZEON Emblems, Monochrome Stencil Style) -->
@@ -2143,6 +2158,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=1.3.1"></script>
+  <script type="module" src="./src/game.js?v=1.4"></script>
 </body>
 </html>

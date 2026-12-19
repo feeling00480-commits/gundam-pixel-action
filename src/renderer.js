@@ -651,7 +651,7 @@ uniform vec3 uObjPos;
 uniform mat3 uObjRot;
 uniform int uSkinned;
 uniform mat3 uShinRot;
-uniform mat4 uJoints[72];
+uniform mat4 uJoints[56];
 uniform vec3 uNormOff;
 uniform float uNormScale;
 
@@ -666,10 +666,10 @@ void main() {
   vec3 localZup;
   vec3 localNZup;
   if (uSkinned == 1) {
-    mat4 sm = uJoints[int(aJoints.x)] * aWeights.x
-            + uJoints[int(aJoints.y)] * aWeights.y
-            + uJoints[int(aJoints.z)] * aWeights.z
-            + uJoints[int(aJoints.w)] * aWeights.w;
+    mat4 sm = uJoints[min(int(aJoints.x), 55)] * aWeights.x
+            + uJoints[min(int(aJoints.y), 55)] * aWeights.y
+            + uJoints[min(int(aJoints.z), 55)] * aWeights.z
+            + uJoints[min(int(aJoints.w), 55)] * aWeights.w;
     vec3 gp = (sm * vec4(aPos, 1.0)).xyz;
     vec3 gn = normalize(mat3(sm) * aNorm);
     vec3 np = (gp + uNormOff) * uNormScale;
@@ -903,6 +903,12 @@ void main() {
   // GPU Early-Out Frustum Cull: immediately discard ~82% off-screen blades BEFORE sin/cos & wind loops!
   vec2 relCam = abs(root - uCam);
   if (relCam.x > uGrassCull.x || relCam.y > uGrassCull.y) {
+    vT = 0.0;
+    vClump = 0.0;
+    vBend = 0.0;
+    vDry = 0.0;
+    vWorldPos = vec3(0.0);
+    vBendDir = vec2(0.0);
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
@@ -1796,7 +1802,8 @@ export class PixelRenderer {
         gl.uniformMatrix3fv(tu.uObjRot, false, d.rot);
         gl.uniform1i(tu.uSkinned, m.isSkinned ? 1 : d.shin ? 2 : 0);
         if (m.isSkinned) {
-          gl.uniformMatrix4fv(tu.uJoints, false, d.jointMats || m.jointMats);
+          const jm = d.jointMats || m.jointMats;
+          gl.uniformMatrix4fv(tu.uJoints, false, jm.length > 56 * 16 ? jm.subarray(0, 56 * 16) : jm);
           gl.uniform3fv(tu.uNormOff, m.normOffset);
           gl.uniform1f(tu.uNormScale, m.normScale);
         } else if (d.shin) {

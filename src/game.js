@@ -10,7 +10,7 @@ import {
   clamp, lerp, wrapAngle, lerpAngle, buildRot3, transformVec3,
   screenToWorld, worldToScreen,
 } from './math.js';
-import { PixelRenderer, MAX_PARTICLES } from './renderer.js';
+import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.4';
 import { buildHeavyGear, buildZakuParts, buildGmGroundParts } from './assets_mech.js';
 import {
   buildGoufCustomParts, buildGroundGundamParts,
@@ -25,9 +25,9 @@ import {
 } from './assets_city.js';
 import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './portraits.js';
 import { loadScultaGlb } from './glb_loader.js';
-import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js';
-import { SoundEngine } from './audio.js?v=1.3.1';
-import { t, getLang, setLang } from './i18n.js?v=1.3.1';
+import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.4';
+import { SoundEngine } from './audio.js?v=1.4';
+import { t, getLang, setLang } from './i18n.js?v=1.4';
 
 window.__bootAlive = true;
 (function () {
@@ -492,7 +492,7 @@ function getActiveGrassCount() {
 }
 
 function getZoomPresets() {
-  return isTouchUiEnabled() ? [0.8, 1.2, 1.5] : [0.8, 1.0, 1.2];
+  return (isTouchUiEnabled() || isMobilePerfMode()) ? [0.8, 1.2, 1.5] : [0.8, 1.0, 1.2];
 }
 
 function getDefaultZoom() {
@@ -1049,6 +1049,9 @@ const state = {
   touchSubHeld: false,
   touchJumpHeld: false,
   autoFireMg: false,
+  gamepadActive: false,
+  gpMoveX: 0, gpMoveY: 0, gpAimX: 0, gpAimY: 0,
+  gpFire1: false, gpFire2: false, gpFire3: false, gpJumpHeld: false,
   lastSkill23Time: -99,
   upgradeOpenTs: 0,
   upgradePending: false,
@@ -1144,7 +1147,9 @@ const SPAWN_GATES = [
 
 // ======================== UI MODE NAVIGATION (TITLE / FACTION / HANGAR / PLAY) ========================
 function isTouchUiEnabled() {
-  return state.touchMode === 'on' || (state.touchMode === 'auto' && state.isTouchDevice);
+  if (state.touchMode === 'on') return true;
+  if (state.touchMode === 'off') return false;
+  return state.isTouchDevice && !state.gamepadActive;
 }
 
 function clearTouchInputs() {
@@ -2922,8 +2927,14 @@ function firePlayerHeatRod() {
 
 // ======================== MOBILE / TABLET TOUCH CONTROLS ========================
 window.addEventListener('touchstart', () => {
-  if (!state.isTouchDevice) {
-    state.isTouchDevice = true;
+  let changed = false;
+  if (!state.isTouchDevice) { state.isTouchDevice = true; changed = true; }
+  if (state.gamepadActive) {
+    state.gamepadActive = false;
+    clearGamepadFocus();
+    changed = true;
+  }
+  if (changed) {
     resizeViewports();
     syncTouchUiVisibility();
   }
@@ -3242,8 +3253,8 @@ function triggerQuickBoost() {
   mech.invulnTimer = 0.20; // 0.20s Quick Boost I-Frame!
   mech.qbCooldown = BASE_DASH_CD * mech.qbCdMult;
 
-  let dx = (state.keys.has('KeyD') ? 1 : 0) - (state.keys.has('KeyA') ? 1 : 0) + state.touchMoveX;
-  let dy = (state.keys.has('KeyS') ? 1 : 0) - (state.keys.has('KeyW') ? 1 : 0) + state.touchMoveY;
+  let dx = (state.keys.has('KeyD') ? 1 : 0) - (state.keys.has('KeyA') ? 1 : 0) + state.touchMoveX + state.gpMoveX;
+  let dy = (state.keys.has('KeyS') ? 1 : 0) - (state.keys.has('KeyW') ? 1 : 0) + state.touchMoveY + state.gpMoveY;
   const dl = Math.hypot(dx, dy);
   if (dl < 0.12) { dx = Math.cos(mech.aimYaw); dy = Math.sin(mech.aimYaw); }
   else { dx /= dl; dy /= dl; }
@@ -4075,18 +4086,32 @@ function update(dt) {
     state.spawnTimer = Math.max(1.15, (4.2 - state.wave * 0.35) / Math.sqrt(diffMult));
   }
 
-  // Cursor & FCS Lock-On (or Auto-Aim when Touch Controls are active!)
-  if (isTouchUiEnabled()) {
-    // Prioritize visible on-screen live enemies first so player ALWAYS sees who auto-aim is targeting!
-    let bestVisible = null, bestVisDist = 520;
-    let bestAny = null, bestAnyDist = 520;
+  // Cursor & FCS Lock-On (Touch Auto-Aim OR Gamepad Twin-Stick + Directional Soft-Lock!)
+  if (isTouchUiEnabled() || state.gamepadActive) {
+    const rsLen = state.gamepadActive ? Math.hypot(state.gpAimX, state.gpAimY) : 0;
+    const hasManualStickAim = rsLen > 0.22;
+    const stickAimA = hasManualStickAim ? Math.atan2(state.gpAimY, state.gpAimX) : 0;
+
+    let bestVisible = null, bestVisScore = Infinity;
+    let bestAny = null, bestAnyScore = Infinity;
     for (const t of destructibles) {
       if (!t.isEnemy || t.hp <= 0) continue;
       const d = Math.hypot(t.x - mech.x, t.y - mech.y);
-      const sp = worldToScreen(t.x, t.y, t.z + t.height * 0.5, state.camX, state.camY, state.zoom);
-      const onScreen = sp.x >= 14 && sp.x <= LOGICAL_W - 14 && sp.y >= 14 && sp.y <= LOGICAL_H - 14;
-      if (onScreen && d < bestVisDist) { bestVisDist = d; bestVisible = t; }
-      if (d < bestAnyDist) { bestAnyDist = d; bestAny = t; }
+      if (d > 540) continue;
+      if (hasManualStickAim) {
+        const angDiff = Math.abs(wrapAngle(Math.atan2(t.y - mech.y, t.x - mech.x) - stickAimA));
+        if (angDiff > 0.62) continue; // ~35° Right-Stick directional lock cone
+        const score = d * (0.65 + angDiff * 1.4);
+        const sp = worldToScreen(t.x, t.y, t.z + t.height * 0.5, state.camX, state.camY, state.zoom);
+        const onScreen = sp.x >= 14 && sp.x <= LOGICAL_W - 14 && sp.y >= 14 && sp.y <= LOGICAL_H - 14;
+        if (onScreen && score < bestVisScore) { bestVisScore = score; bestVisible = t; }
+        if (score < bestAnyScore) { bestAnyScore = score; bestAny = t; }
+      } else {
+        const sp = worldToScreen(t.x, t.y, t.z + t.height * 0.5, state.camX, state.camY, state.zoom);
+        const onScreen = sp.x >= 14 && sp.x <= LOGICAL_W - 14 && sp.y >= 14 && sp.y <= LOGICAL_H - 14;
+        if (onScreen && d < bestVisScore) { bestVisScore = d; bestVisible = t; }
+        if (d < bestAnyScore) { bestAnyScore = d; bestAny = t; }
+      }
     }
     const bestEnemy = bestVisible || bestAny;
     if (bestEnemy) {
@@ -4099,8 +4124,10 @@ function update(dt) {
       state.mouseScreenY = sp.y;
     } else {
       state.lockedTarget = null;
-      const jLen = Math.hypot(state.touchMoveX, state.touchMoveY);
-      const aimA = jLen > 0.15 ? Math.atan2(state.touchMoveY, state.touchMoveX) : mech.aimYaw;
+      const mvX = state.touchMoveX + state.gpMoveX;
+      const mvY = state.touchMoveY + state.gpMoveY;
+      const jLen = Math.hypot(mvX, mvY);
+      const aimA = hasManualStickAim ? stickAimA : (jLen > 0.15 ? Math.atan2(mvY, mvX) : mech.aimYaw);
       state.mouseGroundX = mech.x + Math.cos(aimA) * 110;
       state.mouseGroundY = mech.y + Math.sin(aimA) * 110;
       state.mouseGroundZ = mech.z;
@@ -4196,8 +4223,8 @@ function update(dt) {
     if (mech.axeSwingTime === 0 && mech.axeComboStep < 2) startStrike(mech.axeComboStep+1);
   }
 
-  let ix = playerIncap ? 0 : ((state.keys.has('KeyD') ? 1 : 0) - (state.keys.has('KeyA') ? 1 : 0) + state.touchMoveX);
-  let iy = playerIncap ? 0 : ((state.keys.has('KeyS') ? 1 : 0) - (state.keys.has('KeyW') ? 1 : 0) + state.touchMoveY);
+  let ix = playerIncap ? 0 : ((state.keys.has('KeyD') ? 1 : 0) - (state.keys.has('KeyA') ? 1 : 0) + state.touchMoveX + state.gpMoveX);
+  let iy = playerIncap ? 0 : ((state.keys.has('KeyS') ? 1 : 0) - (state.keys.has('KeyW') ? 1 : 0) + state.touchMoveY + state.gpMoveY);
   const ilen = Math.hypot(ix, iy);
   if (ilen > 1) { ix /= ilen; iy /= ilen; }
 
@@ -4214,7 +4241,7 @@ function update(dt) {
     mech.vy *= Math.pow(0.24, dt);
   }
 
-  const wantsHover = !playerIncap && (state.keys.has('Space') || state.touchJumpHeld) && !mech.overheated && mech.boost > 0.5;
+  const wantsHover = !playerIncap && (state.keys.has('Space') || state.touchJumpHeld || state.gpJumpHeld) && !mech.overheated && mech.boost > 0.5;
   mech.isHovering = wantsHover;
   if (wantsHover) {
     mech.boost = Math.max(0, mech.boost - 36 * dt);
@@ -4337,11 +4364,11 @@ function update(dt) {
     }
   }
   if (activeUnit.beam && mech.weapon===1) {
-    if((state.beamClick || state.touchFire1 || autoPrimaryShouldFire) && !playerIncap && mech.fireCooldown<=0 && !mech.salvoTime) firePrimary();
-  } else if ((state.mouseDownL || state.touchFire1 || state.touchFire2 || state.touchFire3 || autoPrimaryShouldFire) && !playerIncap) {
-    if (mech.weapon === 1 && mech.fireCooldown <= 0 && (state.mouseDownL || state.touchFire1 || autoPrimaryShouldFire)) firePrimary();
-    else if (mech.weapon === 2 && mech.axeCooldown <= 0 && mech.axeSwingTime <= 0 && (state.mouseDownL || state.touchFire2)) triggerMeleeCombo();
-    else if (mech.weapon === 3 && mech.specialCooldown <= 0 && (state.mouseDownL || state.touchFire3)) fireSpecialWeapon();
+    if((state.beamClick || state.touchFire1 || state.gpFire1 || autoPrimaryShouldFire) && !playerIncap && mech.fireCooldown<=0 && !mech.salvoTime) firePrimary();
+  } else if ((state.mouseDownL || state.touchFire1 || state.touchFire2 || state.touchFire3 || state.gpFire1 || state.gpFire2 || state.gpFire3 || autoPrimaryShouldFire) && !playerIncap) {
+    if (mech.weapon === 1 && mech.fireCooldown <= 0 && (state.mouseDownL || state.touchFire1 || state.gpFire1 || autoPrimaryShouldFire)) firePrimary();
+    else if (mech.weapon === 2 && mech.axeCooldown <= 0 && mech.axeSwingTime <= 0 && (state.mouseDownL || state.touchFire2 || state.gpFire2)) triggerMeleeCombo();
+    else if (mech.weapon === 3 && mech.specialCooldown <= 0 && (state.mouseDownL || state.touchFire3 || state.gpFire3)) fireSpecialWeapon();
   }
 
   state.beamClick=false;
@@ -6169,16 +6196,17 @@ function drawHud(frame) {
     const locked = !!state.lockedTarget;
     const boostRatio = mech.boost / mech.maxBoost;
     const misReady = 1.0 - clamp(mech.missileCooldown / Math.max(0.1, mech.missileMaxCd), 0, 1);
-    const rScale = isTouchUiEnabled() ? 1.0 : (3.0 * Math.max(0.75, rawViewScale));
+    const autoAimUi = isTouchUiEnabled() || state.gamepadActive;
+    const rScale = autoAimUi ? 1.0 : (3.0 * Math.max(0.75, rawViewScale));
     const ringR = Math.round(26 * rScale);
-    const crossScale = isTouchUiEnabled() ? 1.0 : (1.75 * Math.max(0.75, rawViewScale));
+    const crossScale = autoAimUi ? 1.0 : (1.75 * Math.max(0.75, rawViewScale));
 
     const isMelee = mech.weapon === 2;
     const meleeLit = isMelee && inMeleeRange;
     const meleeDim = isMelee && !inMeleeRange;
 
     // Subtle soft-lock capture boundary on PC so player clearly sees auto-aim coverage!
-    if (!isTouchUiEnabled() && !meleeDim) {
+    if (!autoAimUi && !meleeDim) {
       ctx.save();
       ctx.beginPath();
       ctx.arc(mx, my, ringR, 0, Math.PI * 2);
@@ -6189,7 +6217,7 @@ function drawHud(frame) {
       ctx.restore();
     }
 
-    ctx.lineWidth = isTouchUiEnabled() ? 2 : 2.5;
+    ctx.lineWidth = autoAimUi ? 2 : 2.5;
     ctx.beginPath();
     ctx.arc(mx, my, ringR, Math.PI * 0.65, Math.PI * (0.65 + 0.7 * boostRatio));
     ctx.strokeStyle = meleeDim
@@ -6666,6 +6694,258 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) lastTime = performance.now();
 });
 
+// ======================== NATIVE GAMEPAD CONTROLLER (RAZER EDGE / XBOX / PS / SWITCH) ========================
+const _gpPrevBtn = new Array(20).fill(false);
+let _gpFocusEl = null;
+let _gpFocusKey = '';
+let _gpFocusIdx = 0;
+let _gpNavCd = 0;
+
+function clearGamepadFocus() {
+  if (_gpFocusEl) { _gpFocusEl.classList.remove('gp-focus'); _gpFocusEl = null; }
+  _gpFocusKey = '';
+}
+
+function getActiveMenuFocusable() {
+  if (pauseOverlay && pauseOverlay.classList.contains('open')) {
+    if (pauseControlsPanel && pauseControlsPanel.classList.contains('open')) {
+      return { key: 'pause_ctrl', items: [document.getElementById('btn-pause-ctrl-back')].filter(Boolean), back: document.getElementById('btn-pause-ctrl-back') };
+    }
+    if (pauseSettingsPanel && pauseSettingsPanel.classList.contains('open')) {
+      const items = [...pauseSettingsPanel.querySelectorAll('button')].filter((el) => el.offsetParent !== null);
+      return { key: 'pause_set', items, back: document.getElementById('btn-pause-set-back') };
+    }
+    const items = [...pauseMainList.querySelectorAll('button')].filter((el) => el.offsetParent !== null);
+    return { key: 'pause_main', items, back: document.getElementById('btn-pause-resume') };
+  }
+  if (upgOverlay && upgOverlay.classList.contains('open')) {
+    const items = [...upgCardsEl.querySelectorAll('.upg-card')].filter((el) => el.offsetParent !== null);
+    return { key: 'upgrade', items, back: null };
+  }
+  if (goOverlay && goOverlay.classList.contains('open')) {
+    const items = [...goOverlay.querySelectorAll('button')].filter((el) => el.offsetParent !== null);
+    return { key: 'gameover', items, back: document.getElementById('btn-go-menu') };
+  }
+  if (unitOverlay && unitOverlay.classList.contains('open')) {
+    const items = [...unitOverlay.querySelectorAll('.faction-card, .px-back-btn')].filter((el) => el.offsetParent !== null);
+    return { key: 'unit', items, back: document.getElementById('btn-unit-back') };
+  }
+  if (factionOverlay && factionOverlay.classList.contains('open')) {
+    const items = [...factionOverlay.querySelectorAll('.emblem-card, .px-back-btn')].filter((el) => el.offsetParent !== null);
+    return { key: 'faction', items, back: document.getElementById('btn-faction-back') };
+  }
+  if (titleOverlay && titleOverlay.classList.contains('open')) {
+    const items = [...titleOverlay.querySelectorAll('.title-menu-item')].filter((el) => el.offsetParent !== null);
+    return { key: 'title', items, back: null };
+  }
+  return null;
+}
+
+function setGamepadFocus(items, idx, key) {
+  if (!items || items.length === 0) { clearGamepadFocus(); return; }
+  const wrapped = ((idx % items.length) + items.length) % items.length;
+  const el = items[wrapped];
+  if (_gpFocusEl && _gpFocusEl !== el) _gpFocusEl.classList.remove('gp-focus');
+  _gpFocusEl = el;
+  _gpFocusIdx = wrapped;
+  _gpFocusKey = key;
+  el.classList.add('gp-focus');
+  try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch {}
+}
+
+function getPrimaryGamepad() {
+  if (!navigator.getGamepads) return null;
+  const pads = navigator.getGamepads();
+  if (!pads) return null;
+  for (let i = 0; i < pads.length; i++) {
+    if (pads[i] && pads[i].connected) return pads[i];
+  }
+  return null;
+}
+
+window.addEventListener('gamepadconnected', () => {
+  state.gamepadActive = true;
+  syncTouchUiVisibility();
+  if (state.mode === 'playing') {
+    state.waveBannerTimer = 2.0;
+    state.waveBannerText = 'GAMEPAD CONNECTED // 搖桿已連線';
+  }
+});
+window.addEventListener('gamepaddisconnected', () => {
+  if (!getPrimaryGamepad()) {
+    state.gamepadActive = false;
+    state.gpMoveX = state.gpMoveY = state.gpAimX = state.gpAimY = 0;
+    state.gpFire1 = state.gpFire2 = state.gpFire3 = state.gpJumpHeld = false;
+    clearGamepadFocus();
+    syncTouchUiVisibility();
+  }
+});
+
+function pollGamepad(dt) {
+  const gp = getPrimaryGamepad();
+  if (!gp) {
+    state.gpMoveX = state.gpMoveY = state.gpAimX = state.gpAimY = 0;
+    state.gpFire1 = state.gpFire2 = state.gpFire3 = state.gpJumpHeld = false;
+    return;
+  }
+
+  const btns = gp.buttons || [];
+  const axes = gp.axes || [];
+  const isDown = (i) => !!(btns[i] && (btns[i].pressed || btns[i].value > 0.35));
+  const justPressed = (i) => isDown(i) && !_gpPrevBtn[i];
+
+  // Raw sticks (standard mapping: 0,1 = Left Stick, 2,3 = Right Stick)
+  const rawLx = axes[0] || 0, rawLy = axes[1] || 0;
+  const rawRx = axes[2] || 0, rawRy = axes[3] || 0;
+  const dpadX = (isDown(15) ? 1 : 0) - (isDown(14) ? 1 : 0);
+  const dpadY = (isDown(13) ? 1 : 0) - (isDown(12) ? 1 : 0);
+
+  let anyInput = Math.hypot(rawLx, rawLy) > 0.22 || Math.hypot(rawRx, rawRy) > 0.22;
+  if (!anyInput) {
+    for (let i = 0; i < Math.min(btns.length, 18); i++) {
+      if (isDown(i)) { anyInput = true; break; }
+    }
+  }
+  if (anyInput) {
+    sfx.unlock();
+    if (!state.gamepadActive) {
+      state.gamepadActive = true;
+      syncTouchUiVisibility();
+    }
+  }
+
+  _gpNavCd = Math.max(0, _gpNavCd - dt);
+  const menu = getActiveMenuFocusable();
+
+  if (menu) {
+    // Menu / Modal / Upgrade Card Navigation (100% playable on Razer Edge grips!)
+    state.gpMoveX = state.gpMoveY = state.gpAimX = state.gpAimY = 0;
+    state.gpFire1 = state.gpFire2 = state.gpFire3 = state.gpJumpHeld = false;
+
+    if (state.gamepadActive) {
+      if (_gpFocusKey !== menu.key || !_gpFocusEl || !menu.items.includes(_gpFocusEl)) {
+        setGamepadFocus(menu.items, 0, menu.key);
+      }
+      const navX = dpadX !== 0 ? dpadX : (Math.abs(rawLx) > 0.55 ? Math.sign(rawLx) : 0);
+      const navY = dpadY !== 0 ? dpadY : (Math.abs(rawLy) > 0.55 ? Math.sign(rawLy) : 0);
+      if (_gpNavCd <= 0 && (navX !== 0 || navY !== 0)) {
+        const delta = (navX > 0 || navY > 0) ? 1 : -1;
+        setGamepadFocus(menu.items, _gpFocusIdx + delta, menu.key);
+        sfx.playHitClank();
+        _gpNavCd = 0.19;
+      }
+      const canConfirm = menu.key !== 'upgrade' || (performance.now() - state.upgradeOpenTs >= 450);
+      if (justPressed(0) && canConfirm && _gpFocusEl) { // A = Confirm
+        _gpFocusEl.click();
+      } else if (justPressed(1) && menu.back) { // B = Back
+        menu.back.click();
+      } else if (justPressed(9) && state.mode === 'playing' && !state.gameOver && menu.key.startsWith('pause')) {
+        closePauseMenu();
+      }
+    }
+  } else if (state.mode === 'hangar') {
+    clearGamepadFocus();
+    state.gpMoveX = state.gpMoveY = state.gpAimX = state.gpAimY = 0;
+    state.gpFire1 = state.gpFire2 = state.gpFire3 = state.gpJumpHeld = false;
+    if (Math.abs(rawRx) > 0.22) {
+      state.hangarAutoSpin = false;
+      state.hangarAngle += rawRx * dt * 2.6;
+    }
+    if (justPressed(1)) showTitleMenu(); // B = Back to Title
+    if (justPressed(4) || justPressed(5)) { // LB / RB = Cycle hangar units
+      const tabs = [...hangarTabsEl.querySelectorAll('.hangar-tab')];
+      const cur = tabs.findIndex((tEl) => tEl.classList.contains('active'));
+      if (tabs.length > 0) {
+        const next = ((cur + (justPressed(5) ? 1 : -1)) + tabs.length) % tabs.length;
+        tabs[next].click();
+      }
+    }
+  } else if (state.mode === 'playing' && !state.paused && !state.gameOver) {
+    clearGamepadFocus();
+    // Pause (Start = Btn 9)
+    if (justPressed(9)) { openPauseMenu(); }
+
+    // Left Stick + D-Pad Movement
+    const lMag = Math.hypot(rawLx, rawLy);
+    let mx = dpadX !== 0 ? dpadX : (lMag > 0.16 ? rawLx : 0);
+    let my = dpadY !== 0 ? dpadY : (lMag > 0.16 ? rawLy : 0);
+    const mLen = Math.hypot(mx, my);
+    if (mLen > 1) { mx /= mLen; my /= mLen; }
+    state.gpMoveX = mx;
+    state.gpMoveY = my;
+
+    // Right Stick Aiming
+    const rMag = Math.hypot(rawRx, rawRy);
+    state.gpAimX = rMag > 0.22 ? rawRx : 0;
+    state.gpAimY = rMag > 0.22 ? rawRy : 0;
+
+    // Jump / Hover (A = Btn 0)
+    state.gpJumpHeld = isDown(0);
+
+    // Quick Boost Dash (B = Btn 1)
+    if (justPressed(1) && state.countdownTimer <= 0) triggerQuickBoost();
+
+    // Reload (L3 = Btn 10 or Back/View = Btn 8)
+    if (justPressed(10) || justPressed(8)) startReload();
+
+    // Zoom Toggle (R3 = Btn 11)
+    if (justPressed(11)) toggleZoom();
+
+    // Sub-Weapon (LB = Btn 4)
+    if (justPressed(4) && state.countdownTimer <= 0 && mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
+      const u = getActiveUnit();
+      if (u.vulcan || u.tripleGunSub) triggerAutoSubBurst();
+      else if (u.scatterBeamSub) fireScatteringBeam();
+      else if (u.sturmFaustSub) fireSturmFaust();
+      else fireMissilePods();
+    }
+
+    // Weapon 3 / Gouf Heat Rod (LT = Btn 6)
+    const ltDown = isDown(6);
+    state.gpFire3 = ltDown;
+    if (justPressed(6) && state.countdownTimer <= 0 && mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
+      const unit = getActiveUnit();
+      if (state.unitId === 'gouf') {
+        firePlayerHeatRod();
+      } else if (unit.builtin3) {
+        if (mech.specialAmmo > 0 && mech.twinBazReloadTimer <= 0) {
+          mech.weapon = 3;
+          fireSpecialWeapon();
+        } else {
+          state.waveBannerTimer = 1.1;
+          state.waveBannerText = `${t(unit.builtin3.labelKey)} CD ${mech.twinBazReloadTimer.toFixed(1)}s`;
+        }
+      } else if (mech.specialWeapon && mech.specialAmmo > 0) {
+        mech.weapon = 3;
+        fireSpecialWeapon();
+      }
+    }
+
+    // Weapon 2 Melee (Y = Btn 3 or RB = Btn 5)
+    const meleeDown = isDown(3) || isDown(5);
+    state.gpFire2 = meleeDown;
+    if ((justPressed(3) || justPressed(5)) && state.countdownTimer <= 0 && mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
+      mech.weapon = 2;
+      triggerMeleeCombo();
+    }
+
+    // Weapon 1 Primary Fire (RT = Btn 7 or X = Btn 2)
+    const fire1Down = isDown(7) || isDown(2);
+    state.gpFire1 = fire1Down;
+    if (fire1Down && !meleeDown && !ltDown) {
+      mech.weapon = 1;
+      if ((justPressed(7) || justPressed(2)) && state.countdownTimer <= 0 && getActiveUnit().beam) {
+        state.beamClick = true;
+      }
+    }
+  } else {
+    state.gpMoveX = state.gpMoveY = state.gpAimX = state.gpAimY = 0;
+    state.gpFire1 = state.gpFire2 = state.gpFire3 = state.gpJumpHeld = false;
+  }
+
+  for (let i = 0; i < 20; i++) _gpPrevBtn[i] = isDown(i);
+}
+
 let loopErrorLogged = false;
 function loop(now) {
   requestAnimationFrame(loop);
@@ -6687,11 +6967,12 @@ function loop(now) {
         : (activeRig.isScultaCad
           ? `3D→2D PIXEL TRIS: ${activeRig.totalTris.toLocaleString()}`
           : `UNIT VOXELS: ${activeRig.totalVoxels.toLocaleString()}`);
-      perfEl.textContent = `FPS: ${fps} | FBO: ${FBO_W}×${FBO_H}${isMobilePerfMode() ? ' (MOBILE)' : ''} | ${meshLabel} | GRASS: ${getActiveGrassCount().toLocaleString()} | FX: ${particles.length}`;
+      perfEl.textContent = `FPS: ${fps} | FBO: ${FBO_W}×${FBO_H}${isMobilePerfMode() ? ' (MOBILE)' : ''}${state.gamepadActive ? ' [GP]' : ''} | ${meshLabel} | GRASS: ${getActiveGrassCount().toLocaleString()} | FX: ${particles.length}`;
     }
   }
 
   try {
+    pollGamepad(dt);
     if (state.lightBlend < 1.0) {
       state.lightBlend = Math.min(1.0, state.lightBlend + dt / Math.max(0.1, state.lightFadeDur));
     }
