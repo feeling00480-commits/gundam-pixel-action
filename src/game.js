@@ -3269,7 +3269,7 @@ glCanvas.addEventListener('mousemove', (e) => {
     state.hangarAutoSpin = false;
     state.hangarViewMode = 'custom';
     syncHangarViewTabs();
-    state.hangarAngle += e.movementX * 0.015;
+    state.hangarAngle -= e.movementX * 0.015;
   }
 });
 
@@ -3292,7 +3292,7 @@ glCanvas.addEventListener('touchmove', (e) => {
   state.hangarAutoSpin = false;
   state.hangarViewMode = 'custom';
   syncHangarViewTabs();
-  state.hangarAngle += dx * 0.018;
+  state.hangarAngle -= dx * 0.018;
 }, { passive: true });
 glCanvas.addEventListener('touchend', () => { _hangarTouchX = null; }, { passive: true });
 
@@ -7725,7 +7725,7 @@ function pollGamepad(dt) {
     state.gpFire1 = state.gpFire2 = state.gpFire3 = state.gpJumpHeld = false;
     if (Math.abs(rawRx) > 0.22) {
       state.hangarAutoSpin = false;
-      state.hangarAngle += rawRx * dt * 2.6;
+      state.hangarAngle -= rawRx * dt * 2.6;
     }
     if (justPressed(1)) showTitleMenu(); // B = Back to Title
     if (justPressed(4) || justPressed(5)) { // LB / RB = Cycle hangar units
