@@ -186,6 +186,38 @@ export class SoundEngine {
     }
   }
 
+  playCardFlip(idx = 0) {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    // Crisp metallic HUD card-flip swish + high-tech click
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    const baseFreq = 520 + idx * 95;
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(baseFreq * 0.72, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.48, now + 0.065);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.085, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    osc.connect(g).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
+    if (this.noiseBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.frequency.setValueAtTime(2200 + idx * 350, now);
+      flt.Q.value = 2.4;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.045, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+      src.connect(flt).connect(ng).connect(this.ctx.destination);
+      src.start(now);
+      src.stop(now + 0.06);
+    }
+  }
+
   playBossWarning() {
     if (this.muted || !this.ctx) return;
     if (!this.playSample('boss_warning', { volume: 0.46, minGap: 1.8, queueIfLoading: true })) {

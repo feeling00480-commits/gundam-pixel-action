@@ -26,8 +26,8 @@ import {
 import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './portraits.js';
 import { loadScultaGlb } from './glb_loader.js';
 import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.5.2';
-import { SoundEngine } from './audio.js?v=1.5.2';
-import { t, getLang, setLang } from './i18n.js?v=1.5.2';
+import { SoundEngine } from './audio.js?v=1.6';
+import { t, getLang, setLang } from './i18n.js?v=1.6';
 
 window.__bootAlive = true;
 (function () {
@@ -390,6 +390,7 @@ const btnMenu = document.getElementById('btn-menu');
 const btnMute = document.getElementById('btn-mute');
 const btnFullscreen = document.getElementById('btn-fullscreen');
 const btnTouchMode = document.getElementById('btn-touch-mode');
+const btnAimMode = document.getElementById('btn-aim-mode');
 
 const touchControlsEl = document.getElementById('touch-controls');
 const touchJoyZone = document.getElementById('touch-joy-zone');
@@ -448,6 +449,10 @@ const hangarActionRowEl = document.getElementById('hangar-action-row');
 const hangarActionListEl = document.getElementById('hangar-action-list');
 const hangarVehicleNoteEl = document.getElementById('hangar-vehicle-note');
 const btnHangarSpin = document.getElementById('btn-hangar-spin');
+const btnHangarFront = document.getElementById('btn-hangar-front');
+const btnHangarBackView = document.getElementById('btn-hangar-backview');
+const hangarStatsEl = document.getElementById('hangar-stats');
+const hangarDemoBadgeEl = document.getElementById('hangar-demo-badge');
 const btnHangarRig = document.getElementById('btn-hangar-rig');
 const hangarRigLegend = document.getElementById('hangar-rig-legend');
 
@@ -466,7 +471,19 @@ const PILOT_COMMS_URLS = {
   amuro_damaged: './assets/portraits/pilot_amuro_damaged.png',
   amuro_retreat: './assets/portraits/pilot_amuro_retreat.png',
 };
-for (const url of [...Object.values(PILOT_COMMS_URLS), './assets/portraits/gameover_crack_pixel.png?v=1.5']) {
+for (const url of [
+  ...Object.values(PILOT_COMMS_URLS),
+  './assets/portraits/gameover_crack_pixel.png?v=1.5',
+  './assets/ui/card_back_efsf.png',
+  './assets/ui/card_back_zeon.png',
+  './assets/ui/icon_bazooka.png',
+  './assets/ui/icon_rifle.png',
+  './assets/ui/icon_saber.png',
+  './assets/ui/icon_missile.png',
+  './assets/ui/icon_legs.png',
+  './assets/ui/icon_thruster.png',
+  './assets/ui/icon_shield.png',
+]) {
   const pre = new Image();
   pre.src = url;
 }
@@ -542,6 +559,7 @@ function resizeViewports() {
   const pcModalScale = mobilePerf ? 1.0 : clamp(rawViewScale * 0.68, 0.72, 1.9);
   document.documentElement.style.setProperty('--ui-scale', uiScale.toFixed(4));
   document.documentElement.style.setProperty('--pc-scale', pcModalScale.toFixed(4));
+  document.documentElement.style.setProperty('--view-scale', rawViewScale.toFixed(4));
 
   glCanvas.width = FBO_W;
   glCanvas.height = FBO_H;
@@ -1028,11 +1046,14 @@ const state = {
 
   // Showcase Hangar State
   hangarIdx: 0,
-  hangarAngle: 0.7,
+  hangarAngle: 1.32,
   hangarAutoSpin: true,
+  hangarViewMode: 'spin', // 'front' | 'back' | 'spin'
   hangarPose: 0, // Used for Rig Check / Ref Skeletal Anims
   hangarWeapon: 'rifle', // Direct-select weapon key: 'rifle' | 'melee' | 'bazooka' | 'asr' | 'launcher' | 'gatling'
   hangarAction: 'idle',  // Direct-select action key: 'idle' | 'attack' | 'walk' | 'air' | 'dash'
+  hangarAttackTimer: 0,  // 3.0s auto-play weapon demonstration countdown
+  hangarAttackStart: 0,
   hangarRigMode: 0, // 0=OFF, 1=T-POSE, 2=T-POSE + Part-Color Rig Check!
 
   // Roguelite Wave & Boss State
@@ -1047,6 +1068,7 @@ const state = {
     } catch { return 'auto'; }
   })(),
   isTouchDevice: ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || Boolean(window.matchMedia?.('(pointer: coarse)').matches),
+  aimMode: (() => { try { return window.localStorage.getItem('gundam_pixel_aim_mode_v1') === 'semi' ? 'semi' : 'manual'; } catch { return 'manual'; } })(),
   touchMoveX: 0,
   touchMoveY: 0,
   touchFire1: false,
@@ -1062,6 +1084,8 @@ const state = {
   upgradeOpenTs: 0,
   gameOverTs: 0,
   upgradePending: false,
+  waveClearing: false,
+  upgradeChoosing: false,
   upgradeTimer: 0,
   dying: false,
   dyingElapsed: 0,
@@ -1386,14 +1410,81 @@ function openHangar() {
   state.paused = true;
   state.shake = 0;
   state.hitstop = 0;
-  state.targetZoom = 2.65;
-  state.hangarAngle = 0.65;
+  state.targetZoom = window.innerWidth <= 920 || window.innerHeight <= 540 ? 2.25 : 2.65;
+  state.hangarAngle = 1.32;
+  state.hangarAutoSpin = true;
+  state.hangarViewMode = 'spin';
+  state.hangarAttackTimer = 0;
+  state.hangarAction = 'idle';
   setHudVisible(false);
   titleOverlay.classList.remove('open');
   factionOverlay.classList.remove('open');
   unitOverlay.classList.remove('open');
   hangarUi.classList.add('open');
+  syncHangarViewTabs();
   selectHangarUnit(state.hangarIdx);
+}
+
+function syncHangarViewTabs() {
+  if (btnHangarFront) btnHangarFront.classList.toggle('active', !state.hangarAutoSpin && state.hangarViewMode === 'front');
+  if (btnHangarBackView) btnHangarBackView.classList.toggle('active', !state.hangarAutoSpin && state.hangarViewMode === 'back');
+  if (btnHangarSpin) {
+    btnHangarSpin.classList.toggle('spin-on', state.hangarAutoSpin);
+    btnHangarSpin.classList.toggle('active', false);
+    btnHangarSpin.textContent = t('hangar.spin_tab', { val: state.hangarAutoSpin ? 'ON' : 'OFF' });
+  }
+}
+
+function renderHangarStats(unitId) {
+  if (!hangarStatsEl) return;
+  const u = PLAYABLE_UNITS[unitId];
+  if (!u) {
+    hangarStatsEl.innerHTML = '';
+    hangarStatsEl.style.display = 'none';
+    return;
+  }
+  hangarStatsEl.style.display = 'flex';
+  const ap = u.baseAp || 900;
+  const spd = u.speed || 1.0;
+  const apScore = Math.max(2, Math.min(10, Math.round((ap - 620) / 95)));
+  const spdScore = Math.max(2, Math.min(10, Math.round((spd - 0.72) / 0.085)));
+  const tierScore = u.tier === 'A' ? 10 : (u.tier === 'B' ? 8 : 6);
+  const tierLabel = u.tier === 'A' ? t('hangar.tier.A') : (u.tier === 'B' ? t('hangar.tier.B') : t('hangar.tier.C'));
+  const makeRow = (lbl, val, filled, col) => {
+    let segs = '';
+    for (let i = 0; i < 10; i++) {
+      segs += `<span class="hangar-stat-seg" style="${i < filled ? `background:${col};` : ''}"></span>`;
+    }
+    return `<div class="hangar-stat-row"><span class="hangar-stat-lbl">${lbl}</span><span class="hangar-stat-segs">${segs}</span><span class="hangar-stat-val">${val}</span></div>`;
+  };
+  hangarStatsEl.innerHTML =
+    makeRow(t('hangar.stat.ap'), `${ap}`, apScore, '#52e8a8') +
+    makeRow(t('hangar.stat.spd'), `${spd.toFixed(2)}×`, spdScore, '#68e0ff') +
+    makeRow(t('hangar.stat.tier'), tierLabel, tierScore, '#ffce4e');
+}
+
+function updateHangarDemoUi() {
+  const playing = state.hangarAttackTimer > 0 && state.hangarAction === 'attack';
+  if (hangarDemoBadgeEl) {
+    if (playing) {
+      const item = HANGAR_CATALOG[state.hangarIdx];
+      const wList = item ? (HANGAR_WEAPONS[item.id] || []) : [];
+      const wObj = wList.find((w) => w.key === state.hangarWeapon);
+      hangarDemoBadgeEl.textContent = `▶ ${wObj ? t(wObj.labelKey || wObj.label) : ''} (${state.hangarAttackTimer.toFixed(1)}s)`;
+      hangarDemoBadgeEl.classList.add('active');
+    } else {
+      hangarDemoBadgeEl.classList.remove('active');
+    }
+  }
+  const activeBtn = hangarWeaponListEl?.querySelector('.hangar-wep-btn.playing');
+  if (activeBtn) {
+    const playEl = activeBtn.querySelector('.hangar-wep-play');
+    const barEl = activeBtn.querySelector('.hangar-wep-bar');
+    if (playing) {
+      if (playEl) playEl.textContent = `▶ ${state.hangarAttackTimer.toFixed(1)}s`;
+      if (barEl) barEl.style.width = `${Math.max(0, Math.min(100, (state.hangarAttackTimer / 3.0) * 100))}%`;
+    }
+  }
 }
 
 function renderHangarSelectors() {
@@ -1407,105 +1498,100 @@ function renderHangarSelectors() {
     hangarWeaponRowEl.style.display = 'none';
     hangarActionRowEl.style.display = 'none';
     hangarVehicleNoteEl.style.display = 'block';
+    updateHangarDemoUi();
     return;
   }
 
   hangarVehicleNoteEl.style.display = 'none';
 
-  // Rig Check T-Pose mode (for Hero MS)
-  if (isHeroMs && state.hangarRigMode > 0) {
-    const rigChoices = item.id === 'gm'
-      ? [t('hangar.rig.fist'), t('hangar.rig.rifle'), t('hangar.rig.saber'), t('hangar.rig.launcher')]
-      : [t('hangar.rig.tpose')];
-    if (state.hangarPose >= rigChoices.length) state.hangarPose = 0;
-    hangarWeaponRowEl.style.display = 'flex';
-    hangarActionRowEl.style.display = 'none';
-    hangarWeaponLabelEl.textContent = t('hangar.label.rig');
-    rigChoices.forEach((label, idx) => {
-      const b = document.createElement('button');
-      b.className = 'px-btn' + (state.hangarPose === idx ? ' active' : '');
-      b.textContent = label;
-      b.addEventListener('click', () => {
-        state.hangarPose = idx;
-        renderHangarSelectors();
-      });
-      hangarWeaponListEl.appendChild(b);
-    });
-    return;
-  }
-
-  // Articulated Hero MS: Separate Direct-Click Weapon Row + Action Row!
+  // Articulated Hero MS: Clickable 3-Second Auto-Play Weapon Cards + Compact Basic Pose Row!
   if (isHeroMs) {
     const weapons = HANGAR_WEAPONS[item.id];
     if (!weapons.some((w) => w.key === state.hangarWeapon)) {
       state.hangarWeapon = weapons[0].key;
     }
-    hangarWeaponRowEl.style.display = 'flex';
+    hangarWeaponRowEl.style.display = 'block';
     hangarActionRowEl.style.display = 'flex';
-    hangarWeaponLabelEl.textContent = t('hangar.label.weapon');
+    hangarWeaponLabelEl.textContent = t('hangar.sec.weapons');
 
-    weapons.forEach((w) => {
+    const slotTags = ['[1]', '[2]', '[3]', '[4]', '[5]'];
+    weapons.forEach((w, wi) => {
+      const isSelected = state.hangarWeapon === w.key;
+      const isPlaying = isSelected && state.hangarAction === 'attack' && state.hangarAttackTimer > 0;
       const b = document.createElement('button');
-      b.className = 'px-btn' + (state.hangarWeapon === w.key ? ' active' : '');
-      b.textContent = w.label;
+      b.className = 'hangar-wep-btn' + (isPlaying ? ' playing' : (isSelected ? ' selected' : ''));
+      b.innerHTML = `
+        <div class="hangar-wep-top">
+          <span>${slotTags[wi] || '[W]'}</span>
+          <span class="hangar-wep-play">${isPlaying ? `▶ ${state.hangarAttackTimer.toFixed(1)}s` : '▶ 3s'}</span>
+        </div>
+        <div class="hangar-wep-name">${t(w.labelKey || w.label)}</div>
+        <div class="hangar-wep-bar" style="width:${isPlaying ? Math.round((state.hangarAttackTimer / 3.0) * 100) : 0}%"></div>
+      `;
       b.addEventListener('click', () => {
         state.hangarWeapon = w.key;
+        state.hangarAction = 'attack';
+        state.hangarAttackTimer = 3.0;
+        state.hangarAttackStart = state.time;
+        sfx.playHitClank();
         renderHangarSelectors();
       });
       hangarWeaponListEl.appendChild(b);
     });
 
-    const isMelee = state.hangarWeapon === 'melee';
     const actions = [
-      { key: 'idle',   label: t('hangar.act.idle') },
-      { key: 'attack', label: isMelee ? t('hangar.act.attack_melee') : t('hangar.act.attack_gun') },
-      { key: 'walk',   label: t('hangar.act.walk') },
-      { key: 'air',    label: t('hangar.act.air') },
-      { key: 'dash',   label: t('hangar.act.dash') },
+      { key: 'idle', label: t('hangar.act.idle') },
+      { key: 'walk', label: t('hangar.act.walk') },
+      { key: 'dash', label: t('hangar.act.dash') },
+      { key: 'air',  label: t('hangar.act.air') },
     ];
-    if (item.id.startsWith('ref_') && !isMelee && state.hangarWeapon!=='bazooka') {
-      actions[0].label = t('hangar.act.ref_idle');
-      actions[1].label = t('hangar.act.ref_shoot');
-      actions.splice(2, 0, { key: 'alternate', label: t('hangar.act.ref_alt') });
-    }
-    if (item.id==='ref_gm79' && isMelee) actions.splice(2, 0, { key: 'draw', label: t('hangar.act.ref_draw') });
-    if (!actions.some(a=>a.key===state.hangarAction)) state.hangarAction='idle';
     actions.forEach((a) => {
       const b = document.createElement('button');
-      b.className = 'px-btn' + (state.hangarAction === a.key ? ' active' : '');
+      b.className = 'hangar-pose-btn' + (state.hangarAction === a.key ? ' active' : '');
       b.textContent = a.label;
       b.addEventListener('click', () => {
+        state.hangarAttackTimer = 0;
         state.hangarAction = a.key;
         renderHangarSelectors();
       });
       hangarActionListEl.appendChild(b);
     });
+    updateHangarDemoUi();
     return;
   }
-
-
 }
 
 function selectHangarUnit(idx) {
   state.hangarIdx = idx;
   state.hangarPose = 0;
+  state.hangarAttackTimer = 0;
   const item = HANGAR_CATALOG[idx];
   const weapons = HANGAR_WEAPONS[item.id];
   state.hangarWeapon = weapons ? weapons[0].key : 'rifle';
   state.hangarAction = 'idle';
-  hangarFactionEl.textContent = item.faction;
-  hangarNameEl.textContent = item.name;
-  hangarRoleEl.textContent = item.role;
-  hangarDescEl.textContent = item.desc;
+  const isEfsf = item.faction.includes('EARTH FEDERATION');
+  hangarFactionEl.textContent = isEfsf ? t('hangar.fac.efsf') : t('hangar.fac.zeon');
+  hangarFactionEl.classList.toggle('efsf', isEfsf);
+  hangarNameEl.textContent = t(`hc.${item.id}.name`);
+  hangarRoleEl.textContent = t(`hc.${item.id}.role`);
+  hangarDescEl.textContent = t(`hc.${item.id}.desc`);
+  renderHangarStats(item.id);
   renderHangarSelectors();
   const url = getPortraitDataUrl(item.portrait);
   if (url) hangarPortraitImg.src = url;
-  // Rebuild dock tabs
+  // Rebuild bottom headshot thumbnail switcher strip (exact same headshot style as Character Select!)
   hangarTabsEl.innerHTML = '';
   HANGAR_CATALOG.forEach((u, i) => {
     const b = document.createElement('button');
-    b.className = 'px-btn' + (i === idx ? ' active' : '');
-    b.textContent = u.name.split(' ')[0];
+    const uIsZeon = u.faction.includes('ZEON');
+    const cls = !u.hasPoses ? 'veh' : (uIsZeon ? 'zeon' : 'efsf');
+    b.className = `hangar-thumb-btn ${cls}` + (i === idx ? ' active' : '');
+    b.title = t(`hc.${u.id}.name`);
+    const img = document.createElement('img');
+    const thumbUrl = getPortraitDataUrl(u.portrait);
+    if (thumbUrl) img.src = thumbUrl;
+    img.alt = u.name;
+    b.appendChild(img);
     b.addEventListener('click', () => selectHangarUnit(i));
     hangarTabsEl.appendChild(b);
   });
@@ -1610,6 +1696,7 @@ function applyI18n() {
     btnTouchMode.textContent = t(`set.touch.${state.touchMode}`);
     btnTouchMode.classList.toggle('active', state.touchMode === 'on');
   }
+  syncAimModeUi();
   if (btnZoom) {
     const shownZoom = state.mode === 'playing' ? state.targetZoom : getPreferredBattleZoom();
     btnZoom.textContent = t('set.zoom_btn', { val: shownZoom.toFixed(1) });
@@ -1627,8 +1714,8 @@ function applyI18n() {
     pauseHeader.textContent = t('pause.header.main');
   }
 
-  // Update Hangar top buttons & selectors
-  if (btnHangarSpin) btnHangarSpin.textContent = t('hangar.spin', { val: state.hangarAutoSpin ? 'ON' : 'OFF' });
+  // Update Hangar view tabs & selectors
+  syncHangarViewTabs();
   if (btnHangarRig) btnHangarRig.textContent = t(`hangar.rig.${state.hangarRigMode}`);
   if (state.mode === 'hangar') {
     selectHangarUnit(state.hangarIdx);
@@ -1719,19 +1806,39 @@ for(const unit of Object.values(PLAYABLE_UNITS)){
   card.addEventListener('click',()=>{sfx.unlock();startGameWithFaction(unit.faction,unit.id);});
 }
 document.getElementById('btn-hangar-back').addEventListener('click', showTitleMenu);
-btnHangarSpin.addEventListener('click', () => {
-  state.hangarAutoSpin = !state.hangarAutoSpin;
-  btnHangarSpin.textContent = t('hangar.spin', { val: state.hangarAutoSpin ? 'ON' : 'OFF' });
-  btnHangarSpin.classList.toggle('active', state.hangarAutoSpin);
-});
-btnHangarRig.addEventListener('click', () => {
-  state.hangarRigMode = (state.hangarRigMode + 1) % 3;
-  if (state.hangarRigMode !== 2) state.hangarPose = 0;
-  renderHangarSelectors();
-  btnHangarRig.textContent = t(`hangar.rig.${state.hangarRigMode}`);
-  btnHangarRig.classList.toggle('active', state.hangarRigMode > 0);
-  hangarRigLegend.style.display = state.hangarRigMode === 2 ? 'block' : 'none';
-});
+if (btnHangarFront) {
+  btnHangarFront.addEventListener('click', () => {
+    state.hangarAutoSpin = false;
+    state.hangarViewMode = 'front';
+    state.hangarAngle = 1.32;
+    syncHangarViewTabs();
+  });
+}
+if (btnHangarBackView) {
+  btnHangarBackView.addEventListener('click', () => {
+    state.hangarAutoSpin = false;
+    state.hangarViewMode = 'back';
+    state.hangarAngle = 1.32 + Math.PI;
+    syncHangarViewTabs();
+  });
+}
+if (btnHangarSpin) {
+  btnHangarSpin.addEventListener('click', () => {
+    state.hangarAutoSpin = !state.hangarAutoSpin;
+    state.hangarViewMode = state.hangarAutoSpin ? 'spin' : 'front';
+    syncHangarViewTabs();
+  });
+}
+if (btnHangarRig) {
+  btnHangarRig.addEventListener('click', () => {
+    state.hangarRigMode = (state.hangarRigMode + 1) % 3;
+    if (state.hangarRigMode !== 2) state.hangarPose = 0;
+    renderHangarSelectors();
+    btnHangarRig.textContent = t(`hangar.rig.${state.hangarRigMode}`);
+    btnHangarRig.classList.toggle('active', state.hangarRigMode > 0);
+    if (hangarRigLegend) hangarRigLegend.style.display = state.hangarRigMode === 2 ? 'block' : 'none';
+  });
+}
 
 // ======================== ENEMY & BOSS FACTORY ========================
 function createEnemyMs(msType, x, y, z = 0, wave = 1, perched = false) {
@@ -1967,6 +2074,8 @@ function resetRun() {
 
   state.paused = false;
   state.upgradePending = false;
+  state.waveClearing = false;
+  state.upgradeChoosing = false;
   state.upgradeTimer = 0;
   state.dying = false;
   state.dyingElapsed = 0;
@@ -2213,60 +2322,103 @@ function openWaveUpgrade() {
     : t('upg.sub.normal');
 
   const keyLabels = ['Z', 'X', 'V'];
+  const cardBackUrl = state.faction === 'zeon' ? 'assets/ui/card_back_zeon.png' : 'assets/ui/card_back_efsf.png';
+  const UPGRADE_VISUALS = {
+    drop_a:         { icon: 'assets/ui/icon_bazooka.png',  accent: '#ff7644', serial: 'DROP-03' },
+    drop_b:         { icon: 'assets/ui/icon_bazooka.png',  accent: '#ff7644', serial: 'DROP-04' },
+    mg_power:       { icon: 'assets/ui/icon_rifle.png',    accent: '#5cd6ff', serial: 'MOD-01' },
+    axe_power:      { icon: 'assets/ui/icon_saber.png',    accent: '#ff72b2', serial: 'MOD-02' },
+    missile_salvo:  { icon: 'assets/ui/icon_missile.png',  accent: '#ffba42', serial: 'MOD-03' },
+    thruster_boost: { icon: 'assets/ui/icon_thruster.png', accent: '#68e0ff', serial: 'MOD-04' },
+    armor_repair:   { icon: 'assets/ui/icon_shield.png',   accent: '#52e8a8', serial: 'MOD-05' },
+    mobility_tune:  { icon: 'assets/ui/icon_legs.png',     accent: '#ffce4e', serial: 'MOD-06' },
+  };
+  state.upgradeChoosing = false;
   upgCardsEl.innerHTML = '';
+  const cardEls = [];
   state.pendingUpgrades.forEach((u, idx) => {
+    const vis = UPGRADE_VISUALS[u.id] || { icon: 'assets/ui/icon_rifle.png', accent: '#5cd6ff', serial: 'MOD-00' };
     const card = document.createElement('div');
     card.className = 'upg-card';
-    if (u.isWeaponDrop) {
-      card.style.borderColor = '#ff7b47';
-      card.style.background = '#261a18';
-    }
+    card.style.setProperty('--card-accent', vis.accent);
     card.innerHTML = `
-      <div class="upg-key" style="${u.isWeaponDrop ? 'background:#451c14;border-color:#ff7b47;color:#ffc4a8;' : ''}">[${keyLabels[idx]}] ${u.isWeaponDrop ? t('upg.tag.weapon') : t('upg.tag.passive')}</div>
-      <div class="upg-name">${u.name}</div>
-      <div class="upg-desc">${u.desc}</div>
+      <div class="upg-card-inner">
+        <div class="upg-card-face upg-card-front">
+          <div class="upg-top-row">
+            <span class="upg-key">[${keyLabels[idx]}] ${u.isWeaponDrop ? t('upg.tag.weapon') : t('upg.tag.passive')}</span>
+            <span class="upg-serial">${vis.serial}</span>
+          </div>
+          <div class="upg-icon-box"><img class="upg-icon-img" src="${vis.icon}" alt="${u.name}" /></div>
+          <div class="upg-name">${u.name}</div>
+          <div class="upg-desc">${u.desc}</div>
+        </div>
+        <div class="upg-card-face upg-card-back" style="background-image:url('${cardBackUrl}')"></div>
+      </div>
     `;
     card.addEventListener('click', () => chooseUpgrade(idx));
     upgCardsEl.appendChild(card);
+    cardEls.push(card);
   });
   state.upgradeOpenTs = performance.now();
   upgOverlay.classList.add('open');
   syncTouchUiVisibility();
+  // Staggered 3D card flip-in choreography (left -> center -> right) with tactile metallic flip SFX
+  cardEls.forEach((el, idx) => {
+    setTimeout(() => {
+      if (!upgOverlay.classList.contains('open')) return;
+      el.classList.add('flipped');
+      sfx.playCardFlip(idx);
+    }, 95 + idx * 130);
+  });
 }
 
 function chooseUpgrade(index) {
-  if (!state.paused || state.gameOver || state.mode !== 'playing') return;
-  if (performance.now() - state.upgradeOpenTs < 400) return; // Anti-mis-tap guard on mobile!
+  if (!state.paused || state.gameOver || state.mode !== 'playing' || state.upgradeChoosing) return;
+  if (performance.now() - state.upgradeOpenTs < 550) return; // Anti-mis-tap guard during 3D flip!
   const u = state.pendingUpgrades[index];
   if (!u) return;
-  u.apply(mech);
-  // Wave Clear Automatic Field Repair (+18% Max AP)
-  const waveHeal = Math.round(mech.maxAp * 0.18);
-  mech.ap = Math.min(mech.maxAp, mech.ap + waveHeal);
-  addFlashLight(mech.x, mech.y, mech.z + 18, 0.35, 1.0, 0.65, 85, 2.2, 0.28);
-  mech.missileMaxCd = BASE_MISSILE_CD * mech.missileCdMult;
-  mech.whipMaxCd = BASE_WHIP_CD * mech.missileCdMult;
+  state.upgradeChoosing = true;
+  const cards = upgCardsEl.querySelectorAll('.upg-card');
+  cards.forEach((el, i) => {
+    el.classList.add(i === index ? 'chosen' : 'dismissed');
+  });
   sfx.playQuickBoost();
 
-  state.wave++;
-  state.waveKills = 0;
-  const tierExtra = getTierDiffRate() > 1.5 ? 2 : (getTierDiffRate() > 1.2 ? 1 : 0);
-  state.waveQuota = 5 + (state.wave - 1) * (2 + tierExtra);
-  state.upgradePending = false;
-  state.upgradeTimer = 0;
-  state.paused = false;
-  upgOverlay.classList.remove('open');
-  syncTouchUiVisibility();
+  setTimeout(() => {
+    if (state.mode !== 'playing' || state.gameOver) {
+      state.upgradeChoosing = false;
+      return;
+    }
+    u.apply(mech);
+    // Wave Clear Automatic Field Repair (+18% Max AP)
+    const waveHeal = Math.round(mech.maxAp * 0.18);
+    mech.ap = Math.min(mech.maxAp, mech.ap + waveHeal);
+    addFlashLight(mech.x, mech.y, mech.z + 18, 0.35, 1.0, 0.65, 85, 2.2, 0.28);
+    mech.missileMaxCd = BASE_MISSILE_CD * mech.missileCdMult;
+    mech.whipMaxCd = BASE_WHIP_CD * mech.missileCdMult;
 
-  if (state.wave % 2 === 0 && getLivingBosses().length === 0) {
-    spawnFactionBoss(state.wave);
-    spawnReinforcementUnit();
-    spawnReinforcementUnit();
-  } else {
-    state.waveBannerTimer = 2.4;
-    state.waveBannerText = t('banner.waveN', { wave: state.wave, enemy: t(`fac.enemy.${state.faction}`) });
-    for (let i = 0; i < 3; i++) spawnReinforcementUnit();
-  }
+    state.wave++;
+    state.waveKills = 0;
+    const tierExtra = getTierDiffRate() > 1.5 ? 2 : (getTierDiffRate() > 1.2 ? 1 : 0);
+    state.waveQuota = 5 + (state.wave - 1) * (2 + tierExtra);
+    state.upgradePending = false;
+    state.waveClearing = false;
+    state.upgradeChoosing = false;
+    state.upgradeTimer = 0;
+    state.paused = false;
+    upgOverlay.classList.remove('open');
+    syncTouchUiVisibility();
+
+    if (state.wave % 2 === 0 && getLivingBosses().length === 0) {
+      spawnFactionBoss(state.wave);
+      spawnReinforcementUnit();
+      spawnReinforcementUnit();
+    } else {
+      state.waveBannerTimer = 2.4;
+      state.waveBannerText = t('banner.waveN', { wave: state.wave, enemy: t(`fac.enemy.${state.faction}`) });
+      for (let i = 0; i < 3; i++) spawnReinforcementUnit();
+    }
+  }, 240);
 }
 
 // ======================== VFX & METAL SLUG EXPLOSIONS ========================
@@ -2547,7 +2699,15 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
       const bossAlive = getLivingBosses().length > 0;
       if (state.waveKills >= state.waveQuota && !bossAlive && !state.paused && !state.gameOver && !state.upgradePending) {
         state.upgradePending = true;
-        state.upgradeTimer = t.isMegaBoss ? 2.2 : 0.55;
+        state.waveClearing = true;
+        state.upgradeTimer = t.isMegaBoss ? 2.2 : 1.35;
+        // Clear remaining enemy projectiles during wave-clear slow-mo so the player never takes a cheap hit!
+        for (let pi = projectiles.length - 1; pi >= 0; pi--) {
+          if (projectiles[pi].enemy) projectiles.splice(pi, 1);
+        }
+        state.waveBannerTimer = 1.6;
+        state.waveBannerText = t('banner.wave_clear', { wave: state.wave });
+        sfx.playCardFlip(1);
       }
     }
 
@@ -2892,6 +3052,28 @@ window.addEventListener('keydown', (e) => {
   sfx.unlock();
   const code = e.code;
 
+  // Interactive Keyboard Keybinding Capture in Key Config Panel!
+  if (_kbListeningAction) {
+    e.preventDefault();
+    if (code === 'Escape') {
+      cancelGamepadBind();
+      return;
+    }
+    const oldKey = kbMap[_kbListeningAction];
+    for (const k of GP_ACTION_ORDER) {
+      if (k !== _kbListeningAction && kbMap[k] === code) {
+        kbMap[k] = oldKey;
+        break;
+      }
+    }
+    kbMap[_kbListeningAction] = code;
+    _kbListeningAction = null;
+    saveKbMap();
+    sfx.playHitClank();
+    renderGamepadBindUi();
+    return;
+  }
+
   if (state.mode === 'title' && state.settingsFromTitle && code === 'Escape') {
     closePauseMenu();
     return;
@@ -2910,7 +3092,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (state.dying) return;
   if (code === 'Escape') {
-    if (_gpListeningAction) { cancelGamepadBind(); return; }
+    if (_gpListeningAction || _kbListeningAction) { cancelGamepadBind(); return; }
     if (!upgOverlay.classList.contains('open')) {
       if (!state.pauseMenuOpen) openPauseMenu();
       else if (state.pauseSubPanel === 'gamepad') showPausePanel('settings');
@@ -2930,7 +3112,7 @@ window.addEventListener('keydown', (e) => {
   if (state.countdownTimer > 0) return;
 
   state.keys.add(code);
-  if (code === 'Space') e.preventDefault();
+  if (code === 'Space' || code === kbMap.jump) e.preventDefault();
 
   if (code === 'Digit1' || code === 'Numpad1') {
     mech.weapon = 1; sfx.playHitClank();
@@ -2956,11 +3138,50 @@ window.addEventListener('keydown', (e) => {
       state.waveBannerTimer = 1.3;
       state.waveBannerText = t('banner.no_spec_yet');
     }
-  } else if (code === 'KeyR') {
+  } else if (code === kbMap.fire1) {
+    mech.weapon = 1;
+    if (getActiveUnit().beam && mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) state.beamClick = true;
+  } else if (code === kbMap.melee) {
+    state.lastSkill23Time = state.time;
+    if (mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
+      mech.weapon = 2;
+      triggerMeleeCombo();
+    }
+  } else if (code === kbMap.sub) {
+    if (mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
+      const u = getActiveUnit();
+      if (u.vulcan || u.tripleGunSub) triggerAutoSubBurst();
+      else if (u.scatterBeamSub) fireScatteringBeam();
+      else if (u.sturmFaustSub) fireSturmFaust();
+      else fireMissilePods();
+    }
+  } else if (code === kbMap.heavy) {
+    state.lastSkill23Time = state.time;
+    if (mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
+      const unit = getActiveUnit();
+      if (state.unitId === 'gouf') {
+        firePlayerHeatRod();
+      } else if (unit.builtin3) {
+        if (mech.specialAmmo > 0 && mech.twinBazReloadTimer <= 0) {
+          mech.weapon = 3; fireSpecialWeapon();
+        } else {
+          state.waveBannerTimer = 1.1;
+          state.waveBannerText = `${t(unit.builtin3.labelKey)} CD ${mech.twinBazReloadTimer.toFixed(1)}s`;
+        }
+      } else if (mech.specialWeapon && mech.specialAmmo > 0) {
+        mech.weapon = 3; fireSpecialWeapon();
+      }
+    }
+  } else if (code === kbMap.autoFire) {
+    state.autoFireMg = !state.autoFireMg;
+    sfx.playHitClank();
+    state.waveBannerTimer = 1.15;
+    state.waveBannerText = t(state.autoFireMg ? 'gp.autofire_on' : 'gp.autofire_off');
+  } else if (code === kbMap.reload) {
     startReload();
-  } else if (code === 'ShiftLeft' || code === 'ShiftRight') {
+  } else if (code === kbMap.dash || (kbMap.dash === 'ShiftLeft' && code === 'ShiftRight')) {
     triggerQuickBoost();
-  } else if (code === 'KeyC') {
+  } else if (code === kbMap.zoom) {
     toggleZoom();
   } else if (code === 'KeyG') {
     cycleLighting();
@@ -2985,11 +3206,34 @@ glCanvas.addEventListener('mousemove', (e) => {
   state.mouseScreenY = ((e.clientY - rect.top) / rect.height) * LOGICAL_H;
   if (state.mode === 'hangar' && e.buttons === 1) {
     state.hangarAutoSpin = false;
-    btnHangarSpin.textContent = t('hangar.spin', { val: 'OFF' });
-    btnHangarSpin.classList.remove('active');
+    state.hangarViewMode = 'custom';
+    syncHangarViewTabs();
     state.hangarAngle += e.movementX * 0.015;
   }
 });
+
+// Hangar mouse wheel zoom + touch drag rotation on the 3D viewport!
+glCanvas.addEventListener('wheel', (e) => {
+  if (state.mode !== 'hangar') return;
+  e.preventDefault();
+  state.targetZoom = clamp(state.targetZoom - Math.sign(e.deltaY) * 0.22, 1.65, 3.6);
+}, { passive: false });
+let _hangarTouchX = null;
+glCanvas.addEventListener('touchstart', (e) => {
+  if (state.mode !== 'hangar' || e.touches.length !== 1) return;
+  _hangarTouchX = e.touches[0].clientX;
+}, { passive: true });
+glCanvas.addEventListener('touchmove', (e) => {
+  if (state.mode !== 'hangar' || _hangarTouchX === null || e.touches.length !== 1) return;
+  const nx = e.touches[0].clientX;
+  const dx = nx - _hangarTouchX;
+  _hangarTouchX = nx;
+  state.hangarAutoSpin = false;
+  state.hangarViewMode = 'custom';
+  syncHangarViewTabs();
+  state.hangarAngle += dx * 0.018;
+}, { passive: true });
+glCanvas.addEventListener('touchend', () => { _hangarTouchX = null; }, { passive: true });
 
 glCanvas.addEventListener('mousedown', (e) => {
   if (state.mode !== 'playing' || state.paused || state.countdownTimer > 0) return;
@@ -4190,9 +4434,20 @@ function update(dt) {
 
   if (state.mode === 'hangar') {
     if (state.hangarAutoSpin) state.hangarAngle += dt * 0.72;
-    state.camX = lerp(state.camX, MAP_CX, Math.min(1, dt * 8));
-    // Shift camera slightly south (+Y) so the MS sits framed cleanly in the open upper-center above the bottom dock!
-    state.camY = lerp(state.camY, MAP_CY + 18, Math.min(1, dt * 8));
+    if (state.hangarAttackTimer > 0) {
+      state.hangarAttackTimer = Math.max(0, state.hangarAttackTimer - dt);
+      if (state.hangarAttackTimer <= 0) {
+        state.hangarAction = 'idle';
+        renderHangarSelectors();
+      } else {
+        updateHangarDemoUi();
+      }
+    }
+    // Frame the 3D MS dead-center inside the LEFT blueprint viewport!
+    const compact = window.innerWidth <= 920 || window.innerHeight <= 540;
+    const xOffset = (compact ? 205 : 175) / Math.max(1.2, state.zoom);
+    state.camX = lerp(state.camX, MAP_CX + xOffset, Math.min(1, dt * 8));
+    state.camY = lerp(state.camY, MAP_CY - 14, Math.min(1, dt * 8));
     return;
   }
   if (state.mode !== 'playing') {
@@ -4231,7 +4486,14 @@ function update(dt) {
     state.upgradeTimer -= dt;
     if (state.upgradeTimer <= 0) {
       state.upgradeTimer = 0;
-      if (!state.gameOver && state.mode === 'playing' && state.upgradePending) openWaveUpgrade();
+      state.waveClearing = false;
+      if (!state.gameOver && state.mode === 'playing' && state.upgradePending) {
+        openWaveUpgrade();
+        return;
+      }
+    } else if (state.waveClearing) {
+      // Cinematic 0.35x slow-motion during Wave Clear transition before Supply Drop cards flip in!
+      dt *= 0.35;
     }
   }
   for (let i = state.missileMarkers.length - 1; i >= 0; i--) {
@@ -4259,8 +4521,8 @@ function update(dt) {
     state.spawnTimer = Math.max(1.15, (4.2 - state.wave * 0.35) / Math.sqrt(diffMult));
   }
 
-  // Cursor & FCS Lock-On (Touch Auto-Aim OR Gamepad Twin-Stick + Directional Soft-Lock!)
-  if (isTouchUiEnabled() || state.gamepadActive) {
+  // Cursor & FCS Lock-On (Mobile Touch Auto-Aim OR Gamepad OR PC Semi-Auto Mode!)
+  if (isSemiAutoAimEnabled()) {
     const rsLen = state.gamepadActive ? Math.hypot(state.gpAimX, state.gpAimY) : 0;
     const hasManualStickAim = rsLen > 0.22;
     const stickAimA = hasManualStickAim ? Math.atan2(state.gpAimY, state.gpAimX) : 0;
@@ -4414,7 +4676,7 @@ function update(dt) {
     mech.vy *= Math.pow(0.24, dt);
   }
 
-  const wantsHover = !playerIncap && (state.keys.has('Space') || state.touchJumpHeld || state.gpJumpHeld) && !mech.overheated && mech.boost > 0.5;
+  const wantsHover = !playerIncap && (state.keys.has(kbMap.jump) || state.touchJumpHeld || state.gpJumpHeld) && !mech.overheated && mech.boost > 0.5;
   mech.isHovering = wantsHover;
   if (wantsHover) {
     mech.boost = Math.max(0, mech.boost - 36 * dt);
@@ -4515,8 +4777,12 @@ function update(dt) {
   mech.pitch = lerp(mech.pitch, clamp(-fwdDot * 0.22 - (wantsHover ? 0.16 : 0), -0.34, 0.20), Math.min(1, dt * 8.5));
   mech.roll = lerp(mech.roll, clamp(rightDot * 0.20, -0.26, 0.26), Math.min(1, dt * 8.5));
 
+  const kbFire1 = state.keys.has(kbMap.fire1);
+  const kbFire2 = state.keys.has(kbMap.melee);
+  const kbFire3 = state.keys.has(kbMap.heavy);
+  if (kbFire2 || kbFire3) state.lastSkill23Time = state.time;
   if (mech.axeSwingTime > 0) state.lastSkill23Time = state.time;
-  if (state.autoFireMg && mech.weapon !== 1 && !state.touchFire2 && !state.touchFire3 && !state.gpFire2 && !state.gpFire3 && mech.axeSwingTime <= 0 && (state.time - state.lastSkill23Time) >= 0.5) {
+  if (state.autoFireMg && mech.weapon !== 1 && !state.touchFire2 && !state.touchFire3 && !state.gpFire2 && !state.gpFire3 && !kbFire2 && !kbFire3 && mech.axeSwingTime <= 0 && (state.time - state.lastSkill23Time) >= 0.5) {
     mech.weapon = 1;
   }
   const activeUnit = getActiveUnit();
@@ -4537,11 +4803,11 @@ function update(dt) {
     }
   }
   if (activeUnit.beam && mech.weapon===1) {
-    if((state.beamClick || state.touchFire1 || state.gpFire1 || autoPrimaryShouldFire) && !playerIncap && mech.fireCooldown<=0 && !mech.salvoTime) firePrimary();
-  } else if ((state.mouseDownL || state.touchFire1 || state.touchFire2 || state.touchFire3 || state.gpFire1 || state.gpFire2 || state.gpFire3 || autoPrimaryShouldFire) && !playerIncap) {
-    if (mech.weapon === 1 && mech.fireCooldown <= 0 && (state.mouseDownL || state.touchFire1 || state.gpFire1 || autoPrimaryShouldFire)) firePrimary();
-    else if (mech.weapon === 2 && mech.axeCooldown <= 0 && mech.axeSwingTime <= 0 && (state.mouseDownL || state.touchFire2 || state.gpFire2)) triggerMeleeCombo();
-    else if (mech.weapon === 3 && mech.specialCooldown <= 0 && (state.mouseDownL || state.touchFire3 || state.gpFire3)) fireSpecialWeapon();
+    if((state.beamClick || state.touchFire1 || state.gpFire1 || kbFire1 || autoPrimaryShouldFire) && !playerIncap && mech.fireCooldown<=0 && !mech.salvoTime) firePrimary();
+  } else if ((state.mouseDownL || state.touchFire1 || state.touchFire2 || state.touchFire3 || state.gpFire1 || state.gpFire2 || state.gpFire3 || kbFire1 || kbFire2 || kbFire3 || autoPrimaryShouldFire) && !playerIncap) {
+    if (mech.weapon === 1 && mech.fireCooldown <= 0 && (state.mouseDownL || state.touchFire1 || state.gpFire1 || kbFire1 || autoPrimaryShouldFire)) firePrimary();
+    else if (mech.weapon === 2 && mech.axeCooldown <= 0 && mech.axeSwingTime <= 0 && (state.mouseDownL || state.touchFire2 || state.gpFire2 || kbFire2)) triggerMeleeCombo();
+    else if (mech.weapon === 3 && mech.specialCooldown <= 0 && (state.mouseDownL || state.touchFire3 || state.gpFire3 || kbFire3)) fireSpecialWeapon();
   }
 
   state.beamClick=false;
@@ -6294,6 +6560,44 @@ function drawHud(frame) {
     const reach = 74 * ext;
     drawHeatRodWire(ctx, frame, ox, oy, oz, ox + Math.cos(ang) * reach, oy + Math.sin(ang) * reach, oz - 6, state.time, false);
   }
+  if (state.mode === 'hangar' && HANGAR_CATALOG[state.hangarIdx]?.id === 'dom' && state.hangarWeapon === 'scatter' && state.hangarAction === 'attack' && !state.hangarRigMode) {
+    const ang = state.hangarAngle;
+    const tDemo = Math.max(0, state.time - state.hangarAttackStart);
+    const pulse = 1.0 - (tDemo % 0.95) / 0.95; // crisp repeating burst over the 3s demo
+    const alpha = Math.pow(clamp(pulse, 0, 1), 1.35);
+    if (alpha > 0.04) {
+      const ox = MAP_CX + Math.cos(ang) * 7;
+      const oy = MAP_CY + Math.sin(ang) * 7;
+      const oz = 24.5;
+      const oScr = worldToScreen(ox, oy, oz, frame.camX, frame.camY, frame.zoom);
+      const coneLen = 82 * (0.55 + 0.45 * (1 - pulse));
+      const halfCone = (65 * Math.PI) / 180; // 130° cone
+      const steps = 10;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.beginPath();
+      ctx.moveTo(oScr.x, oScr.y);
+      for (let i = 0; i <= steps; i++) {
+        const a = ang - halfCone + (halfCone * 2 * i) / steps;
+        const p = worldToScreen(ox + Math.cos(a) * coneLen, oy + Math.sin(a) * coneLen, oz - 2, frame.camX, frame.camY, frame.zoom);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = `rgba(255, 244, 178, ${(alpha * 0.58).toFixed(3)})`;
+      ctx.fill();
+      // Bright chest emitter starburst
+      const coreR = (8 + 14 * alpha) * (state.zoom / 2.2);
+      const grad = ctx.createRadialGradient(oScr.x, oScr.y, 1, oScr.x, oScr.y, coreR);
+      grad.addColorStop(0, `rgba(255, 255, 255, ${(alpha * 0.98).toFixed(3)})`);
+      grad.addColorStop(0.45, `rgba(255, 232, 118, ${(alpha * 0.82).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(255, 210, 80, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(oScr.x, oScr.y, coreR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
   ctx.restore();
 
   if (state.mode !== 'playing') { ctx.restore(); return; }
@@ -6369,7 +6673,7 @@ function drawHud(frame) {
     const locked = !!state.lockedTarget;
     const boostRatio = mech.boost / mech.maxBoost;
     const misReady = 1.0 - clamp(mech.missileCooldown / Math.max(0.1, mech.missileMaxCd), 0, 1);
-    const autoAimUi = isTouchUiEnabled() || state.gamepadActive;
+    const autoAimUi = isSemiAutoAimEnabled();
     const rScale = autoAimUi ? 1.0 : (3.0 * Math.max(0.75, rawViewScale));
     const ringR = Math.round(26 * rScale);
     const crossScale = autoAimUi ? 1.0 : (1.75 * Math.max(0.75, rawViewScale));
@@ -6913,9 +7217,92 @@ function loadGamepadMap() {
   }
 }
 
+function isSemiAutoAimEnabled() {
+  return isTouchUiEnabled() || state.gamepadActive || state.aimMode === 'semi';
+}
+
+function syncAimModeUi() {
+  if (!btnAimMode) return;
+  if (isTouchUiEnabled()) {
+    btnAimMode.textContent = t('set.aim.mobile');
+    btnAimMode.classList.add('active');
+    btnAimMode.disabled = true;
+    btnAimMode.style.opacity = '0.75';
+  } else {
+    btnAimMode.disabled = false;
+    btnAimMode.style.opacity = '';
+    const isSemi = state.aimMode === 'semi';
+    btnAimMode.textContent = t(isSemi ? 'set.aim.semi' : 'set.aim.manual');
+    btnAimMode.classList.toggle('active', isSemi);
+  }
+}
+
+const KB_STORAGE_KEY = 'gundam_pixel_kb_map_v1';
+const KB_DEFAULT_MAP = {
+  fire1:    'KeyJ',
+  melee:    'KeyK',
+  sub:      'KeyU',
+  heavy:    'KeyI',
+  jump:     'Space',
+  dash:     'ShiftLeft',
+  reload:   'KeyR',
+  autoFire: 'KeyF',
+  zoom:     'KeyC',
+};
+
+function loadKbMap() {
+  try {
+    const raw = window.localStorage.getItem(KB_STORAGE_KEY);
+    if (!raw) return { ...KB_DEFAULT_MAP };
+    const parsed = JSON.parse(raw);
+    const out = { ...KB_DEFAULT_MAP };
+    for (const k of GP_ACTION_ORDER) {
+      if (typeof parsed[k] === 'string' && parsed[k].length > 0) out[k] = parsed[k];
+    }
+    return out;
+  } catch {
+    return { ...KB_DEFAULT_MAP };
+  }
+}
+
+function saveKbMap() {
+  try { window.localStorage.setItem(KB_STORAGE_KEY, JSON.stringify(kbMap)); } catch {}
+}
+
+function getKbKeyLabel(code) {
+  if (!code) return '---';
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code === 'Space') return 'SPACE';
+  if (code === 'ShiftLeft') return 'L-SHIFT';
+  if (code === 'ShiftRight') return 'R-SHIFT';
+  if (code === 'ControlLeft') return 'L-CTRL';
+  if (code === 'ControlRight') return 'R-CTRL';
+  if (code === 'AltLeft') return 'L-ALT';
+  if (code === 'AltRight') return 'R-ALT';
+  if (code === 'ArrowUp') return '↑';
+  if (code === 'ArrowDown') return '↓';
+  if (code === 'ArrowLeft') return '←';
+  if (code === 'ArrowRight') return '→';
+  return code.toUpperCase();
+}
+
 let gpMap = loadGamepadMap();
+let kbMap = loadKbMap();
 let _gpListeningAction = null;
+let _kbListeningAction = null;
 let _gpBindWaitRelease = false;
+
+if (btnAimMode) {
+  btnAimMode.addEventListener('click', () => {
+    if (isTouchUiEnabled()) return;
+    sfx.unlock();
+    state.aimMode = state.aimMode === 'semi' ? 'manual' : 'semi';
+    try { window.localStorage.setItem('gundam_pixel_aim_mode_v1', state.aimMode); } catch {}
+    sfx.playHitClank();
+    syncAimModeUi();
+  });
+}
 
 function saveGamepadMap() {
   try { window.localStorage.setItem(GP_STORAGE_KEY, JSON.stringify(gpMap)); } catch {}
@@ -6926,8 +7313,9 @@ function getGamepadBtnLabel(idx) {
 }
 
 function cancelGamepadBind() {
-  if (_gpListeningAction) {
+  if (_gpListeningAction || _kbListeningAction) {
     _gpListeningAction = null;
+    _kbListeningAction = null;
     _gpBindWaitRelease = false;
     renderGamepadBindUi();
   }
@@ -6935,9 +7323,12 @@ function cancelGamepadBind() {
 
 function resetGamepadMap() {
   gpMap = { ...GP_DEFAULT_MAP };
+  kbMap = { ...KB_DEFAULT_MAP };
   _gpListeningAction = null;
+  _kbListeningAction = null;
   _gpBindWaitRelease = false;
   saveGamepadMap();
+  saveKbMap();
   sfx.playHitClank();
   renderGamepadBindUi();
 }
@@ -6947,8 +7338,21 @@ function startListeningGamepadBind(actionKey) {
     cancelGamepadBind();
     return;
   }
+  _kbListeningAction = null;
   _gpListeningAction = actionKey;
   _gpBindWaitRelease = true; // Wait until all buttons (e.g., A used to select row) are released first!
+  sfx.playHitClank();
+  renderGamepadBindUi();
+}
+
+function startListeningKbBind(actionKey) {
+  if (_kbListeningAction === actionKey) {
+    cancelGamepadBind();
+    return;
+  }
+  _gpListeningAction = null;
+  _gpBindWaitRelease = false;
+  _kbListeningAction = actionKey;
   sfx.playHitClank();
   renderGamepadBindUi();
 }
@@ -6957,16 +7361,38 @@ function renderGamepadBindUi() {
   if (!gpBindGridEl) return;
   gpBindGridEl.innerHTML = '';
   for (const act of GP_ACTION_ORDER) {
-    const isList = _gpListeningAction === act;
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = `gp-bind-row${isList ? ' listening' : ''}`;
+    const isGpList = _gpListeningAction === act;
+    const isKbList = _kbListeningAction === act;
+    const row = document.createElement('div');
+    row.className = 'gp-bind-row';
     row.dataset.gpAct = act;
-    row.innerHTML = `<span>${t(`gp.act.${act}`)}</span><span class="gp-bind-key">${isList ? t('gp.listening') : getGamepadBtnLabel(gpMap[act])}</span>`;
-    row.addEventListener('click', () => {
+    const lbl = document.createElement('span');
+    lbl.textContent = t(`gp.act.${act}`);
+    const pills = document.createElement('div');
+    pills.className = 'gp-bind-pills';
+
+    const btnPad = document.createElement('button');
+    btnPad.type = 'button';
+    btnPad.className = `gp-bind-key${isGpList ? ' listening' : ''}`;
+    btnPad.textContent = isGpList ? t('gp.listening') : `🎮 ${getGamepadBtnLabel(gpMap[act])}`;
+    btnPad.addEventListener('click', () => {
       sfx.unlock();
       startListeningGamepadBind(act);
     });
+
+    const btnKb = document.createElement('button');
+    btnKb.type = 'button';
+    btnKb.className = `gp-bind-key kb${isKbList ? ' listening' : ''}`;
+    btnKb.textContent = isKbList ? t('gp.listening_kb') : `⌨ ${getKbKeyLabel(kbMap[act])}`;
+    btnKb.addEventListener('click', () => {
+      sfx.unlock();
+      startListeningKbBind(act);
+    });
+
+    pills.appendChild(btnPad);
+    pills.appendChild(btnKb);
+    row.appendChild(lbl);
+    row.appendChild(pills);
     gpBindGridEl.appendChild(row);
   }
 }
@@ -7367,50 +7793,51 @@ function drawInspection(draws, rig, id, x, y, angle) {
 
 
 const HANGAR_WEAPONS = {
-  ref_gm79: [{key:'spray',label:'光束噴槍＋盾'},{key:'rifle',label:'光束步槍＋盾'},{key:'melee',label:'光束劍'},{key:'bazooka',label:'聯邦火箭筒'}],
-  ref_rx78: [{key:'rifle',label:'光束步槍＋盾'},{key:'melee',label:'光束劍＋盾'},{key:'bazooka',label:'聯邦火箭筒'}],
-  guncannon: [{key:'rifle',label:'光束步槍'},{key:'melee',label:'格鬥揮拳'},{key:'bazooka',label:'240mm 雙肩加農砲'}],
+  ref_gm79: [{key:'spray',labelKey:'hw.spray'},{key:'rifle',labelKey:'hw.rifle_shield'},{key:'melee',labelKey:'hw.saber'},{key:'bazooka',labelKey:'hw.efsf_bazooka'}],
+  ref_rx78: [{key:'rifle',labelKey:'hw.rifle_shield'},{key:'melee',labelKey:'hw.saber_shield'},{key:'bazooka',labelKey:'hw.efsf_bazooka'}],
+  guncannon: [{key:'rifle',labelKey:'hw.beam_rifle'},{key:'melee',labelKey:'hw.fist'},{key:'bazooka',labelKey:'hw.guncannon_240'}],
   zaku: [
-    { key: 'rifle',   label: '120mm 機槍' },
-    { key: 'melee',   label: '電熱斧' },
-    { key: 'bazooka', label: '280mm 巴祖卡' },
-    { key: 'asr',     label: 'ASR-78 對艦步槍' },
+    { key: 'rifle',   labelKey: 'hw.zaku_mg' },
+    { key: 'melee',   labelKey: 'hw.heat_hawk' },
+    { key: 'bazooka', labelKey: 'hw.zaku_bazooka' },
+    { key: 'asr',     labelKey: 'hw.asr' },
   ],
   gouf: [
-    { key: 'gatling', label: '75mm 格林機砲' },
-    { key: 'melee',   label: '電熱軍刀' },
-    { key: 'whip',    label: '電熱鞭' },
+    { key: 'gatling', labelKey: 'hw.gatling' },
+    { key: 'melee',   labelKey: 'hw.heat_sword' },
+    { key: 'whip',    labelKey: 'hw.whip' },
   ],
   dom: [
-    { key: 'rifle',   label: '巨人火箭筒' },
-    { key: 'melee',   label: '電熱軍刀' },
+    { key: 'rifle',   labelKey: 'hw.giant_bazooka' },
+    { key: 'melee',   labelKey: 'hw.heat_sword' },
+    { key: 'scatter', labelKey: 'hw.scatter_beam' },
   ],
   kampfer: [
-    { key: 'rifle',   label: '霰彈槍' },
-    { key: 'melee',   label: '光束軍刀' },
-    { key: 'bazooka', label: '雙管火箭筒' },
-    { key: 'asr',     label: '鐵拳榴彈砲' },
+    { key: 'rifle',   labelKey: 'hw.shotgun' },
+    { key: 'melee',   labelKey: 'hw.saber' },
+    { key: 'bazooka', labelKey: 'hw.twin_bazooka' },
+    { key: 'asr',     labelKey: 'hw.sturm_faust' },
   ],
   gm: [
-    { key: 'rifle',    label: '100mm 機槍＋盾' },
-    { key: 'melee',    label: '光束軍刀＋盾' },
-    { key: 'bazooka',  label: '聯邦火箭筒' },
-    { key: 'asr',      label: '180mm 加農砲' },
-    { key: 'launcher', label: '6管飛彈發射器' },
+    { key: 'rifle',    labelKey: 'hw.gm_mg' },
+    { key: 'melee',    labelKey: 'hw.saber' },
+    { key: 'bazooka',  labelKey: 'hw.efsf_bazooka' },
+    { key: 'asr',      labelKey: 'hw.cannon_180' },
+    { key: 'launcher', labelKey: 'hw.launcher_6' },
   ],
   gundam: [
-    { key: 'rifle',    label: '100mm 機槍＋08盾' },
-    { key: 'melee',    label: '光束軍刀＋08盾' },
-    { key: 'bazooka',  label: '聯邦火箭筒' },
-    { key: 'asr',      label: '180mm 加農砲' },
-    { key: 'launcher', label: '6管飛彈發射器' },
+    { key: 'rifle',    labelKey: 'hw.gm_mg' },
+    { key: 'melee',    labelKey: 'hw.saber' },
+    { key: 'bazooka',  labelKey: 'hw.efsf_bazooka' },
+    { key: 'asr',      labelKey: 'hw.cannon_180' },
+    { key: 'launcher', labelKey: 'hw.launcher_6' },
   ],
 };
 
 HANGAR_WEAPONS.char=HANGAR_WEAPONS.zaku;
 
 function previewMotion(id, x, y, angle) {
-  const time = state.time;
+  const time = state.hangarAction === 'attack' ? Math.max(0, state.time - state.hangarAttackStart) : state.time;
   const w = state.hangarWeapon;
   const a = state.hangarAction;
   const input = { time, x, y, legYaw: angle };
