@@ -27,7 +27,7 @@ import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './port
 import { loadScultaGlb } from './glb_loader.js';
 import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.5.2';
 import { SoundEngine } from './audio.js?v=1.6';
-import { t, getLang, setLang } from './i18n.js?v=1.6';
+import { t, getLang, setLang } from './i18n.js?v=1.6.1';
 
 window.__bootAlive = true;
 (function () {
@@ -391,6 +391,8 @@ const btnMute = document.getElementById('btn-mute');
 const btnFullscreen = document.getElementById('btn-fullscreen');
 const btnTouchMode = document.getElementById('btn-touch-mode');
 const btnAimMode = document.getElementById('btn-aim-mode');
+const rowPcMouseStyle = document.getElementById('row-pc-mouse-style');
+const btnPcMouseStyle = document.getElementById('btn-pc-mouse-style');
 
 const touchControlsEl = document.getElementById('touch-controls');
 const touchJoyZone = document.getElementById('touch-joy-zone');
@@ -1069,6 +1071,9 @@ const state = {
   })(),
   isTouchDevice: ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || Boolean(window.matchMedia?.('(pointer: coarse)').matches),
   aimMode: (() => { try { return window.localStorage.getItem('gundam_pixel_aim_mode_v1') === 'semi' ? 'semi' : 'manual'; } catch { return 'manual'; } })(),
+  pcMouseStyle: (() => { try { return window.localStorage.getItem('gundam_pixel_pc_mouse_style_v1') === 'action' ? 'action' : 'hybrid'; } catch { return 'hybrid'; } })(),
+  quickReturnWeapon: null,
+  quickReturnTimer: 0,
   touchMoveX: 0,
   touchMoveY: 0,
   touchFire1: false,
@@ -3115,28 +3120,83 @@ window.addEventListener('keydown', (e) => {
   if (code === 'Space' || code === kbMap.jump) e.preventDefault();
 
   if (code === 'Digit1' || code === 'Numpad1') {
+    state.quickReturnWeapon = null; state.quickReturnTimer = 0;
     mech.weapon = 1; sfx.playHitClank();
   } else if (code === 'Digit2' || code === 'Numpad2') {
-    mech.weapon = 2; sfx.playHitClank();
+    if (!isPcActionMouseMode()) {
+      state.quickReturnWeapon = null; state.quickReturnTimer = 0;
+      mech.weapon = 2; sfx.playHitClank();
+    }
   } else if (code === 'Digit3' || code === 'Numpad3') {
-    const unit = getActiveUnit();
-    if (state.unitId === 'gouf') {
-      firePlayerHeatRod();
-    } else if (unit.builtin3) {
-      if (mech.specialAmmo > 0 && mech.twinBazReloadTimer <= 0) {
+    if (!isPcActionMouseMode()) {
+      state.quickReturnWeapon = null; state.quickReturnTimer = 0;
+      const unit = getActiveUnit();
+      if (state.unitId === 'gouf') {
+        firePlayerHeatRod();
+      } else if (unit.builtin3) {
+        if (mech.specialAmmo > 0 && mech.twinBazReloadTimer <= 0) {
+          mech.weapon = 3; sfx.playHitClank();
+        } else {
+          state.waveBannerTimer = 1.1;
+          state.waveBannerText = `${t(unit.builtin3.labelKey)} CD ${mech.twinBazReloadTimer.toFixed(1)}s`;
+        }
+      } else if (!unit.hasSpecialWeapons) {
+        state.waveBannerTimer = 1.4;
+        state.waveBannerText = t('banner.no_spec_gouf');
+      } else if (mech.specialWeapon && mech.specialAmmo > 0) {
         mech.weapon = 3; sfx.playHitClank();
       } else {
-        state.waveBannerTimer = 1.1;
-        state.waveBannerText = `${t(unit.builtin3.labelKey)} CD ${mech.twinBazReloadTimer.toFixed(1)}s`;
+        state.waveBannerTimer = 1.3;
+        state.waveBannerText = t('banner.no_spec_yet');
       }
-    } else if (!unit.hasSpecialWeapons) {
-      state.waveBannerTimer = 1.4;
-      state.waveBannerText = t('banner.no_spec_gouf');
-    } else if (mech.specialWeapon && mech.specialAmmo > 0) {
-      mech.weapon = 3; sfx.playHitClank();
-    } else {
-      state.waveBannerTimer = 1.3;
-      state.waveBannerText = t('banner.no_spec_yet');
+    }
+  } else if (code === 'KeyQ' && isPcActionMouseMode()) {
+    // Scheme 1 (Action): Q = Instant Sub-Weapon!
+    if (mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
+      const u = getActiveUnit();
+      if (u.vulcan || u.tripleGunSub) triggerAutoSubBurst();
+      else if (u.scatterBeamSub) fireScatteringBeam();
+      else if (u.sturmFaustSub) fireSturmFaust();
+      else fireMissilePods();
+    }
+  } else if (code === 'KeyQ' && isPcHybridMouseMode()) {
+    // Scheme 2 (Hybrid Default): Q = Instant Quick Melee (auto-returns to previous weapon after swing!)
+    state.lastSkill23Time = state.time;
+    if (mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
+      if (mech.weapon !== 2 && state.quickReturnWeapon === null) state.quickReturnWeapon = mech.weapon;
+      mech.weapon = 2;
+      triggerMeleeCombo();
+      if (state.quickReturnWeapon !== null) state.quickReturnTimer = 0.52;
+    }
+  } else if (code === 'KeyE' && (isPcActionMouseMode() || isPcHybridMouseMode())) {
+    // Both PC Manual Schemes: E = Instant Quick Weapon 3 (auto-returns to previous weapon!)
+    state.lastSkill23Time = state.time;
+    if (mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
+      const unit = getActiveUnit();
+      if (state.unitId === 'gouf') {
+        firePlayerHeatRod();
+      } else if (unit.builtin3) {
+        if (mech.specialAmmo > 0 && mech.twinBazReloadTimer <= 0) {
+          if (mech.weapon !== 3 && state.quickReturnWeapon === null) state.quickReturnWeapon = isPcActionMouseMode() ? 1 : mech.weapon;
+          mech.weapon = 3;
+          fireSpecialWeapon();
+          if (state.quickReturnWeapon !== null) state.quickReturnTimer = 0.45;
+        } else {
+          state.waveBannerTimer = 1.1;
+          state.waveBannerText = `${t(unit.builtin3.labelKey)} CD ${mech.twinBazReloadTimer.toFixed(1)}s`;
+        }
+      } else if (!unit.hasSpecialWeapons) {
+        state.waveBannerTimer = 1.4;
+        state.waveBannerText = t('banner.no_spec_gouf');
+      } else if (mech.specialWeapon && mech.specialAmmo > 0) {
+        if (mech.weapon !== 3 && state.quickReturnWeapon === null) state.quickReturnWeapon = isPcActionMouseMode() ? 1 : mech.weapon;
+        mech.weapon = 3;
+        fireSpecialWeapon();
+        if (state.quickReturnWeapon !== null) state.quickReturnTimer = 0.45;
+      } else {
+        state.waveBannerTimer = 1.3;
+        state.waveBannerText = t('banner.no_spec_yet');
+      }
     }
   } else if (code === kbMap.fire1) {
     mech.weapon = 1;
@@ -3193,7 +3253,8 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => state.keys.delete(e.code));
 
 window.addEventListener('wheel', () => {
-  if (state.paused || state.mode !== 'playing') return;
+  if (state.paused || state.mode !== 'playing' || isPcActionMouseMode()) return;
+  state.quickReturnWeapon = null; state.quickReturnTimer = 0;
   const has3 = mech.specialWeapon && mech.specialAmmo > 0;
   if (mech.weapon === 1) mech.weapon = 2;
   else if (mech.weapon === 2) mech.weapon = has3 ? 3 : 1;
@@ -3238,22 +3299,38 @@ glCanvas.addEventListener('touchend', () => { _hangarTouchX = null; }, { passive
 glCanvas.addEventListener('mousedown', (e) => {
   if (state.mode !== 'playing' || state.paused || state.countdownTimer > 0) return;
   sfx.unlock();
+  const actionMouse = isPcActionMouseMode();
   if (e.button === 0) {
     state.mouseDownL = true;
     if (mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
-      if (mech.weapon===1 && getActiveUnit().beam) state.beamClick=true;
-      else if (mech.weapon === 2) triggerMeleeCombo();
-      else if (mech.weapon === 3) fireSpecialWeapon();
+      if (actionMouse) {
+        state.quickReturnWeapon = null; state.quickReturnTimer = 0;
+        mech.weapon = 1;
+        if (getActiveUnit().beam) state.beamClick = true;
+      } else {
+        if (mech.weapon===1 && getActiveUnit().beam) state.beamClick=true;
+        else if (mech.weapon === 2) triggerMeleeCombo();
+        else if (mech.weapon === 3) fireSpecialWeapon();
+      }
     }
   }
   if (e.button === 2) {
     state.mouseDownR = true;
     if (mech.hitstunTimer <= 0 && mech.paralysisTimer <= 0) {
-      const u = getActiveUnit();
-      if (u.vulcan || u.tripleGunSub) triggerAutoSubBurst();
-      else if (u.scatterBeamSub) fireScatteringBeam();
-      else if (u.sturmFaustSub) fireSturmFaust();
-      else fireMissilePods();
+      if (actionMouse) {
+        // Scheme 1 (Action): RMB = Instant Melee Combo!
+        state.lastSkill23Time = state.time;
+        if (mech.weapon !== 2) state.quickReturnWeapon = 1;
+        mech.weapon = 2;
+        triggerMeleeCombo();
+        state.quickReturnTimer = 0.52;
+      } else {
+        const u = getActiveUnit();
+        if (u.vulcan || u.tripleGunSub) triggerAutoSubBurst();
+        else if (u.scatterBeamSub) fireScatteringBeam();
+        else if (u.sturmFaustSub) fireSturmFaust();
+        else fireMissilePods();
+      }
     }
   }
 });
@@ -4782,6 +4859,24 @@ function update(dt) {
   const kbFire3 = state.keys.has(kbMap.heavy);
   if (kbFire2 || kbFire3) state.lastSkill23Time = state.time;
   if (mech.axeSwingTime > 0) state.lastSkill23Time = state.time;
+  // Auto-return to previous weapon after Quick Q/E or Action-mode RMB slash completes!
+  if (state.quickReturnWeapon !== null) {
+    if (mech.axeSwingTime > 0) {
+      state.quickReturnTimer = Math.max(state.quickReturnTimer, 0.14);
+    } else {
+      state.quickReturnTimer -= dt;
+      if (state.quickReturnTimer <= 0) {
+        mech.weapon = state.quickReturnWeapon;
+        state.quickReturnWeapon = null;
+        state.quickReturnTimer = 0;
+      }
+    }
+  }
+  if (isPcActionMouseMode() && state.mouseDownL && mech.axeSwingTime <= 0 && mech.weapon !== 1) {
+    mech.weapon = 1;
+    state.quickReturnWeapon = null;
+    state.quickReturnTimer = 0;
+  }
   if (state.autoFireMg && mech.weapon !== 1 && !state.touchFire2 && !state.touchFire3 && !state.gpFire2 && !state.gpFire3 && !kbFire2 && !kbFire3 && mech.axeSwingTime <= 0 && (state.time - state.lastSkill23Time) >= 0.5) {
     mech.weapon = 1;
   }
@@ -7028,13 +7123,19 @@ function drawHud(frame) {
   const slotY = by + 10;
 
   // [1] Primary MG / Gatling
+  const actMouseHud = isPcActionMouseMode();
+  const hybMouseHud = isPcHybridMouseMode();
+  const k1Tag = actMouseHud ? '[LMB]' : '[1]';
+  const k2Tag = actMouseHud ? '[RMB]' : (hybMouseHud ? '[2/Q]' : '[2]');
+  const k3Tag = actMouseHud ? '[E]' : (hybMouseHud ? '[3/E]' : '[3]');
+  const k4Tag = actMouseHud ? '[Q]' : '[RMB]';
   const s1X = slotsX;
   const act1 = mech.weapon === 1;
   const auto1 = state.autoFireMg;
   drawPixelBox(ctx, s1X, slotY, slotW, slotH, auto1 ? '#1e281e' : (act1 ? '#1a232e' : '#0f141b'), auto1 ? '#ffd56b' : (act1 ? '#ffffff' : '#4a5868'), '#0a0e14');
   ctx.fillStyle = auto1 ? '#ffe082' : (act1 ? '#ffffff' : '#8a98a8');
   ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
-  ctx.fillText(`[1] ${wl.rifle}`, s1X + 9, slotY + 20);
+  ctx.fillText(`${k1Tag} ${wl.rifle}`, s1X + 9, slotY + 20);
   if (auto1) {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffd56b';
@@ -7060,7 +7161,7 @@ function drawHud(frame) {
   drawPixelBox(ctx, s2X, slotY, slotW, slotH, act2 ? '#1a232e' : '#0f141b', act2 ? '#ffffff' : '#4a5868', '#0a0e14');
   ctx.fillStyle = act2 ? '#ffffff' : '#8a98a8';
   ctx.font = '900 11px Consolas, monospace';
-  ctx.fillText(mech.axeSwingTime > 0 ? `[2] COMBO ${mech.axeComboStep + 1}/3` : '[2] MELEE', s2X + 9, slotY + 20);
+  ctx.fillText(mech.axeSwingTime > 0 ? `${k2Tag} COMBO ${mech.axeComboStep + 1}/3` : `${k2Tag} MELEE`, s2X + 9, slotY + 20);
   ctx.fillStyle = act2 ? '#ffffff' : '#cbd5e1';
   ctx.font = '900 13px "Microsoft JhengHei", monospace';
   ctx.fillText(wl.melee, s2X + 9, slotY + 44);
@@ -7079,7 +7180,7 @@ function drawHud(frame) {
     drawPixelBox(ctx, s3X, slotY, slotW, slotH, whipReady ? '#18202a' : '#0f141b', whipReady ? '#dce4ee' : '#4a5868', '#0a0e14');
     ctx.fillStyle = whipReady ? '#ffffff' : '#8a98a8';
     ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
-    ctx.fillText(`[3] ${t('wpn.whip')}`, s3X + 9, slotY + 20);
+    ctx.fillText(`${k3Tag} ${t('wpn.whip')}`, s3X + 9, slotY + 20);
     ctx.fillStyle = whipReady ? '#ffffff' : '#aeb8c4';
     ctx.font = '900 14px Consolas, monospace';
     ctx.fillText(whipReady ? 'READY' : `CD ${mech.whipCooldown.toFixed(1)}s`, s3X + 9, slotY + 44);
@@ -7098,7 +7199,7 @@ function drawHud(frame) {
     );
     ctx.fillStyle = (act3 || bazReady) ? '#ffffff' : '#8a98a8';
     ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
-    ctx.fillText(`[3] ${t(b3.labelKey)}`, s3X + 9, slotY + 20);
+    ctx.fillText(`${k3Tag} ${t(b3.labelKey)}`, s3X + 9, slotY + 20);
     ctx.fillStyle = bazReady ? '#ffffff' : '#aeb8c4';
     ctx.font = '900 14px Consolas, monospace';
     const ammoTxt = b3.twin ? `2×${mech.specialAmmo} / ${mech.specialMaxAmmo * 2}` : `${mech.specialAmmo}/${mech.specialMaxAmmo}`;
@@ -7116,7 +7217,7 @@ function drawHud(frame) {
       ? getLocalizedHeavy(state.faction, 'A').short
       : getLocalizedHeavy(state.faction, 'B').short;
     ctx.fillText(
-      hasSpec ? `[3] ${specShort}` : (unit.hasSpecialWeapons ? t('hud.slot3_empty') : t('hud.slot3_gouf')),
+      hasSpec ? `${k3Tag} ${specShort}` : (unit.hasSpecialWeapons ? t('hud.slot3_empty') : t('hud.slot3_gouf')),
       s3X + 9, slotY + 20
     );
     if (hasSpec) {
@@ -7144,11 +7245,11 @@ function drawHud(frame) {
   drawPixelBox(ctx, s4X, slotY, slotW, slotH, burstActive ? '#2a2210' : (misReady ? '#18202a' : '#0f141b'), burstActive ? '#ffd54f' : (misReady ? '#dce4ee' : '#4a5868'), '#0a0e14');
   ctx.fillStyle = burstActive ? '#ffe082' : (misReady ? '#ffffff' : '#8a98a8');
   ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
-  const rmbLabel = unit.vulcan ? `[RMB] ${t('wpn.vulcan')}`
-    : unit.tripleGunSub ? `[RMB] ${t('wpn.triple_35mm')}`
-    : unit.scatterBeamSub ? `[RMB] ${t('wpn.scatter_beam')}`
-    : unit.sturmFaustSub ? `[RMB] ${t('wpn.sturm_faust')}×2`
-    : `[RMB] MSL×${mech.missileCount}`;
+  const rmbLabel = unit.vulcan ? `${k4Tag} ${t('wpn.vulcan')}`
+    : unit.tripleGunSub ? `${k4Tag} ${t('wpn.triple_35mm')}`
+    : unit.scatterBeamSub ? `${k4Tag} ${t('wpn.scatter_beam')}`
+    : unit.sturmFaustSub ? `${k4Tag} ${t('wpn.sturm_faust')}×2`
+    : `${k4Tag} MSL×${mech.missileCount}`;
   ctx.fillText(rmbLabel, s4X + 9, slotY + 20);
   ctx.fillStyle = burstActive ? '#ffe082' : (misReady ? '#ffffff' : '#aeb8c4');
   ctx.font = '900 14px Consolas, monospace';
@@ -7221,9 +7322,18 @@ function isSemiAutoAimEnabled() {
   return isTouchUiEnabled() || state.gamepadActive || state.aimMode === 'semi';
 }
 
+function isPcActionMouseMode() {
+  return !isTouchUiEnabled() && state.aimMode === 'manual' && state.pcMouseStyle === 'action';
+}
+
+function isPcHybridMouseMode() {
+  return !isTouchUiEnabled() && state.aimMode === 'manual' && state.pcMouseStyle !== 'action';
+}
+
 function syncAimModeUi() {
   if (!btnAimMode) return;
-  if (isTouchUiEnabled()) {
+  const isTouch = isTouchUiEnabled();
+  if (isTouch) {
     btnAimMode.textContent = t('set.aim.mobile');
     btnAimMode.classList.add('active');
     btnAimMode.disabled = true;
@@ -7234,6 +7344,14 @@ function syncAimModeUi() {
     const isSemi = state.aimMode === 'semi';
     btnAimMode.textContent = t(isSemi ? 'set.aim.semi' : 'set.aim.manual');
     btnAimMode.classList.toggle('active', isSemi);
+  }
+  // PC-only sub-option: only shown when on PC + Manual (Mouse) Aim Mode!
+  const showMouseSub = !isTouch && state.aimMode === 'manual';
+  if (rowPcMouseStyle) rowPcMouseStyle.style.display = showMouseSub ? 'flex' : 'none';
+  if (btnPcMouseStyle) {
+    const isAction = state.pcMouseStyle === 'action';
+    btnPcMouseStyle.textContent = t(isAction ? 'set.mouse_style.action' : 'set.mouse_style.hybrid');
+    btnPcMouseStyle.classList.toggle('active', isAction);
   }
 }
 
@@ -7299,6 +7417,16 @@ if (btnAimMode) {
     sfx.unlock();
     state.aimMode = state.aimMode === 'semi' ? 'manual' : 'semi';
     try { window.localStorage.setItem('gundam_pixel_aim_mode_v1', state.aimMode); } catch {}
+    sfx.playHitClank();
+    syncAimModeUi();
+  });
+}
+if (btnPcMouseStyle) {
+  btnPcMouseStyle.addEventListener('click', () => {
+    if (isTouchUiEnabled() || state.aimMode !== 'manual') return;
+    sfx.unlock();
+    state.pcMouseStyle = state.pcMouseStyle === 'action' ? 'hybrid' : 'action';
+    try { window.localStorage.setItem('gundam_pixel_pc_mouse_style_v1', state.pcMouseStyle); } catch {}
     sfx.playHitClank();
     syncAimModeUi();
   });
