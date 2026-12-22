@@ -1364,6 +1364,7 @@
 
     /* ================= MOBILE / TABLET RESPONSIVE & TOUCH CONTROLS ================= */
     #touch-controls {
+      --touch-action-edge: max(clamp(20px, 4.8vw, 44px), calc(env(safe-area-inset-right) * 0.5 + 9px));
       position: fixed;
       inset: 0;
       z-index: 26;
@@ -1429,7 +1430,7 @@
     #touch-btn-pause {
       position: fixed;
       top: max(8px, env(safe-area-inset-top));
-      right: max(8px, env(safe-area-inset-right));
+      right: var(--touch-action-edge);
       width: clamp(32px, 8.5vmin, 42px);
       height: clamp(32px, 8.5vmin, 42px);
       border-radius: 50%;
@@ -1454,10 +1455,9 @@
       transform: scale(0.94);
     }
     #touch-action-pad {
-      --pad-edge: max(9px, calc(env(safe-area-inset-right) * 0.5));
       position: fixed;
-      right: var(--pad-edge);
-      bottom: calc(var(--touch-hud-height, 0px) + max(var(--pad-edge), env(safe-area-inset-bottom)));
+      right: var(--touch-action-edge);
+      bottom: calc(max(var(--touch-rail-height, 0px), env(safe-area-inset-bottom)) + var(--touch-action-edge));
       display: flex;
       flex-direction: column;
       align-items: flex-end;
@@ -2751,7 +2751,7 @@
         <button id="btn-open-hangar" class="title-menu-item" data-i18n="menu.hangar">機體展示庫</button>
       </div>
     </div>
-    <div id="title-version-stamp">V1.8.9 · 2026-12-22</div>
+    <div id="title-version-stamp">V1.8.10 · 2026-12-22</div>
   </div>
 
   <!-- 2.0 MAP / THEATER SELECT OVERLAY (Clean Map Names Only) -->
@@ -3020,6 +3020,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=1.8.9"></script>
+  <script type="module" src="./src/game.js?v=1.8.10"></script>
 </body>
 </html>

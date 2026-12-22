@@ -610,6 +610,8 @@ let cockpitHeight = 96;
 let desktopCoreWidth = 672;
 let touchCoreWidth = 460;
 const COCKPIT_ASPECT = 304 / 2200;
+// The horizontal rail at each screen edge occupies the bottom 80 art pixels.
+const COCKPIT_RAIL_ASPECT = 80 / 2200;
 let safeInsetLeft = 0;
 let safeInsetRight = 0;
 let _stateRef = null;
@@ -700,6 +702,7 @@ function resizeViewports() {
   cockpitCanvas.style.width = `${cockpitWidth}px`;
   cockpitCanvas.style.height = `${cockpitHeight}px`;
   document.documentElement.style.setProperty('--touch-hud-height', `${Math.ceil(touchCoreWidth * COCKPIT_ASPECT)}px`);
+  document.documentElement.style.setProperty('--touch-rail-height', `${Math.ceil(touchCoreWidth * COCKPIT_RAIL_ASPECT)}px`);
   scheduleFitOverlays();
 }
 
