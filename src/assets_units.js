@@ -685,3 +685,44 @@ export function buildWreckedApcMesh() {
   }
   return g.bake(scale);
 }
+
+// 11. Space Drifting Asteroid Rock (destructible cover in A Baoa Qu Zero-G battlefield!)
+export function buildSpaceAsteroidMesh(variant = 0) {
+  const scale = variant === 1 ? 1.05 : (variant === 2 ? 0.78 : 0.92);
+  const g = new VoxelGrid();
+  const baseCol = variant === 1 ? '#5e626c' : (variant === 2 ? '#6b655c' : '#565b66');
+  const darkCol = variant === 1 ? '#3d414a' : '#3a3e46';
+  const r = 10;
+  for (let z = -r; z <= r; z++) {
+    for (let y = -r; y <= r; y++) {
+      for (let x = -r; x <= r; x++) {
+        const ax = x * (variant === 1 ? 0.88 : 1.02);
+        const ay = y * (variant === 2 ? 0.90 : 1.08);
+        const az = z * 1.15;
+        const n = Math.sin(x * 0.55 + variant * 2.1) * Math.cos(y * 0.48 - variant) + Math.sin(z * 0.62 + x * 0.35) * 0.5;
+        const d = Math.sqrt(ax * ax + ay * ay + az * az) + n * 1.65;
+        if (d <= 8.6) {
+          // Carve small impact craters for authentic space rock texture
+          const c1 = Math.hypot(x - 4, y - 3, z - 4);
+          const c2 = Math.hypot(x + 5, y + 2, z - 1);
+          if (c1 < 3.1 || c2 < 2.7) continue;
+          const col = (c1 < 3.8 || c2 < 3.4 || n < -0.55) ? darkCol : baseCol;
+          g.set(x, y, z + 10, col, MAT.CONCRETE);
+        }
+      }
+    }
+  }
+  return g.bake(scale);
+}
+
+// 12. Space Warship Hull Girder Wreckage (destructible metallic debris in A Baoa Qu!)
+export function buildSpaceDebrisMesh() {
+  const scale = 0.86;
+  const g = new VoxelGrid();
+  g.angledBox(0, 0, 10, 12, 5, 2, 0.18, -0.22, 0.14, '#546175', MAT.METAL_SPEC);
+  g.angledBox(-4, 2, 12, 4, 11, 2, -0.15, 0.25, 0.35, '#3b424d', MAT.RUST);
+  g.box(-10, -2, 8, 10, 2, 10, '#727a88', MAT.METAL_SPEC, 0.08);
+  g.box(-3, -6, 9, 3, 6, 11, '#282d35', MAT.METAL_SPEC);
+  g.box(6, -1, 10, 8, 1, 12, '#ff8e38', MAT.EMISSIVE_AMBER); // glowing broken conduit spark!
+  return g.bake(scale);
+}

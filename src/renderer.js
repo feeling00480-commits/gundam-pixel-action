@@ -79,6 +79,7 @@ vec4 projectOblique(vec3 wpos, vec2 cam, float zoom, vec2 res) {
 // ======================== 1. GROUND & FLOODED PUDDLES SHADER ========================
 const GROUND_VS = /* glsl */ `#version 300 es
 precision highp float;
+precision highp int;
 ${COMMON_GLSL}
 
 layout(location = 0) in vec2 aPos; // 0..WORLD_W, 0..WORLD_H
@@ -86,27 +87,45 @@ layout(location = 0) in vec2 aPos; // 0..WORLD_W, 0..WORLD_H
 uniform vec2 uCam;
 uniform float uZoom;
 uniform vec2 uRes;
+uniform int uSpaceMode;
+uniform int uSpaceFlip;
 
 out vec2 vWorldXY;
 out vec2 vUv;
+out vec2 vScreenUv;
 
 void main() {
-  vWorldXY = aPos;
   vUv = aPos / vec2(${WORLD_W.toFixed(1)}, ${WORLD_H.toFixed(1)});
-  gl_Position = projectOblique(vec3(aPos.x, aPos.y, 0.0), uCam, uZoom, uRes);
+  if (uSpaceMode == 1) {
+    vec2 ndc = vUv * 2.0 - 1.0;
+    vScreenUv = vUv;
+    float sx = ndc.x * (uRes.x * 0.5);
+    float sy = ndc.y * (uRes.y * 0.5);
+    vWorldXY = vec2(uCam.x + sx / max(0.25, uZoom), uCam.y - sy / (max(0.25, uZoom) * SIN_E));
+    gl_Position = vec4(ndc, 0.996, 1.0);
+  } else {
+    vWorldXY = aPos;
+    vScreenUv = vUv;
+    gl_Position = projectOblique(vec3(aPos.x, aPos.y, 0.0), uCam, uZoom, uRes);
+  }
 }
 `;
 
 const GROUND_FS = /* glsl */ `#version 300 es
 precision highp float;
+precision highp int;
 ${COMMON_GLSL}
 
 in vec2 vWorldXY;
 in vec2 vUv;
+in vec2 vScreenUv;
 
 uniform sampler2D uMapAlbedo;  // RGB albedo, A = concrete wear / height hint
 uniform sampler2D uMapMasks;   // R = waterMask, G = grassMask, B = waterEdgeFoam, A = roadMask
 uniform float uTime;
+uniform vec2 uCam;
+uniform int uSpaceMode;
+uniform int uSpaceFlip;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform vec3 uAmbColor;
@@ -132,12 +151,102 @@ layout(location = 1) out vec4 fragGbuf;
 
 void main() {
   vec2 wxy = floor(vWorldXY);
+  float bayer = bayer4x4(gl_FragCoord.xy);
+
+  // ============ DEEP SPACE A BAOA QU FORTRESS & STARFIELD BACKDROP ============
+  if (uSpaceMode == 1) {
+    vec2 px = floor(gl_FragCoord.xy);
+    // 1. Deep cosmos obsidian-indigo gradient + distant A Baoa Qu amber/violet nebula bands
+    float ny = vScreenUv.y;
+    vec3 col = mix(vec3(0.022, 0.032, 0.068), vec3(0.048, 0.056, 0.115), clamp(ny * 1.15 + (bayer - 0.5) * 0.08, 0.0, 1.0));
+    vec2 np = px * 0.0085 + uCam * 0.00055;
+    float neb1 = sin(np.x * 1.6 + cos(np.y * 1.9 + 0.6)) * 0.5 + 0.5;
+    float neb2 = sin(np.x * 3.1 - np.y * 2.4 + 2.1) * 0.5 + 0.5;
+    float neb = clamp(neb1 * 0.62 + neb2 * 0.38, 0.0, 1.0);
+    float nebStep = step(bayer * 0.55 + 0.34, neb);
+    vec3 nebTint = mix(vec3(0.07, 0.10, 0.20), vec3(0.16, 0.09, 0.14), smoothstep(0.3, 0.85, vScreenUv.x));
+    col = mix(col, nebTint, nebStep * 0.52);
+
+    // 2. Distant A Baoa Qu Asteroid Fortress silhouette (mirrored by faction: top for E.F.S.F., bottom for ZEON!)
+    vec2 fUv = vScreenUv + (uCam - vec2(768.0, 768.0)) * vec2(-0.000045, 0.000045);
+    if (uSpaceFlip == 1) fUv.y = 1.0 - fUv.y;
+    vec2 fRel = (fUv - vec2(0.76, 0.82)) / vec2(0.28, 0.18);
+    float fAng = atan(fRel.y, fRel.x);
+    float fJag = 0.86 + 0.14 * sin(fAng * 5.0 + 1.2) + 0.08 * cos(fAng * 11.0 - 0.5);
+    float fDist = length(fRel) / fJag;
+    if (fDist < 1.0) {
+      float fShade = step(bayer * 0.45 + 0.25, 0.45 - fRel.x * 0.35 + fRel.y * 0.25);
+      col = mix(vec3(0.045, 0.052, 0.080), vec3(0.105, 0.102, 0.132), fShade);
+      // Soft calm A Baoa Qu fortress bunker lights (gentle eye-friendly glow, no harsh strobe!)
+      vec2 fCell = floor(px * 0.35);
+      float fHash = fract(sin(dot(fCell, vec2(127.1, 311.7))) * 43758.5453);
+      if (fHash > 0.988) {
+        float blink = 0.82 + 0.18 * sin(uTime * 1.3 + fHash * 90.0);
+        col = mix(col, vec3(0.68, 0.56, 0.34) * blink, 0.65);
+      } else if (fHash > 0.984 && sin(uTime * 1.9 + fHash * 140.0) > 0.94) {
+        col = mix(col, vec3(0.72, 0.38, 0.52), 0.45);
+      }
+    } else if (fDist < 1.18) {
+      // Subtle rim glow behind A Baoa Qu
+      float rim = (1.18 - fDist) / 0.18;
+      col += vec3(0.07, 0.05, 0.04) * step(bayer, rim * 0.55);
+    }
+
+    // 3. 3-Layer Parallax Pixel Starfield (soft, eye-friendly slow breathing twinkle!)
+    for (int L = 0; L < 3; L++) {
+      float par = (L == 0) ? 0.06 : ((L == 1) ? 0.14 : 0.26);
+      vec2 sp = floor(px + uCam * vec2(par, -par * SIN_E));
+      float h = fract(sin(dot(sp, vec2(12.9898 + float(L) * 19.1, 78.233 + float(L) * 31.7))) * 43758.5453);
+      float thresh = (L == 0) ? 0.9952 : ((L == 1) ? 0.9972 : 0.9985);
+      if (h > thresh && fDist >= 1.0) {
+        float tw = 0.86 + 0.14 * sin(uTime * (0.65 + float(L) * 0.35) + h * 180.0);
+        vec3 sCol = (fract(h * 17.3) > 0.72) ? vec3(0.88, 0.78, 0.62)
+                  : ((fract(h * 29.1) > 0.55) ? vec3(0.64, 0.78, 0.90) : vec3(0.82, 0.85, 0.90));
+        col = max(col, sCol * tw * (0.38 + float(L) * 0.14));
+      }
+    }
+
+    // 4. Faint World-Locked Zero-G Tactical Sector Grid (critical for spatial motion feel in Zero-G!)
+    vec2 gMod = mod(abs(wxy), 128.0);
+    float onGrid = max(step(gMod.x, 1.2), step(gMod.y, 1.2));
+    float nearCross = step(min(gMod.x, 128.0 - gMod.x), 4.5) * step(min(gMod.y, 128.0 - gMod.y), 4.5);
+    float inArena = step(140.0, vWorldXY.x) * step(vWorldXY.x, ${WORLD_W.toFixed(1)} - 140.0)
+                  * step(140.0, vWorldXY.y) * step(vWorldXY.y, ${WORLD_H.toFixed(1)} - 140.0);
+    col += vec3(0.06, 0.14, 0.22) * onGrid * (0.28 + nearCross * 0.55) * (0.35 + 0.65 * inArena);
+
+    // Arena perimeter warning dashed border line in Space
+    float edgeX = min(abs(vWorldXY.x - 165.0), abs(vWorldXY.x - (${WORLD_W.toFixed(1)} - 165.0)));
+    float edgeY = min(abs(vWorldXY.y - 165.0), abs(vWorldXY.y - (${WORLD_H.toFixed(1)} - 165.0)));
+    if ((edgeX < 2.2 || edgeY < 2.2) && vWorldXY.x >= 162.0 && vWorldXY.x <= ${WORLD_W.toFixed(1)} - 162.0 && vWorldXY.y >= 162.0 && vWorldXY.y <= ${WORLD_H.toFixed(1)} - 162.0) {
+      float dash = step(0.5, fract((vWorldXY.x + vWorldXY.y) * 0.04 + uTime * 0.4));
+      col = mix(col, vec3(0.85, 0.34, 0.28), dash * 0.72);
+    }
+
+    // 5. Dynamic point lights softly illuminating nearby cosmic dust
+    vec3 dynLight = vec3(0.0);
+    for (int i = 0; i < ${MAX_LIGHTS}; i++) {
+      if (i >= uLightCount) break;
+      vec3 lpos = uLightPosRad[i].xyz;
+      float lrad = uLightPosRad[i].w * 1.45;
+      vec3 dl = vec3(vWorldXY, 0.0) - lpos;
+      float d2 = dot(dl, dl);
+      if (d2 < lrad * lrad) {
+        float att = 1.0 - sqrt(d2) / lrad;
+        dynLight += uLightColInt[i].rgb * (att * att * uLightColInt[i].w);
+      }
+    }
+    col += softCompressLight(dynLight) * 0.28;
+    fragColor = vec4(col, 1.0);
+    fragGbuf = vec4(0.5, 0.5, 0.0, 0.0);
+    return;
+  }
+
   vec4 mapC = texture(uMapAlbedo, vUv);
   vec4 masks = texture(uMapMasks, vUv);
 
   float waterMask = masks.r;
   float waterEdge = masks.b;
-  float bayer = bayer4x4(wxy);
+  bayer = bayer4x4(wxy);
 
   // Base surface color (cracked asphalt, concrete plaza, rubble)
   vec3 col = mapC.rgb;
@@ -1350,7 +1459,7 @@ export class PixelRenderer {
     // 2. Compile shader programs
     this.groundProg = createProgram(gl, GROUND_VS, GROUND_FS);
     this.groundU = getUniforms(gl, this.groundProg, [
-      'uCam', 'uZoom', 'uRes', 'uMapAlbedo', 'uMapMasks', 'uTime',
+      'uCam', 'uZoom', 'uRes', 'uMapAlbedo', 'uMapMasks', 'uTime', 'uSpaceMode', 'uSpaceFlip',
       'uSunDir', 'uSunColor', 'uAmbColor', 'uShadowTint',
       'uLightCount', 'uLightPosRad', 'uLightColInt',
       'uRippleCount', 'uRipples', 'uShadowCount', 'uShadows',
@@ -1591,6 +1700,8 @@ export class PixelRenderer {
       camX, camY, zoom, time, lighting,
       voxelDraws, lights, winds, ripples, shadows, scorches, mechDownwash, particles,
       maxLights = MAX_LIGHTS, maxParticles = MAX_PARTICLES, grassDrawCount = this.grassCount,
+      spaceMode = false,
+      spaceFlip = false,
     } = frame;
 
     // Snap camera to exact FBO texel increments for 100% shimmer-free 2D pixel-art stability!
@@ -1676,6 +1787,8 @@ export class PixelRenderer {
     gl.uniform1f(gu.uZoom, zoom);
     gl.uniform2f(gu.uRes, LOGICAL_W, LOGICAL_H);
     gl.uniform1f(gu.uTime, time);
+    gl.uniform1i(gu.uSpaceMode, spaceMode ? 1 : 0);
+    gl.uniform1i(gu.uSpaceFlip, spaceFlip ? 1 : 0);
     gl.uniform3fv(gu.uSunDir, lighting.sunDir);
     gl.uniform3fv(gu.uSunColor, lighting.sunColor);
     gl.uniform3fv(gu.uAmbColor, lighting.ambColor);
@@ -1851,7 +1964,7 @@ export class PixelRenderer {
     }
 
     // ----------------- PASS 3: DIRECTIONAL GRASS SEA -----------------
-    const activeGrass = Math.min(this.grassCount, grassDrawCount);
+    const activeGrass = spaceMode ? 0 : Math.min(this.grassCount, grassDrawCount);
     if (this.grassVao && activeGrass > 0) {
       gl.useProgram(this.grassProg);
       const gru = this.grassU;

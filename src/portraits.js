@@ -29,6 +29,13 @@ export const PORTRAIT_SPECS = {
   guncannon: { src: './assets/portraits/guncannon.png', bust: { cx: 0.52, top: 0.045,  h: 0.37 }, bgTop: '#361616', bgBot: '#14090b', accent: '#f87171' },
   magella: { src: './assets/portraits/magella.png', crop: [0.02, 0.04, 0.96, 0.92], bgTop: '#16281c', bgBot: '#0a140e', accent: '#8cc984' },
   type61:  { src: './assets/portraits/type61.png',  crop: [0.02, 0.04, 0.96, 0.92], bgTop: '#22241d', bgBot: '#11120e', accent: '#b8b28e' },
+  ball:      { src: './assets/portraits/ball.png',      crop: [0.02, 0.02, 0.96, 0.96], bgTop: '#1c2638', bgBot: '#0a0f18', accent: '#90c8f8' },
+  oggo:      { src: './assets/portraits/oggo.png',      crop: [0.02, 0.02, 0.96, 0.96], bgTop: '#2b2416', bgBot: '#120f08', accent: '#e0bc5c' },
+  whitebase: { src: './assets/portraits/whitebase.png', crop: [0.02, 0.02, 0.96, 0.96], bgTop: '#1a2740', bgBot: '#0a101d', accent: '#ffd56b' },
+  salamis:   { src: './assets/portraits/salamis.png',   crop: [0.02, 0.02, 0.96, 0.96], bgTop: '#1e223b', bgBot: '#0c0e1c', accent: '#8fa4e8' },
+  magellan:  { src: './assets/portraits/magellan.png',  crop: [0.02, 0.02, 0.96, 0.96], bgTop: '#172038', bgBot: '#0a0e1a', accent: '#7c9ce0' },
+  musai:     { src: './assets/portraits/musai.png',     crop: [0.02, 0.02, 0.96, 0.96], bgTop: '#16291a', bgBot: '#09120b', accent: '#7cd878' },
+  chibe:     { src: './assets/portraits/chibe.png',     crop: [0.02, 0.02, 0.96, 0.96], bgTop: '#361418', bgBot: '#16080b', accent: '#f06464' },
   emblem_efsf: { src: './assets/portraits/emblem_efsf.jpg', crop: [0.02, 0.02, 0.96, 0.96], flag: true, w: 108, h: 68 },
   emblem_zeon: { src: './assets/portraits/emblem_zeon.jpg', crop: [0.02, 0.02, 0.96, 0.96], flag: true, w: 108, h: 68 },
 };

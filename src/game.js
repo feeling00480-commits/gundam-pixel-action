@@ -10,7 +10,7 @@ import {
   clamp, lerp, wrapAngle, lerpAngle, buildRot3, transformVec3,
   screenToWorld, worldToScreen,
 } from './math.js';
-import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.5.2';
+import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.8';
 import { buildHeavyGear, buildZakuParts, buildGmGroundParts } from './assets_mech.js';
 import {
   buildGoufCustomParts, buildGroundGundamParts,
@@ -19,15 +19,16 @@ import {
   buildFuelClusterMesh, buildBarrierMesh, buildSandbagBunkerMesh,
   buildRuinedBusMesh, buildHedgehogMesh, buildAmmoPalletMesh,
   buildGeneratorMesh, buildWreckedApcMesh,
-} from './assets_units.js';
+  buildSpaceAsteroidMesh, buildSpaceDebrisMesh,
+} from './assets_units.js?v=1.8';
 import {
   generateRuinedCityMap, buildGrassFieldData, buildRuinedStructures,
 } from './assets_city.js';
-import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './portraits.js';
+import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './portraits.js?v=1.8';
 import { loadScultaGlb } from './glb_loader.js';
 import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.5.2';
 import { SoundEngine } from './audio.js?v=1.6';
-import { t, getLang, setLang } from './i18n.js?v=1.7';
+import { t, getLang, setLang } from './i18n.js?v=1.8';
 
 window.__bootAlive = true;
 (function () {
@@ -83,6 +84,47 @@ const LIGHTING_PRESETS = [
     exposure: 1.08,
   },
 ];
+
+// Orbital High-Contrast Space Lighting (A Baoa Qu Zero-G & Space Hangar!)
+const SPACE_LIGHTING = {
+  name: '阿・巴瓦・庫宇宙',
+  bg: [0.022, 0.032, 0.068],
+  sunDir: normalize3([-0.68, -0.42, 0.60]),
+  sunColor: [1.14, 1.08, 1.00],
+  ambColor: [0.34, 0.40, 0.54],
+  shadowTint: [0.62, 0.72, 0.94],
+  vignetteTint: [0.22, 0.30, 0.48],
+  exposure: 1.08,
+};
+
+// Multi-Theater Map Architecture (Ground Ruins 1.0G vs A Baoa Qu Zero-G Space!)
+const MAP_CONFIGS = {
+  ruins: {
+    id: 'ruins',
+    spaceMode: false,
+    gravity: 290,
+    hasBuildings: true,
+    hasGrass: true,
+    hasBeamSweep: false,
+    enemySupport: { zeon: 'type61', efsf: 'magella' },
+  },
+  abaoaqu: {
+    id: 'abaoaqu',
+    spaceMode: true,
+    gravity: 0,
+    hasBuildings: false,
+    hasGrass: false,
+    hasBeamSweep: true,
+    enemySupport: { zeon: 'ball', efsf: 'oggo' },
+  },
+};
+
+function getActiveMap() {
+  return MAP_CONFIGS[state.mapId] || MAP_CONFIGS.ruins;
+}
+function isSpaceMap() {
+  return !!getActiveMap().spaceMode;
+}
 
 // Faction Metadata & Loadout Tables
 const FACTIONS = {
@@ -307,6 +349,48 @@ const HANGAR_CATALOG = [
     desc: '厚重月神鈦裝甲的高耐久火力支援機。搭載同 RX-78-2 規格光束步槍、赤手重拳格鬥、雙肩 240mm 低後座力加農砲（2×3、8秒填充）與 60mm 頭部火神炮。',
     hasPoses: true,
   },
+  {
+    id: 'ball', faction: 'EARTH FEDERATION · 宇宙機動艙', color: '#90c8f8',
+    name: 'RB-79 鋼球', role: '宇宙機動艙 · 12.8m', portrait: 'ball',
+    desc: '聯邦宇宙量產支援艙，頂置 180mm 低後座力砲。',
+    hasPoses: true, isSpaceUnit: true, hideBasicPoses: true, hangarScale: 1.05, hangarZoom: 2.35,
+  },
+  {
+    id: 'oggo', faction: 'PRINCIPALITY OF ZEON · 宇宙機動艙', color: '#e0bc5c',
+    name: 'MP-02A 食人魔', role: '宇宙機動艙 · 13.0m', portrait: 'oggo',
+    desc: '吉翁末期宇宙決戰機，搭載薩克機槍與 6 連火箭莢艙。',
+    hasPoses: true, isSpaceUnit: true, hideBasicPoses: true, hangarScale: 0.95, hangarZoom: 2.35,
+  },
+  {
+    id: 'ship_whitebase', faction: 'EARTH FEDERATION · 強襲揚陸艦', color: '#ffd56b',
+    name: 'SCV-70 白色基地', role: '強襲揚陸艦 · 262m', portrait: 'whitebase',
+    desc: '聯邦飛馬級二號艦。隱藏式 880mm 主砲與雙側 MEGA 粒子砲。',
+    hasPoses: true, isSpaceUnit: true, isShip: true, hideBasicPoses: true, hangarScale: 0.62, hangarZoom: 1.55,
+  },
+  {
+    id: 'ship_salamis', faction: 'EARTH FEDERATION · 宇宙巡洋艦', color: '#8fa4e8',
+    name: '薩拉米斯級巡洋艦', role: '宇宙巡洋艦 · 228m', portrait: 'salamis',
+    desc: '聯邦宇宙艦隊中堅巡洋艦，配備單管主砲與艦首發射槽。',
+    hasPoses: true, isSpaceUnit: true, isShip: true, hideBasicPoses: true, hangarScale: 0.68, hangarZoom: 1.65,
+  },
+  {
+    id: 'ship_magellan', faction: 'EARTH FEDERATION · 主力戰艦', color: '#7c9ce0',
+    name: '麥哲倫級戰艦', role: '主力戰艦 · 327m', portrait: 'magellan',
+    desc: '聯邦艦隊旗艦級重戰艦，多座雙連裝主砲與四聯推進器。',
+    hasPoses: true, isSpaceUnit: true, isShip: true, hideBasicPoses: true, hangarScale: 0.62, hangarZoom: 1.55,
+  },
+  {
+    id: 'ship_musai', faction: 'PRINCIPALITY OF ZEON · 宇宙輕巡洋艦', color: '#7cd878',
+    name: '姆賽級輕巡洋艦', role: '宇宙輕巡洋艦 · 234m', portrait: 'musai',
+    desc: '吉翁主力艦，附艦首姆賽艇與三座階梯式雙連裝 MEGA 砲。',
+    hasPoses: true, isSpaceUnit: true, isShip: true, hideBasicPoses: true, hangarScale: 0.62, hangarZoom: 1.55,
+  },
+  {
+    id: 'ship_chibe', faction: 'PRINCIPALITY OF ZEON · 宇宙重巡洋艦', color: '#f06464',
+    name: '契貝級重巡洋艦', role: '宇宙重巡洋艦 · 235m', portrait: 'chibe',
+    desc: '吉翁深紅重巡洋艦，雙層艦首機庫與前後三連裝主砲。',
+    hasPoses: true, isSpaceUnit: true, isShip: true, hideBasicPoses: true, hangarScale: 0.62, hangarZoom: 1.55,
+  },
 ];
 
 const UPGRADE_POOL = [
@@ -416,6 +500,7 @@ const tbtnJumpSub = document.getElementById('tbtn-jump-sub');
 const tbtnDashSub = document.getElementById('tbtn-dash-sub');
 
 const titleOverlay = document.getElementById('title-overlay');
+const mapOverlay = document.getElementById('map-overlay');
 const factionOverlay = document.getElementById('faction-overlay');
 const unitOverlay = document.getElementById('unit-overlay');
 const unitSelectTitle = document.getElementById('unit-select-title');
@@ -657,7 +742,7 @@ const bootPctEl = document.getElementById('boot-pct');
 const bootStatusEl = document.getElementById('boot-status');
 let _bootDone = false;
 let _bootCompletedItems = 0;
-const _bootTotalItems = 24; // 6 Sculta CAD + 11 Hero Rigs + 6 Heavy Gear + 1 Title Logo
+const _bootTotalItems = 31; // 6 Sculta CAD + 7 Space Models + 11 Hero Rigs + 6 Heavy Gear + 1 Title Logo
 
 function setBootProgress(pct, label) {
   if (_bootDone) return;
@@ -696,8 +781,29 @@ setBootProgress(18, 'WEBGL PIXEL ENGINE ONLINE...');
 // Safety fallback so slow connections never stall on the boot screen
 setTimeout(finishBootLoader, 12000);
 
-// Upgrade all 6 Mobile Suits & Armored Tanks with smooth Sculta CAD .glb meshes rendered into
-// our crisp 800x450 pixel-snapped 2D pixel-art framebuffer (clean cel-shading + 1px bevel highlight + 1px ink outline)!
+const spaceModels = {
+  ball: null,
+  oggo: null,
+  ship_whitebase: null,
+  ship_salamis: null,
+  ship_magellan: null,
+  ship_musai: null,
+  ship_chibe: null,
+};
+
+function uploadGroupedGlb(parsed) {
+  const parts = {};
+  const list = [];
+  for (const [k, part] of Object.entries(parsed)) {
+    if (!part || !part.triCount) continue;
+    const mesh = renderer.uploadTriMesh(part, 1.0);
+    parts[k] = mesh;
+    list.push({ group: k, mesh });
+  }
+  return { parts, list };
+}
+
+// Upgrade all 6 Mobile Suits, Armored Tanks & 7 UC Space Pods/Warships with smooth Sculta CAD .glb meshes!
 async function loadScultaCadUnits() {
   const applyRig = (targetRig, parsed, partNames) => {
     let tris = 0;
@@ -712,13 +818,20 @@ async function loadScultaCadUnits() {
   };
   const trackedGlb = (url, scale, tag) => loadScultaGlb(url, scale).finally(() => tickBootAsset(tag));
   try {
-    const [zakuP, gmP, goufP, gundamP, magP, t61P] = await Promise.all([
+    const [zakuP, gmP, goufP, gundamP, magP, t61P, ballP, oggoP, wbP, salP, maglP, musP, chiP] = await Promise.all([
       trackedGlb('./assets/models/zaku.glb', zakuRig.scale, 'MS-06J'),
       trackedGlb('./assets/models/gm.glb', gmRig.scale, 'RGM-79[G]'),
       trackedGlb('./assets/models/gouf.glb', goufRig.scale, 'MS-07B-3'),
       trackedGlb('./assets/models/gundam.glb', gundamRig.scale, 'RX-79[G]'),
       trackedGlb('./assets/models/magella.glb', magellaMeshes.scale, 'MAGELLA'),
       trackedGlb('./assets/models/type61.glb', tankMeshes.scale, 'TYPE-61'),
+      trackedGlb('./assets/models/ball.glb', 1.0, 'RB-79 BALL'),
+      trackedGlb('./assets/models/oggo.glb', 1.0, 'MP-02A OGGO'),
+      trackedGlb('./assets/models/ship_whitebase.glb', 1.0, 'WHITE BASE'),
+      trackedGlb('./assets/models/ship_salamis.glb', 1.0, 'SALAMIS'),
+      trackedGlb('./assets/models/ship_magellan.glb', 1.0, 'MAGELLAN'),
+      trackedGlb('./assets/models/ship_musai.glb', 1.0, 'MUSAI'),
+      trackedGlb('./assets/models/ship_chibe.glb', 1.0, 'CHIBE'),
     ]);
     const playableKeys = [
       'pelvis', 'legR', 'legL', 'torso', 'backpack',
@@ -732,6 +845,13 @@ async function loadScultaCadUnits() {
     applyRig(gundamRig, gundamP, ['pelvis', 'legR', 'legL', 'upper']);
     applyRig(magellaMeshes, magP, ['hull', 'turret']);
     applyRig(tankMeshes, t61P, ['hull', 'hullSkirt', 'turret']);
+    spaceModels.ball = uploadGroupedGlb(ballP);
+    spaceModels.oggo = uploadGroupedGlb(oggoP);
+    spaceModels.ship_whitebase = uploadGroupedGlb(wbP);
+    spaceModels.ship_salamis = uploadGroupedGlb(salP);
+    spaceModels.ship_magellan = uploadGroupedGlb(maglP);
+    spaceModels.ship_musai = uploadGroupedGlb(musP);
+    spaceModels.ship_chibe = uploadGroupedGlb(chiP);
   } catch (err) {
     console.error('Sculta GLB load failed, using voxel fallback:', err);
   }
@@ -818,6 +938,12 @@ const hedgehogMesh = renderer.uploadVoxelMesh(buildHedgehogMesh());
 const ammoPalletMesh = renderer.uploadVoxelMesh(buildAmmoPalletMesh());
 const generatorMesh = renderer.uploadVoxelMesh(buildGeneratorMesh());
 const apcWreckMesh = renderer.uploadVoxelMesh(buildWreckedApcMesh());
+const spaceAsteroidMeshes = [
+  renderer.uploadVoxelMesh(buildSpaceAsteroidMesh(0)),
+  renderer.uploadVoxelMesh(buildSpaceAsteroidMesh(1)),
+  renderer.uploadVoxelMesh(buildSpaceAsteroidMesh(2)),
+];
+const spaceDebrisMesh = renderer.uploadVoxelMesh(buildSpaceDebrisMesh());
 
 const cityBaked = buildRuinedStructures();
 const cityMeshes = {
@@ -1021,7 +1147,8 @@ loadPixelPortraits(applyPortraitsToDom);
 let nextEntityId = 100;
 
 const state = {
-  mode: 'title', // 'title' | 'faction' | 'hangar' | 'playing'
+  mode: 'title', // 'title' | 'map' | 'faction' | 'unit' | 'hangar' | 'playing'
+  mapId: 'ruins', // 'ruins' | 'abaoaqu'
   faction: 'zeon',
   unitId: 'zaku', // 'zaku' | 'gouf' | 'gm' | 'gundam'
   time: 0,
@@ -1093,6 +1220,10 @@ const state = {
   waveClearing: false,
   upgradeChoosing: false,
   upgradeTimer: 0,
+  bonusBuffQueue: 0,
+  bonusBuffActive: false,
+  bonusBuffReason: '',
+  bonusBuffTimer: 0,
   dying: false,
   dyingElapsed: 0,
   dyingStage: 0,
@@ -1159,6 +1290,16 @@ let windWaves = [];
 let scorches = [];
 let flashLights = [];
 let delayedBlasts = [];
+let spaceFleet = [];
+let whiteBaseEvent = null;
+let spaceBeamSweeps = [];
+let spaceBeamSweepCd = 4.5;
+let hangarShots = [];
+let hangarShotCd = 0;
+let hangarVulcanCd = 0;
+let hangarVulcanStep = 0;
+let hangarBeamSfxPlayed = false;
+const hangarMuzzlePos = { x: 0, y: 0, z: 22, valid: false };
 let floatingAsh = [];
 
 for (let i = 0; i < (IS_MOBILE_DEVICE ? 44 : 115); i++) {
@@ -1376,6 +1517,7 @@ function showTitleMenu() {
   state.targetZoom = 1.0;
   setHudVisible(false);
   titleOverlay.classList.add('open');
+  if (mapOverlay) mapOverlay.classList.remove('open');
   factionOverlay.classList.remove('open');
   unitOverlay.classList.remove('open');
   pauseOverlay.classList.remove('open');
@@ -1386,12 +1528,25 @@ function showTitleMenu() {
   goOverlay.classList.remove('open');
 }
 
+function showMapSelect() {
+  sfx.stopBgm();
+  state.mode = 'map';
+  state.paused = true;
+  setHudVisible(false);
+  titleOverlay.classList.remove('open');
+  if (mapOverlay) mapOverlay.classList.add('open');
+  factionOverlay.classList.remove('open');
+  unitOverlay.classList.remove('open');
+  hangarUi.classList.remove('open');
+}
+
 function showFactionSelect() {
   sfx.stopBgm();
   state.mode = 'faction';
   state.paused = true;
   setHudVisible(false);
   titleOverlay.classList.remove('open');
+  if (mapOverlay) mapOverlay.classList.remove('open');
   factionOverlay.classList.add('open');
   unitOverlay.classList.remove('open');
   hangarUi.classList.remove('open');
@@ -1404,6 +1559,7 @@ function showUnitSelect(factionId) {
   state.paused = true;
   setHudVisible(false);
   titleOverlay.classList.remove('open');
+  if (mapOverlay) mapOverlay.classList.remove('open');
   factionOverlay.classList.remove('open');
   unitOverlay.classList.add('open');
   hangarUi.classList.remove('open');
@@ -1427,6 +1583,7 @@ function openHangar() {
   state.hangarAction = 'idle';
   setHudVisible(false);
   titleOverlay.classList.remove('open');
+  if (mapOverlay) mapOverlay.classList.remove('open');
   factionOverlay.classList.remove('open');
   unitOverlay.classList.remove('open');
   hangarUi.classList.add('open');
@@ -1472,7 +1629,11 @@ function renderHangarStats(unitId) {
     makeRow(t('hangar.stat.tier'), tierLabel, tierScore, '#ffce4e');
 }
 
-function updateHangarDemoUi() {
+let _lastHangarUiMs = 0;
+function updateHangarDemoUi(force = false) {
+  const now = performance.now();
+  if (!force && now - _lastHangarUiMs < 70) return;
+  _lastHangarUiMs = now;
   const playing = state.hangarAttackTimer > 0 && state.hangarAction === 'attack';
   if (hangarDemoBadgeEl) {
     if (playing) {
@@ -1520,7 +1681,7 @@ function renderHangarSelectors() {
       state.hangarWeapon = weapons[0].key;
     }
     hangarWeaponRowEl.style.display = 'block';
-    hangarActionRowEl.style.display = 'flex';
+    hangarActionRowEl.style.display = item.hideBasicPoses ? 'none' : 'flex';
     hangarWeaponLabelEl.textContent = t('hangar.sec.weapons');
 
     const slotTags = ['[1]', '[2]', '[3]', '[4]', '[5]'];
@@ -1542,6 +1703,10 @@ function renderHangarSelectors() {
         state.hangarAction = 'attack';
         state.hangarAttackTimer = 3.0;
         state.hangarAttackStart = state.time;
+        hangarShotCd = 0.05;
+        hangarVulcanCd = 0.05;
+        hangarVulcanStep = 0;
+        hangarBeamSfxPlayed = false;
         sfx.playHitClank();
         renderHangarSelectors();
       });
@@ -1574,10 +1739,19 @@ function selectHangarUnit(idx) {
   state.hangarIdx = idx;
   state.hangarPose = 0;
   state.hangarAttackTimer = 0;
+  hangarShots = [];
+  hangarShotCd = 0;
+  hangarVulcanCd = 0;
+  hangarVulcanStep = 0;
+  hangarBeamSfxPlayed = false;
+  hangarMuzzlePos.valid = false;
   const item = HANGAR_CATALOG[idx];
   const weapons = HANGAR_WEAPONS[item.id];
   state.hangarWeapon = weapons ? weapons[0].key : 'rifle';
   state.hangarAction = 'idle';
+  const compactH = window.innerWidth <= 920 || window.innerHeight <= 540;
+  const baseZ = item.hangarZoom || (compactH ? 2.25 : 2.65);
+  state.targetZoom = compactH && item.hangarZoom ? Math.max(1.2, item.hangarZoom * 0.85) : baseZ;
   const isEfsf = item.faction.includes('EARTH FEDERATION');
   hangarFactionEl.textContent = isEfsf ? t('hangar.fac.efsf') : t('hangar.fac.zeon');
   hangarFactionEl.classList.toggle('efsf', isEfsf);
@@ -1593,7 +1767,7 @@ function selectHangarUnit(idx) {
   HANGAR_CATALOG.forEach((u, i) => {
     const b = document.createElement('button');
     const uIsZeon = u.faction.includes('ZEON');
-    const cls = !u.hasPoses ? 'veh' : (uIsZeon ? 'zeon' : 'efsf');
+    const cls = u.isShip ? 'ship' : (!u.hasPoses ? 'veh' : (uIsZeon ? 'zeon' : 'efsf'));
     b.className = `hangar-thumb-btn ${cls}` + (i === idx ? ' active' : '');
     b.title = t(`hc.${u.id}.name`);
     const img = document.createElement('img');
@@ -1629,6 +1803,7 @@ function startGameWithFaction(factionId, unitId = null) {
   refreshActivePortraitDom();
 
   titleOverlay.classList.remove('open');
+  if (mapOverlay) mapOverlay.classList.remove('open');
   factionOverlay.classList.remove('open');
   unitOverlay.classList.remove('open');
   pauseOverlay.classList.remove('open');
@@ -1801,11 +1976,14 @@ if (btnFullscreen) btnFullscreen.addEventListener('click', () => { sfx.unlock();
 document.getElementById('btn-start-play').addEventListener('click', () => {
   sfx.unlock();
   if (IS_MOBILE_DEVICE) enterFullscreenSafe();
-  showFactionSelect();
+  showMapSelect();
 });
+document.getElementById('btn-map-back')?.addEventListener('click', showTitleMenu);
+document.getElementById('choose-map-ruins')?.addEventListener('click', () => { sfx.unlock(); state.mapId = 'ruins'; showFactionSelect(); });
+document.getElementById('choose-map-abaoaqu')?.addEventListener('click', () => { sfx.unlock(); state.mapId = 'abaoaqu'; showFactionSelect(); });
 document.getElementById('btn-open-settings').addEventListener('click', () => { sfx.unlock(); openTitleSettings(); });
 document.getElementById('btn-open-hangar').addEventListener('click', () => { sfx.unlock(); openHangar(); });
-document.getElementById('btn-faction-back').addEventListener('click', showTitleMenu);
+document.getElementById('btn-faction-back').addEventListener('click', showMapSelect);
 document.getElementById('choose-faction-efsf').addEventListener('click', () => { sfx.unlock(); showUnitSelect('efsf'); });
 document.getElementById('choose-faction-zeon').addEventListener('click', () => { sfx.unlock(); showUnitSelect('zeon'); });
 document.getElementById('btn-unit-back').addEventListener('click', () => { sfx.unlock(); showFactionSelect(); });
@@ -1856,8 +2034,8 @@ function createEnemyMs(msType, x, y, z = 0, wave = 1, perched = false) {
   const a = Math.atan2(mech.y - y, mech.x - x);
   return {
     id: nextEntityId++,
-    type: msType, // 'gm' or 'zaku'
-    label: msType === 'gm' ? 'RGM-79[G]' : 'MS-06J',
+    type: msType, // 'gm', 'ref_gm79', or 'zaku'
+    label: msType === 'ref_gm79' ? 'RGM-79 GM' : (msType === 'gm' ? 'RGM-79[G]' : (isSpaceMap() ? 'MS-06F' : 'MS-06J')),
     isEnemy: true,
     isMs: true,
     x, y, z, vx: 0, vy: 0,
@@ -1882,22 +2060,27 @@ function createEnemyMs(msType, x, y, z = 0, wave = 1, perched = false) {
 
 function createEnemyTank(tankType, x, y, wave = 1) {
   const diff = getDifficultyMult(wave);
-  const hp = Math.round((215 + (wave - 1) * 40) * (0.58 + 0.42 * diff));
+  const isPod = tankType === 'ball' || tankType === 'oggo';
+  // Fire-support units (Ball, Oggo, Type-61, Magella): ~45% of regular mook MS HP!
+  const hp = Math.round((165 + (wave - 1) * 28) * (0.58 + 0.42 * diff));
   const a = Math.atan2(mech.y - y, mech.x - x);
+  const labelMap = { type61: 'M61A5 TYPE-61', magella: 'HT-01B MAGELLA', ball: 'RB-79 BALL', oggo: 'MP-02A OGGO' };
   return {
     id: nextEntityId++,
-    type: tankType, // 'type61' or 'magella'
-    label: tankType === 'type61' ? 'M61A5 TYPE-61' : 'HT-01B MAGELLA',
+    type: tankType, // 'type61' | 'magella' | 'ball' | 'oggo'
+    label: labelMap[tankType] || tankType.toUpperCase(),
     isEnemy: true,
     isTank: true,
+    isSpacePod: isPod,
     skirt: Math.random() < 0.55,
-    x, y, z: 0, vx: 0, vy: 0,
+    x, y, z: isPod ? 12 : 0, vx: 0, vy: 0,
+    bobPhase: Math.random() * Math.PI * 2,
     hp, maxHp: hp,
-    radius: 12, height: 12,
+    radius: isPod ? 11 : 12, height: isPod ? 14 : 12,
     hullYaw: a, turretYaw: a,
     flankSign: Math.random() < 0.5 ? 1 : -1,
-    fireCd: 1.8 + Math.random() * 1.4,
-    mgCd: 1.2,
+    fireCd: 1.5 + Math.random() * 1.3,
+    mgCd: 1.0 + Math.random() * 0.6,
     smokeCd: 0,
     hitFlash: 0,
     hitstunTimer: 0, paralysisTimer: 0, armorBreakTimer: 0,
@@ -1924,9 +2107,9 @@ function getLivingBosses() {
 }
 
 function pickRandomBTierBossTypes(faction, count) {
-  const pool = faction === 'zeon'
-    ? ['boss_gundam', 'boss_guncannon']
-    : ['boss_gouf', 'boss_dom', 'boss_kampfer'];
+  const pool = isSpaceMap()
+    ? (faction === 'zeon' ? ['boss_guncannon'] : ['boss_dom', 'boss_kampfer'])
+    : (faction === 'zeon' ? ['boss_gundam', 'boss_guncannon'] : ['boss_gouf', 'boss_dom', 'boss_kampfer']);
   const shuffled = [...pool].sort(() => Math.random() - 0.5);
   const out = [];
   for (let i = 0; i < count; i++) {
@@ -1947,10 +2130,10 @@ function createBossUnit(bossType, wave, sx, sy, squadHpScale, encounterNum = 0, 
     ? ((bossType === 'boss_ref_rx78' ? 3450 : 3300) + Math.max(0, wave - 2) * 360) * tierScale * encBoost
     : (2050 + Math.max(0, wave - 2) * 260) * tierScale * encBoost * (meta.hpMult || 1.0) * squadHpScale;
   const hp = Math.round(baseHp);
-  // Progressive Ranged Armor vs Weapon 1 starting Boss #4 (bypassed 100% by Melee & Weapon 3!)
-  const rangedArmorPct = bossEncTotal >= 12
-    ? Math.min(0.45, 0.35 + Math.floor((bossEncTotal - 8) / 4) * 0.05)
-    : (bossEncTotal >= 8 ? 0.35 : (bossEncTotal >= 6 ? 0.28 : (bossEncTotal >= 4 ? 0.20 : 0)));
+  // Progressive Ranged Armor vs Weapon 1 starting Boss #3 (bypassed 100% by Melee & Weapon 3!)
+  const rangedArmorPct = bossEncTotal >= 9
+    ? Math.min(0.45, 0.35 + Math.floor((bossEncTotal - 6) / 3) * 0.05)
+    : (bossEncTotal >= 6 ? 0.32 : (bossEncTotal >= 4 ? 0.24 : (bossEncTotal >= 3 ? 0.16 : 0)));
   const a = Math.atan2(mech.y - sy, mech.x - sx);
 
   return {
@@ -1993,7 +2176,7 @@ function createBossUnit(bossType, wave, sx, sy, squadHpScale, encounterNum = 0, 
 function spawnFactionBoss(wave) {
   state.bossEncounterCount++;
   const enc = state.bossEncounterCount; // 1, 2, 3, 4, 5, 6, 7, 8, 9, ...
-  const isMegaWave = (enc % 4 === 0);
+  const isMegaWave = (enc % 3 === 0);
   const spawnList = [];
 
   if (isMegaWave) {
@@ -2001,16 +2184,18 @@ function spawnFactionBoss(wave) {
     state.megaBossEncounters++;
     const megaType = state.faction === 'zeon' ? 'boss_ref_rx78' : 'boss_char';
     spawnList.push(megaType);
-    // Boss #4 -> A only; Boss #8 -> A + 1x B; Boss #12 -> A + 2x B; ...
-    const escortCount = Math.max(0, Math.floor(enc / 4) - 1);
+    // Boss #3 -> A only; Boss #6 -> A + 1x B; Boss #9 -> A + 2x B; ...
+    const escortCount = Math.max(0, Math.floor(enc / 3) - 1);
     if (escortCount > 0) {
       spawnList.push(...pickRandomBTierBossTypes(state.faction, escortCount));
     }
   } else {
-    // Boss #1 -> Fixed Ground Gundam / Gouf Custom; #2-3 -> 1x Random B; #5-7 -> 2x Random B; #9-11 -> 3x Random B...
-    const bCount = 1 + Math.floor(enc / 4);
+    // Boss #1 -> Space: Guncannon/Dom | Earth: Ground Gundam/Gouf Custom; #2 -> 1x Random B; #4-5 -> 2x Random B...
+    const bCount = 1 + Math.floor(enc / 3);
     if (enc === 1) {
-      spawnList.push(state.faction === 'zeon' ? 'boss_gundam' : 'boss_gouf');
+      spawnList.push(isSpaceMap()
+        ? (state.faction === 'zeon' ? 'boss_guncannon' : 'boss_dom')
+        : (state.faction === 'zeon' ? 'boss_gundam' : 'boss_gouf'));
     } else {
       spawnList.push(...pickRandomBTierBossTypes(state.faction, bCount));
     }
@@ -2024,14 +2209,24 @@ function spawnFactionBoss(wave) {
 
   for (let i = 0; i < total; i++) {
     const spreadX = (i - (total - 1) * 0.5) * 86 + (Math.random() - 0.5) * 18;
-    const sx = clamp(MAP_CX + spreadX, 240, WORLD_W - 240);
-    const sy = gate.y + 30 + (i % 2) * 18;
+    let sx = clamp(MAP_CX + spreadX, 240, WORLD_W - 240);
+    let sy = gate.y + 30 + (i % 2) * 18;
+    // In A Baoa Qu Space Mega-Boss waves: Boss enters from flank paired with White Base!
+    if (isMegaWave && isSpaceMap() && i === 0) {
+      if (state.faction === 'zeon') { sx = 280; sy = 430; }
+      else { sx = WORLD_W - 280; sy = 340; }
+    }
     const boss = createBossUnit(spawnList[i], wave, sx, sy, bScale, state.megaBossEncounters, enc);
     destructibles.push(boss);
     state.activeBosses.push(boss);
     spawned.push(boss);
     if (boss.isMegaBoss) megaBossRef = boss;
     addWindShockwave(sx, sy, boss.isMegaBoss ? 160 : 120, boss.isMegaBoss ? 2.2 : 1.7, 280);
+  }
+
+  // Space Mega-Boss Special Event: SCV-70 White Base enters from the flank!
+  if (isMegaWave && isSpaceMap()) {
+    spawnWhiteBaseBossEvent(wave);
   }
 
   getLivingBosses();
@@ -2059,11 +2254,11 @@ function spawnReinforcementUnit() {
   const sx = clamp(gate.x + (Math.random() - 0.5) * gate.jitterX, 195, WORLD_W - 195);
   const sy = clamp(gate.y + (Math.random() - 0.5) * gate.jitterY, 195, WORLD_H - 195);
 
-  const msType = state.faction === 'zeon' ? 'gm' : 'zaku';
-  const tankType = state.faction === 'zeon' ? 'type61' : 'magella';
+  const msType = state.faction === 'zeon' ? (isSpaceMap() ? 'ref_gm79' : 'gm') : 'zaku';
+  const tankType = getActiveMap().enemySupport[state.faction] || (state.faction === 'zeon' ? 'type61' : 'magella');
   const msChance = clamp(0.56 + state.wave * 0.04, 0.56, 0.72);
   const unit = Math.random() < msChance
-    ? createEnemyMs(msType, sx, sy, 0, state.wave, false)
+    ? createEnemyMs(msType, sx, sy, isSpaceMap() ? 12 : 0, state.wave, false)
     : createEnemyTank(tankType, sx, sy, state.wave);
 
   destructibles.push(unit);
@@ -2114,16 +2309,23 @@ function resetRun() {
   state.activeBoss = null;
   state.activeBosses = [];
   state.missileMarkers = [];
+  state.bonusBuffQueue = 0;
+  state.bonusBuffActive = false;
+  state.bonusBuffReason = '';
+  state.bonusBuffTimer = 0;
+  whiteBaseEvent = null;
 
   state.waveBannerTimer = 0;
   state.waveBannerText = '';
 
   const unit = getActiveUnit();
-  // Safe South-Bottom Spawn: start near bottom of the battlefield facing North, NEVER surrounded on frame 1!
+  const inSpace = isSpaceMap();
+  // Safe South-Bottom Spawn: on Space map launch cleanly well ahead of our Friendly Flagship bow (zero ship overlap!)
   const spawnX = MAP_CX;
-  const spawnY = WORLD_H - 255; // 1281 (wide open south boulevard)
+  const spawnY = inSpace ? 1095 : (WORLD_H - 255);
   Object.assign(mech, {
-    x: spawnX, y: spawnY, z: 0, vx: 0, vy: 0, vz: 0,
+    x: spawnX, y: spawnY, z: inSpace ? 12 : 0, vx: 0, vy: 0, vz: 0,
+    grounded: !inSpace,
     legYaw: -Math.PI * 0.5, aimYaw: -Math.PI * 0.5,
     stridePhase: 0, footImpact: 0, landingSquat: 0, lastStepIndex: -1,
     pitch:0,roll:0,qbTimer:0,qbCooldown:0,fireCooldown:0,
@@ -2165,11 +2367,80 @@ function resetRun() {
   flashLights = [];
   windWaves = [];
 
-  const msType = state.faction === 'zeon' ? 'gm' : 'zaku';
-  const tankType = state.faction === 'zeon' ? 'type61' : 'magella';
+  const msType = state.faction === 'zeon' ? (isSpaceMap() ? 'ref_gm79' : 'gm') : 'zaku';
+  const tankType = getActiveMap().enemySupport[state.faction] || (state.faction === 'zeon' ? 'type61' : 'magella');
+
+  // Initialize A Baoa Qu Opposing 3-Ship Battle Lines (1 Flagship + 2 Cruisers each, 2x size, Player Faction ALWAYS at Bottom!)
+  spaceFleet = [];
+  whiteBaseEvent = null;
+  if (inSpace) {
+    const playerSide = state.faction;
+    const enemySide = playerSide === 'efsf' ? 'zeon' : 'efsf';
+    const mkShip = (side, shipClass, homeX, homeY, yaw, phase) => {
+      const shipId = side === 'efsf'
+        ? (shipClass === 'flagship' ? 'ship_magellan' : 'ship_salamis')
+        : (shipClass === 'flagship' ? 'ship_chibe' : 'ship_musai');
+      const label = side === 'efsf'
+        ? (shipClass === 'flagship' ? '麥哲倫級旗艦' : '薩拉米斯級巡洋艦')
+        : (shipClass === 'flagship' ? '契貝級旗艦' : '姆賽級巡洋艦');
+      const isFriendly = (side === playerSide);
+      const baseHp = shipClass === 'flagship' ? 2700 : 1400;
+      const maxHp = Math.round(baseHp * (isFriendly ? 1.35 : 1.0));
+      return {
+        id: nextEntityId++,
+        shipId, type: shipId, side, shipClass, label,
+        isWarship: true, isEnemy: false, isFriendly,
+        x: homeX, y: homeY, z: 14, homeX, homeY, yaw,
+        scale: shipClass === 'flagship' ? 2.95 : 2.65,
+        phase, hp: maxHp, maxHp,
+        radius: shipClass === 'flagship' ? 76 : 58, height: 64,
+        hitFlash: 0, smokeCd: 0,
+        fireCd: (isFriendly ? 5.2 : 4.2) + Math.random() * 4.2,
+        shellCd: 3.5 + Math.random() * 3.5,
+        patrolX: homeX, patrolY: homeY, patrolCd: 1.5 + Math.random() * 2.5,
+        baseYaw: yaw,
+        respawnDelay: shipClass === 'flagship' ? 30.0 : 15.0,
+        respawnTimer: 0, entering: false,
+      };
+    };
+    // Player Faction Battle Line at BOTTOM (higher Y = lower screen, facing UP -PI/2, clear behind player spawn!)
+    spaceFleet.push(
+      mkShip(playerSide, 'cruiser',  405, 1400, -Math.PI * 0.5, 0.4),
+      mkShip(playerSide, 'flagship', 768, 1372, -Math.PI * 0.5, 1.5),
+      mkShip(playerSide, 'cruiser', 1131, 1400, -Math.PI * 0.5, 2.7),
+    );
+    // Enemy Faction Battle Line at TOP (lower Y = upper screen, facing DOWN +PI/2!)
+    spaceFleet.push(
+      mkShip(enemySide, 'cruiser',  405, 140, Math.PI * 0.5, 0.9),
+      mkShip(enemySide, 'flagship', 768, 168, Math.PI * 0.5, 2.1),
+      mkShip(enemySide, 'cruiser', 1131, 140, Math.PI * 0.5, 3.4),
+    );
+  }
+  spaceBeamSweeps = [];
+  spaceBeamSweepCd = 4.5;
 
   const makeProp = (type, x, y, yaw) => {
     const id = nextEntityId++;
+    if (type === 'asteroid0' || type === 'asteroid1' || type === 'asteroid2') {
+      const vi = type === 'asteroid1' ? 1 : (type === 'asteroid2' ? 2 : 0);
+      return {
+        id, type: 'asteroid', label: 'ASTEROID', mesh: spaceAsteroidMeshes[vi],
+        x, y, z: 4 + Math.random() * 10, yaw,
+        driftVx: (Math.random() - 0.5) * 8.5, driftVy: (Math.random() - 0.5) * 8.5,
+        spinSpeed: (Math.random() - 0.5) * 0.45, bobPhase: Math.random() * Math.PI * 2,
+        hp: vi === 1 ? 190 : 125, maxHp: vi === 1 ? 190 : 125,
+        radius: vi === 1 ? 16 : 13, height: 18, hitFlash: 0,
+      };
+    }
+    if (type === 'spaceDebris') {
+      return {
+        id, type: 'spaceDebris', label: 'HULL DEBRIS', mesh: spaceDebrisMesh,
+        x, y, z: 5 + Math.random() * 9, yaw,
+        driftVx: (Math.random() - 0.5) * 10, driftVy: (Math.random() - 0.5) * 10,
+        spinSpeed: (Math.random() - 0.5) * 0.55, bobPhase: Math.random() * Math.PI * 2,
+        hp: 110, maxHp: 110, radius: 13, height: 15, hitFlash: 0,
+      };
+    }
     if (type === 'bus')        return { id, type, label: 'RUINED BUS',  mesh: busMesh,        x, y, z: 0, yaw, hp: 185, maxHp: 185, radius: 17, height: 15, hitFlash: 0 };
     if (type === 'apc')        return { id, type, label: 'APC WRECK',   mesh: apcWreckMesh,   x, y, z: 0, yaw, hp: 165, maxHp: 165, radius: 14, height: 12, hitFlash: 0 };
     if (type === 'truck')      return { id, type, label: 'SUPPLY TRUCK',mesh: truckMesh,      x, y, z: 0, yaw, hp: 140, maxHp: 140, radius: 14, height: 13, hitFlash: 0 };
@@ -2183,6 +2454,30 @@ function resetRun() {
     return                            { id, type: 'fuel', label: 'FUEL DRUMS', mesh: fuelMesh, x, y, z: 0, yaw, hp: 28,  maxHp: 28,  radius: 9,  height: 10, hitFlash: 0 };
   };
 
+  if (inSpace) {
+    destructibles = [
+      createEnemyMs(msType, 920, 740, 12, 1, false),
+      createEnemyMs(msType, 768, 560, 14, 1, false),
+      createEnemyMs(msType, 610, 790, 12, 1, false),
+      createEnemyTank(tankType, 885, 845, 1),
+      createEnemyTank(tankType, 625, 690, 1),
+      createEnemyTank(tankType, 768, 885, 1),
+    ];
+    // 72 Floating Destructible Asteroids & Warship Hull Debris across A Baoa Qu battle corridor!
+    const rockTypes = ['asteroid0', 'asteroid1', 'asteroid2', 'spaceDebris'];
+    for (let i = 0; i < 72; i++) {
+      let rx = 205 + Math.random() * (WORLD_W - 410);
+      let ry = 285 + Math.random() * 910;
+      if (Math.hypot(rx - spawnX, ry - spawnY) < 155) {
+        rx = rx < spawnX ? Math.max(210, rx - 180) : Math.min(WORLD_W - 210, rx + 180);
+      }
+      const rType = rockTypes[i % rockTypes.length];
+      destructibles.push(makeProp(rType, rx, ry, Math.random() * Math.PI * 2));
+    }
+    for (const sh of spaceFleet) {
+      if (!sh.isFriendly && sh.hp > 0) destructibles.push(sh);
+    }
+  } else {
   destructibles = [
     // Initial enemy vanguard positioned UP NORTH in the central/upper plaza (never surrounding player at south spawn!)
     createEnemyMs(msType, 920, 740, 0, 1, false),
@@ -2266,11 +2561,85 @@ function resetRun() {
     makeProp('generator',  1186, 1104, -0.12),
     makeProp('fuel',       1088, 1132,  0.60),
   ];
+  }
 }
 
-function openWaveUpgrade() {
+function spawnWhiteBaseBossEvent(wave) {
+  const diff = getDifficultyMult(wave);
+  const isFriendly = (state.faction === 'efsf');
+  const maxHp = Math.round((isFriendly ? 4200 : 3200) * (0.72 + 0.28 * diff));
+  // ZEON: White Base enters from LEFT-UPPER flank alongside RX-78-2; EFSF: enters from LEFT-LOWER flank OPPOSITE Char (Right-Upper)!
+  const startY = isFriendly ? 900 : 470;
+  const wb = {
+    id: nextEntityId++,
+    shipId: 'ship_whitebase', type: 'ship_whitebase', side: 'efsf',
+    shipClass: 'whitebase', label: 'SCV-70 白色基地',
+    isWarship: true, isWhiteBase: true, isEnemy: false, isFriendly,
+    x: -110, y: startY, z: 16,
+    homeY: startY, dirX: 1, cruiseSpd: isFriendly ? 30 : 32,
+    yaw: 0, scale: 2.95, phase: 0,
+    hp: maxHp, maxHp, radius: 78, height: 68,
+    hitFlash: 0, smokeCd: 0,
+    mainCd: 2.6, megaCd: 4.8, vulcanCd: 0.2, vulcanBurst: 0, vulcanStep: 0,
+    wbMainDeploy: 0, wbMegaDeploy: 0, wbDeployTimer: 0,
+    mainAimYaw: 0, megaAimYawL: 0, megaAimYawR: 0,
+    retreating: false,
+  };
+  whiteBaseEvent = wb;
+  if (!isFriendly) destructibles.push(wb);
+  state.waveBannerTimer = 3.8;
+  state.waveBannerText = isFriendly
+    ? 'SCV-70 白色基地側面入場支援！擊退 BOSS 前守護木馬可獲額外強化'
+    : '警報！SCV-70 白色基地側面入場！擊退木馬可獲額外強化';
+}
+
+function queueBonusBuff(reason, immediate = false) {
+  state.bonusBuffQueue++;
+  state.bonusBuffReason = reason;
+  if (immediate && !state.paused && !state.upgradePending && !state.gameOver) {
+    state.bonusBuffTimer = 1.15;
+  }
+}
+
+function damageFriendlyShip(sh, dmg, ix, iy, iz) {
+  if (!sh || sh.hp <= 0 || sh.retreating) return;
+  sh.hp = Math.max(0, sh.hp - dmg);
+  sh.hitFlash = 1.0;
+  for (let i = 0; i < 4; i++) {
+    const a = Math.random() * Math.PI * 2;
+    addParticle({
+      x: ix ?? sh.x, y: iy ?? sh.y, z: iz ?? (sh.z + 20),
+      vx: Math.cos(a) * (40 + Math.random() * 60), vy: Math.sin(a) * (40 + Math.random() * 60),
+      vz: 24 + Math.random() * 44, gravity: 140, size: 6, scaleY: 0.45,
+      sprite: 18, alignVel: true, age: 0, life: 0.24, r: 1, g: 0.85, b: 0.45, alpha: 1, emissive: true,
+    });
+  }
+  if (sh.hp <= 0) {
+    spawnMetalSlugExplosion(sh.x, sh.y, sh.z + 22, true);
+    for (let b = 1; b <= 4; b++) {
+      delayedBlasts.push({
+        delay: b * 0.16,
+        fn: () => spawnMetalSlugExplosion(sh.x + (Math.random() - 0.5) * 65, sh.y + (Math.random() - 0.5) * 55, sh.z + 14 + b * 6, true),
+      });
+    }
+    addWindShockwave(sh.x, sh.y, 190, 2.2, 310);
+    state.shake = Math.min(12, state.shake + 7);
+    if (sh.isWhiteBase) {
+      state.waveBannerTimer = 3.2;
+      state.waveBannerText = '白色基地嚴重受損撤退！護衛額外強化失敗';
+      whiteBaseEvent = null;
+    } else {
+      sh.respawnTimer = sh.respawnDelay || (sh.shipClass === 'flagship' ? 30.0 : 15.0);
+      state.waveBannerTimer = 2.4;
+      state.waveBannerText = `我方${sh.label}擊沉！${Math.round(sh.respawnTimer)}秒後增援`;
+    }
+  }
+}
+
+function openWaveUpgrade(isBonus = false) {
   if (upgOverlay.classList.contains('open') || state.gameOver || state.mode !== 'playing') return;
   state.paused = true;
+  state.bonusBuffActive = !!isBonus;
   state.shake = 0;
   state.hitstop = 0;
   state.mouseDownL = false;
@@ -2300,10 +2669,10 @@ function openWaveUpgrade() {
     }))
     .sort(() => Math.random() - 0.5);
   const picks = [];
-  if (unit.hasSpecialWeapons && Math.random() < 0.80) {
+  if (!isBonus && unit.hasSpecialWeapons && Math.random() < 0.80) {
     picks.push(heavyDrops[Math.floor(Math.random() * heavyDrops.length)], shuffledPassives[0], shuffledPassives[1]);
   } else {
-    // Gouf Custom (and pure buff rolls): ALL 3 cards boost self-combat stats!
+    // Bonus Buff & Gouf Custom: ALL 3 cards boost self-combat stats!
     picks.push(shuffledPassives[0], shuffledPassives[1], shuffledPassives[2]);
   }
   state.pendingUpgrades = picks.sort(() => Math.random() - 0.5);
@@ -2311,24 +2680,31 @@ function openWaveUpgrade() {
   const nextWave = state.wave + 1;
   const bossNext = (nextWave % 2 === 0);
   const nextEnc = state.bossEncounterCount + 1;
-  const isMegaNext = bossNext && (nextEnc % 4 === 0);
+  const isMegaNext = bossNext && (nextEnc % 3 === 0);
   let nextBossName;
   if (isMegaNext) {
     const aceName = state.faction === 'zeon' ? t('unit.rx78.name') : t('unit.char.name');
-    const esc = Math.max(0, Math.floor(nextEnc / 4) - 1);
+    const esc = Math.max(0, Math.floor(nextEnc / 3) - 1);
     nextBossName = esc > 0 ? `${aceName} + ${esc}× B-ACE` : aceName;
   } else if (nextEnc === 1) {
-    nextBossName = state.faction === 'zeon' ? t('unit.gundam.name') : t('unit.gouf.name');
+    nextBossName = isSpaceMap()
+      ? (state.faction === 'zeon' ? t('unit.guncannon.name') : t('unit.dom.name'))
+      : (state.faction === 'zeon' ? t('unit.gundam.name') : t('unit.gouf.name'));
   } else {
-    const cnt = 1 + Math.floor(nextEnc / 4);
+    const cnt = 1 + Math.floor(nextEnc / 3);
     nextBossName = `${t(`fac.enemy.${state.faction}`)} B-ACE ×${cnt}`;
   }
-  upgTitle.textContent = t('upg.title', { wave: state.wave, faction: t(`fac.${state.faction}`) });
-  document.getElementById('upg-sub').textContent = bossNext
-    ? (isMegaNext
-      ? t('upg.sub.megaboss', { wave: nextWave, boss: nextBossName })
-      : t('upg.sub.boss', { wave: nextWave, boss: nextBossName }))
-    : t('upg.sub.normal');
+  if (isBonus) {
+    upgTitle.textContent = '★ 特別作戰獎勵 · 額外強化補給 ★';
+    document.getElementById('upg-sub').textContent = state.bonusBuffReason || 'SCV-70 白色基地特別作戰獎勵！選擇 1 項額外強化';
+  } else {
+    upgTitle.textContent = t('upg.title', { wave: state.wave, faction: t(`fac.${state.faction}`) });
+    document.getElementById('upg-sub').textContent = bossNext
+      ? (isMegaNext
+        ? t('upg.sub.megaboss', { wave: nextWave, boss: nextBossName })
+        : t('upg.sub.boss', { wave: nextWave, boss: nextBossName }))
+      : t('upg.sub.normal');
+  }
 
   const keyLabels = ['Z', 'X', 'V'];
   const cardBackUrl = state.faction === 'zeon' ? 'assets/ui/card_back_zeon.png' : 'assets/ui/card_back_efsf.png';
@@ -2399,12 +2775,27 @@ function chooseUpgrade(index) {
       return;
     }
     u.apply(mech);
-    // Wave Clear Automatic Field Repair (+18% Max AP)
-    const waveHeal = Math.round(mech.maxAp * 0.18);
+    // Wave Clear Automatic Field Repair (+18% Max AP; +15% on Bonus Buff)
+    const wasBonus = state.bonusBuffActive;
+    state.bonusBuffActive = false;
+    const waveHeal = Math.round(mech.maxAp * (wasBonus ? 0.15 : 0.18));
     mech.ap = Math.min(mech.maxAp, mech.ap + waveHeal);
     addFlashLight(mech.x, mech.y, mech.z + 18, 0.35, 1.0, 0.65, 85, 2.2, 0.28);
     mech.missileMaxCd = BASE_MISSILE_CD * mech.missileCdMult;
     mech.whipMaxCd = BASE_WHIP_CD * mech.missileCdMult;
+    state.upgradeChoosing = false;
+    upgOverlay.classList.remove('open');
+
+    if (wasBonus) {
+      state.bonusBuffQueue = Math.max(0, state.bonusBuffQueue - 1);
+      if (state.bonusBuffQueue > 0) {
+        setTimeout(() => openWaveUpgrade(true), 120);
+        return;
+      }
+      state.paused = false;
+      syncTouchUiVisibility();
+      return;
+    }
 
     state.wave++;
     state.waveKills = 0;
@@ -2412,11 +2803,16 @@ function chooseUpgrade(index) {
     state.waveQuota = 5 + (state.wave - 1) * (2 + tierExtra);
     state.upgradePending = false;
     state.waveClearing = false;
-    state.upgradeChoosing = false;
     state.upgradeTimer = 0;
-    state.paused = false;
-    upgOverlay.classList.remove('open');
-    syncTouchUiVisibility();
+
+    // If E.F.S.F. earned a White Base Protection Bonus Buff on this wave, pop it right before starting the next wave!
+    if (state.bonusBuffQueue > 0) {
+      state.paused = false;
+      setTimeout(() => openWaveUpgrade(true), 140);
+    } else {
+      state.paused = false;
+      syncTouchUiVisibility();
+    }
 
     if (state.wave % 2 === 0 && getLivingBosses().length === 0) {
       spawnFactionBoss(state.wave);
@@ -2668,10 +3064,40 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
     const isBig = isFuel || t.isEnemy || t.type === 'truck' || t.type === 'car' || t.type === 'bus' || t.type === 'apc';
     spawnMetalSlugExplosion(t.x, t.y, t.z + t.height * 0.35, isBig);
 
-    if (t.isBoss) {
+    if (t.isWarship) {
+      // Epic 4-stage Capital Ship Metal Slug Chain Detonation!
+      for (let b = 1; b <= 4; b++) {
+        delayedBlasts.push({
+          delay: b * 0.16,
+          fn: () => spawnMetalSlugExplosion(t.x + (Math.random() - 0.5) * 72, t.y + (Math.random() - 0.5) * 60, t.z + 14 + b * 6, true),
+        });
+      }
+      addWindShockwave(t.x, t.y, 200, 2.4, 320);
+      state.shake = Math.min(13, state.shake + 8);
+      pickups.push({ x: t.x, y: t.y, z: t.z, age: 0 });
+      if (t.isWhiteBase) {
+        whiteBaseEvent = null;
+        state.waveBannerTimer = 3.4;
+        state.waveBannerText = 'SCV-70 白色基地擊退！獲得額外強化補給機會！';
+        queueBonusBuff('擊退 SCV-70 白色基地！額外強化補給獎勵', true);
+      } else {
+        t.respawnTimer = t.respawnDelay || (t.shipClass === 'flagship' ? 30.0 : 15.0);
+        state.waveBannerTimer = 2.6;
+        state.waveBannerText = `敵軍${t.label}擊沉！${Math.round(t.respawnTimer)}秒後增援`;
+      }
+    } else if (t.isBoss) {
       // Epic 3-stage Boss Metal Slug Detonation + Guaranteed Supply Crate + Multi-Boss Squad Tracking!
       const remainingBosses = getLivingBosses();
-      if (t.isMegaBoss) triggerMegaBossComms(t, 'retreat');
+      if (t.isMegaBoss) {
+        triggerMegaBossComms(t, 'retreat');
+        // E.F.S.F. Space Event: Defeating Mega-Boss while Allied White Base survived grants a Bonus Buff!
+        if (whiteBaseEvent && whiteBaseEvent.isFriendly && whiteBaseEvent.hp > 0) {
+          whiteBaseEvent.retreating = true;
+          queueBonusBuff('成功守護 SCV-70 白色基地！額外強化補給獎勵', false);
+          state.waveBannerTimer = 3.4;
+          state.waveBannerText = '成功守護白色基地！獲得額外強化補給機會！';
+        }
+      }
       for (let b = 1; b <= 3; b++) {
         delayedBlasts.push({
           delay: b * 0.16,
@@ -3648,7 +4074,7 @@ function playerMotion(salvo=false) {
     x:mech.x,y:mech.y,z:mech.z,legYaw:mech.legYaw,aimYaw:mech.aimYaw,
     pitch:mech.pitch,roll:mech.roll,time:state.time,hitFlash:effFlash,
     stride:mech.stridePhase,speed:Math.hypot(mech.vx,mech.vy),reverse:mech.reverse,
-    air:mech.airBlend,dash:mech.dashBlend,vertical:clamp(mech.vz/120,-1,1),
+    air:isSpaceMap()?Math.max(mech.airBlend,0.72):mech.airBlend,dash:mech.dashBlend,vertical:clamp(mech.vz/120,-1,1),
     impact:mech.footImpact,landing:mech.landingSquat,weapon,heavy,
     live:true,template:weapon===1&&getActiveUnit().beam?(mech.beamReady>0?2:1):undefined,
     spray:state.unitId==='ref_gm79',
@@ -4298,6 +4724,7 @@ function executeMeleeStrikeHit() {
 
 // ======================== COLLISION HELPERS ========================
 function getFloorHeightAt(x, y, currentZ) {
+  if (!getActiveMap().hasBuildings) return 0;
   let floorZ = 0;
   for (const sb of staticBuildings) {
     for (const c of sb.colliders) {
@@ -4310,21 +4737,25 @@ function getFloorHeightAt(x, y, currentZ) {
 }
 
 function getCursorSurface(sx, sy) {
-  for (const zTest of [34, 28, 24, 16, 15]) {
-    const p = screenToWorld(sx, sy, state.camX, state.camY, state.zoom, zTest);
-    for (const sb of staticBuildings) {
-      for (const c of sb.colliders) {
-        if (Math.abs(c.z1 - zTest) <= 2 && p.x >= c.x0 && p.x <= c.x1 && p.y >= c.y0 && p.y <= c.y1) {
-          return { x: p.x, y: p.y, z: c.z1 };
+  if (getActiveMap().hasBuildings) {
+    for (const zTest of [34, 28, 24, 16, 15]) {
+      const p = screenToWorld(sx, sy, state.camX, state.camY, state.zoom, zTest);
+      for (const sb of staticBuildings) {
+        for (const c of sb.colliders) {
+          if (Math.abs(c.z1 - zTest) <= 2 && p.x >= c.x0 && p.x <= c.x1 && p.y >= c.y0 && p.y <= c.y1) {
+            return { x: p.x, y: p.y, z: c.z1 };
+          }
         }
       }
     }
   }
-  const g = screenToWorld(sx, sy, state.camX, state.camY, state.zoom, 0);
-  return { x: g.x, y: g.y, z: 0 };
+  const baseZ = isSpaceMap() ? 12 : 0;
+  const g = screenToWorld(sx, sy, state.camX, state.camY, state.zoom, baseZ);
+  return { x: g.x, y: g.y, z: baseZ };
 }
 
 function resolveBuildingCollisions(ent, radius) {
+  if (!getActiveMap().hasBuildings) return;
   for (const sb of staticBuildings) {
     for (const c of sb.colliders) {
       if (ent.z >= c.z1 - 4 || ent.z + 32 <= c.z0) continue;
@@ -4343,6 +4774,7 @@ function resolveBuildingCollisions(ent, radius) {
 }
 
 function hitBuilding(x, y, z) {
+  if (!getActiveMap().hasBuildings) return false;
   for (const sb of staticBuildings) {
     for (const c of sb.colliders) {
       if (x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1 && z >= c.z0 && z <= c.z1) return true;
@@ -4384,11 +4816,174 @@ function update(dt) {
         updateHangarDemoUi();
       }
     }
-    // Frame the 3D MS dead-center inside the LEFT blueprint viewport!
+    // Live Hangar Weapon Firing: Exact 3D Muzzle Alignment + Twin 880mm Shells + 1s Continuous Warship Beams!
+    const hItem = HANGAR_CATALOG[state.hangarIdx];
+    if (state.hangarAction === 'attack' && state.hangarAttackTimer > 0 && hItem && !state.hangarRigMode) {
+      hangarShotCd -= dt;
+      hangarVulcanCd -= dt;
+      const w = state.hangarWeapon;
+      const ang = state.hangarAngle;
+      const tDemo = Math.max(0, state.time - state.hangarAttackStart);
+      const spawnHangarShot = (x, y, z, yaw, kind, speed, opts = {}) => {
+        hangarShots.push({
+          kind, x, y, z,
+          vx: Math.cos(yaw) * speed, vy: Math.sin(yaw) * speed, vz: opts.vz || 0,
+          age: 0, life: opts.life || 0.72,
+          size: opts.size || 0,
+          length: opts.length || 78, width: opts.width || 1.0,
+          isZeonBeam: !!opts.isZeonBeam,
+          colOut: opts.colOut || 'rgba(255,44,160,0.40)', colIn: opts.colIn || '#ff64c4',
+        });
+      };
+      // White Base Full Barrage (全武裝展開齊射): Sweeping Port & Starboard Anti-Aircraft Vulcan Curtain!
+      if (hItem.id === 'ship_whitebase' && w === 'wb_all' && hangarVulcanCd <= 0) {
+        const wbV = getWhiteBaseHangarDeploy();
+        if (wbV.firing) {
+          const rotV = buildRot3(ang - Math.PI * 0.5);
+          const scV = hItem.hangarScale || 0.56;
+          const hxV = MAP_CX, hyV = MAP_CY, hzV = 10 + Math.sin(state.time * 2.0) * 1.8;
+          const toWV = (lx, ly, lz) => {
+            const v = transformVec3(rotV, lx * scV, ly * scV, lz * scV);
+            return [hxV + v.x, hyV + v.y, hzV + v.z];
+          };
+          // 4 AA Vulcan mounts per flank: prow cheeks (hull__aa_l/r) + outer catapult-leg side batteries!
+          const mounts = [
+            [5.3, 19.3, 6.45],
+            [18.2, 21.5, 2.8],
+            [4.5, 23.2, 5.9],
+            [18.0, 32.5, 2.0],
+          ];
+          const m = mounts[hangarVulcanStep % mounts.length];
+          const sweep = Math.sin(tDemo * 7.2) * 0.68; // Smooth wide left/right sweeping barrage fan (±39°)!
+          const spread = (Math.random() - 0.5) * 0.11;
+          const vzFan = 10 + Math.sin(tDemo * 11.0 + hangarVulcanStep) * 28;
+          // Starboard (+X -> ang - PI/2) & Port (-X -> ang + PI/2) simultaneous twin-flank sweep!
+          const [rx, ry, rz] = toWV( m[0], m[1], m[2]);
+          const [lx, ly, lz] = toWV(-m[0], m[1], m[2]);
+          spawnHangarShot(rx, ry, rz, ang - Math.PI * 0.5 + sweep + spread, 'vulcan_tracer', 390, { vz: vzFan, life: 0.44, size: 7.2 });
+          spawnHangarShot(lx, ly, lz, ang + Math.PI * 0.5 - sweep - spread, 'vulcan_tracer', 390, { vz: vzFan, life: 0.44, size: 7.2 });
+          if (hangarVulcanStep % 2 === 0) sfx.playAutocannon(true);
+          hangarVulcanStep++;
+          hangarVulcanCd = 0.055;
+        }
+      }
+      if (hangarShotCd <= 0 && w !== 'melee' && w !== 'whip' && w !== 'scatter') {
+        if (hItem.isSpaceUnit) {
+          const rotH = buildRot3(ang - Math.PI * 0.5);
+          const sc = hItem.hangarScale || 0.72;
+          const hx = MAP_CX, hy = MAP_CY, hz = 10 + Math.sin(state.time * 2.0) * 1.8;
+          const toW = (lx, ly, lz) => {
+            const v = transformVec3(rotH, lx * sc, ly * sc, lz * sc);
+            return [hx + v.x, hy + v.y, hz + v.z];
+          };
+          if (hItem.id === 'ship_whitebase') {
+            const wb = getWhiteBaseHangarDeploy();
+            if (wb.firing) {
+              if ((w === 'wb_mega' || w === 'wb_all') && !hangarBeamSfxPlayed) {
+                hangarBeamSfxPlayed = true;
+                sfx.playBeamMagnum();
+              }
+              if (w === 'wb_880' || w === 'wb_all') {
+                // White Base 880mm Twin Main Cannon: Fires TWO distinct parallel shells per volley from both exact barrel tips!
+                const [sxL, syL, szL] = toW(-1.65, 26.2, 9.65);
+                const [sxR, syR, szR] = toW( 1.65, 26.2, 9.65);
+                spawnHangarShot(sxL, syL, szL, ang, 'twin_shell', 310, { vz: 22, life: 0.78, size: 9.4 });
+                spawnHangarShot(sxR, syR, szR, ang, 'twin_shell', 310, { vz: 22, life: 0.78, size: 9.4 });
+                sfx.playMissileLaunch();
+                hangarShotCd = 0.72;
+              } else {
+                hangarShotCd = 0.25;
+              }
+            } else {
+              hangarShotCd = 0.05;
+            }
+          } else if (hItem.isShip) {
+            // Warship Mega-Particle Cannons use 1.0s continuous long-exposure beams rendered directly on turret barrels!
+            if (!hangarBeamSfxPlayed && tDemo >= 0.05) {
+              hangarBeamSfxPlayed = true;
+              sfx.playBeamMagnum();
+            }
+            hangarShotCd = 0.5;
+          } else if (hItem.id === 'ball') {
+            const [sx, sy, sz] = toW(0, 12.8, 19.75);
+            spawnHangarShot(sx, sy, sz, ang, 'shell', 340, { life: 0.68 });
+            sfx.playMissileLaunch();
+            hangarShotCd = 0.56;
+          } else if (hItem.id === 'oggo') {
+            if (w === 'rocket') {
+              const [sx1, sy1, sz1] = toW(-9.0, 4.4, 14.0);
+              const [sx2, sy2, sz2] = toW(-7.8, 4.4, 12.4);
+              spawnHangarShot(sx1, sy1, sz1, ang + (Math.random() - 0.5) * 0.06, 'rocket', 290, { life: 0.72 });
+              spawnHangarShot(sx2, sy2, sz2, ang + (Math.random() - 0.5) * 0.06, 'rocket', 290, { life: 0.72 });
+              sfx.playMissileLaunch();
+              hangarShotCd = 0.56;
+            } else {
+              const [sx, sy, sz] = toW(5.6, 11.0, 17.9);
+              spawnHangarShot(sx, sy, sz, ang + (Math.random() - 0.5) * 0.05, 'bullet', 420, { life: 0.52 });
+              sfx.playAutocannon(false);
+              hangarShotCd = 0.14;
+            }
+          }
+        } else {
+          // Playable Mobile Suits: Use exact live 3D weapon muzzle captured directly from drawMotion (zero extra skeleton solve!)
+          const rightA = ang + Math.PI * 0.5;
+          const mx = hangarMuzzlePos.valid ? hangarMuzzlePos.x : (MAP_CX + Math.cos(ang) * 18);
+          const my = hangarMuzzlePos.valid ? hangarMuzzlePos.y : (MAP_CY + Math.sin(ang) * 18);
+          const mz = hangarMuzzlePos.valid ? hangarMuzzlePos.z : 22;
+          const isBeamMs = (hItem.id === 'ref_rx78' || hItem.id === 'guncannon' || hItem.id === 'ref_gm79') && (w === 'rifle' || w === 'spray');
+          if (isBeamMs) {
+            const spray = w === 'spray';
+            spawnHangarShot(mx, my, mz, ang, 'beam', spray ? 560 : 760, {
+              length: spray ? 34 : 110, width: 1.0, life: 0.40, isZeonBeam: false,
+              colOut: 'rgba(255,44,160,0.40)', colIn: '#ff64c4',
+            });
+            sfx.playBeam(!spray);
+            hangarShotCd = spray ? 0.42 : 0.62;
+          } else if (hItem.id === 'kampfer' && w === 'rifle') {
+            for (let pi = 0; pi < 8; pi++) {
+              const spread = (pi - 3.5) * 0.065;
+              spawnHangarShot(mx, my, mz, ang + spread, 'bullet', 430, { life: 0.34 });
+            }
+            sfx.playShotgun();
+            hangarShotCd = 0.56;
+          } else if (w === 'bazooka' || w === 'launcher' || (hItem.id === 'dom' && w === 'rifle') || (hItem.id === 'kampfer' && w === 'asr')) {
+            const isGuncannon240 = hItem.id === 'guncannon' && w === 'bazooka';
+            const isKampferTwin  = hItem.id === 'kampfer' && w === 'bazooka';
+            if (isGuncannon240 || isKampferTwin) {
+              const lat = isGuncannon240 ? 5.0 : 9.8;
+              const fwd = isGuncannon240 ? 14.0 : 12.0;
+              const sz  = isGuncannon240 ? 31.5 : 27.5;
+              for (const sgn of [-1, 1]) {
+                spawnHangarShot(MAP_CX + Math.cos(ang) * fwd + Math.cos(rightA) * sgn * lat, MAP_CY + Math.sin(ang) * fwd + Math.sin(rightA) * sgn * lat, sz, ang, isGuncannon240 ? 'twin_shell' : 'rocket', 320, { life: 0.68, size: 9.8 });
+              }
+            } else {
+              spawnHangarShot(mx, my, mz, ang, 'rocket', 310, { life: 0.70 });
+            }
+            sfx.playMissileLaunch();
+            hangarShotCd = 0.70;
+          } else if (w === 'asr') {
+            spawnHangarShot(mx, my, mz, ang, 'slug', 560, { life: 0.52 });
+            sfx.playMissileLaunch();
+            hangarShotCd = 0.72;
+          } else {
+            spawnHangarShot(mx, my, mz, ang + (Math.random() - 0.5) * 0.05, 'bullet', 460, { life: 0.48 });
+            sfx.playAutocannon(false);
+            hangarShotCd = w === 'gatling' ? 0.095 : 0.13;
+          }
+        }
+      }
+    }
+    for (let i = hangarShots.length - 1; i >= 0; i--) {
+      const s = hangarShots[i];
+      s.age += dt;
+      s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+      if (s.age >= s.life) hangarShots.splice(i, 1);
+    }
+    // Frame the 3D MS or Giant Warship dead-center inside the LEFT blueprint viewport at ANY zoom/aspect!
     const compact = window.innerWidth <= 920 || window.innerHeight <= 540;
-    const xOffset = (compact ? 205 : 175) / Math.max(1.2, state.zoom);
+    const xOffset = (LOGICAL_W * (compact ? 0.275 : 0.255)) / Math.max(1.0, state.zoom);
     state.camX = lerp(state.camX, MAP_CX + xOffset, Math.min(1, dt * 8));
-    state.camY = lerp(state.camY, MAP_CY - 14, Math.min(1, dt * 8));
+    state.camY = lerp(state.camY, MAP_CY - (hItem?.isShip ? 6 : 14), Math.min(1, dt * 8));
     return;
   }
   if (state.mode !== 'playing') {
@@ -4423,6 +5018,16 @@ function update(dt) {
   if (state.hitstop > 0) { state.hitstop -= dt; return; }
 
   state.waveBannerTimer = Math.max(0, state.waveBannerTimer - dt);
+  if (state.bonusBuffTimer > 0 && !state.upgradePending) {
+    state.bonusBuffTimer -= dt;
+    if (state.bonusBuffTimer <= 0) {
+      state.bonusBuffTimer = 0;
+      if (!state.gameOver && state.mode === 'playing' && state.bonusBuffQueue > 0 && !state.paused) {
+        openWaveUpgrade(true);
+        return;
+      }
+    }
+  }
   if (state.upgradeTimer > 0) {
     state.upgradeTimer -= dt;
     if (state.upgradeTimer <= 0) {
@@ -4471,9 +5076,11 @@ function update(dt) {
     let bestVisible = null, bestVisScore = Infinity;
     let bestAny = null, bestAnyScore = Infinity;
     for (const t of destructibles) {
-      if (!t.isEnemy || t.hp <= 0) continue;
-      const d = Math.hypot(t.x - mech.x, t.y - mech.y);
-      if (d > 540) continue;
+      const isHostileShip = t.isWarship && !t.isFriendly;
+      if ((!t.isEnemy && !isHostileShip) || t.hp <= 0) continue;
+      const dRaw = Math.hypot(t.x - mech.x, t.y - mech.y);
+      if (dRaw > 540) continue;
+      const d = (isHostileShip && !t.isWhiteBase) ? (dRaw + 95) : dRaw;
       if (hasManualStickAim) {
         const angDiff = Math.abs(wrapAngle(Math.atan2(t.y - mech.y, t.x - mech.x) - stickAimA));
         if (angDiff > 0.62) continue; // ~35° Right-Stick directional lock cone
@@ -4525,7 +5132,7 @@ function update(dt) {
       if (t.hp <= 0) continue;
       const sp = worldToScreen(t.x, t.y, t.z + t.height * 0.5, state.camX, state.camY, state.zoom);
       const d = Math.hypot(sp.x - state.mouseScreenX, sp.y - state.mouseScreenY);
-      if (t.isEnemy) {
+      if (t.isEnemy || (t.isWarship && !t.isFriendly)) {
         if (d < bestEnemyDist) { bestEnemyDist = d; bestEnemy = t; }
       } else if (d < bestPropDist) {
         bestPropDist = d; bestProp = t;
@@ -4604,54 +5211,447 @@ function update(dt) {
   const ilen = Math.hypot(ix, iy);
   if (ilen > 1) { ix /= ilen; iy /= ilen; }
 
-  const moveSpeed = (mech.grounded ? 122 : 158) * mech.speedMult;
+  const inSpace = isSpaceMap();
+  const moveSpeed = (inSpace ? 152 : (mech.grounded ? 122 : 158)) * mech.speedMult;
   const isBraking = ilen === 0;
   const accel = (mech.qbTimer > 0 || mech.axeSwingTime > 0)
     ? 140
-    : (mech.grounded ? (isBraking ? 560 : 420) : 450);
+    : (inSpace ? (isBraking ? 155 : 460) : (mech.grounded ? (isBraking ? 560 : 420) : 450));
   if (mech.qbTimer <= 0 && mech.axeSwingTime <= 0) {
     mech.vx += clamp(ix * moveSpeed - mech.vx, -accel * dt, accel * dt);
     mech.vy += clamp(iy * moveSpeed - mech.vy, -accel * dt, accel * dt);
   } else if (mech.meleeDashTimer <= 0) {
-    mech.vx *= Math.pow(0.24, dt);
-    mech.vy *= Math.pow(0.24, dt);
+    mech.vx *= Math.pow(inSpace ? 0.36 : 0.24, dt);
+    mech.vy *= Math.pow(inSpace ? 0.36 : 0.24, dt);
   }
 
   const pcMap = getActivePcBindMap();
   const wantsHover = !playerIncap && (isInputCodeHeld(pcMap.jump) || state.touchJumpHeld || state.gpJumpHeld) && !mech.overheated && mech.boost > 0.5;
   mech.isHovering = wantsHover;
-  if (wantsHover) {
-    mech.boost = Math.max(0, mech.boost - 36 * dt);
-    mech.boostRegenDelay = 0.45;
-    if (mech.boost <= 0.5) { mech.overheated = true; mech.boostRegenDelay = 1.05; }
-    const headroom = MAX_HOVER_ALTITUDE - mech.z;
-    mech.vz = headroom > 8 ? Math.min(120, mech.vz + 460 * dt) : lerp(mech.vz, clamp(headroom * 5.0, -30, 35), Math.min(1, dt * 12));
+  if (inSpace) {
+    // A Baoa Qu Zero-G: SPACE = AMBAC Vertical-Layer Dodge (surges up to Z=38 to evade Mega-Particle Beams & crossfire!)
+    if (wantsHover) {
+      mech.boost = Math.max(0, mech.boost - 34 * dt);
+      mech.boostRegenDelay = 0.42;
+      if (mech.boost <= 0.5) { mech.overheated = true; mech.boostRegenDelay = 1.0; }
+      mech.vz = lerp(mech.vz, (MAX_HOVER_ALTITUDE - mech.z) * 7.5, Math.min(1, dt * 12));
+    } else {
+      const cruiseZ = 12 + Math.sin(state.time * 2.2) * 2.2;
+      mech.vz = lerp(mech.vz, (cruiseZ - mech.z) * 5.2, Math.min(1, dt * 10));
+    }
+    if (mech.boostRegenDelay > 0) mech.boostRegenDelay -= dt;
+    else {
+      const regenRate = (mech.overheated ? 34 : 52) * mech.boostRegenMult;
+      mech.boost = Math.min(mech.maxBoost, mech.boost + regenRate * dt);
+      if (mech.overheated && mech.boost >= mech.maxBoost * 0.32) mech.overheated = false;
+    }
+    mech.x = clamp(mech.x + mech.vx * dt, 180, WORLD_W - 180);
+    mech.y = clamp(mech.y + mech.vy * dt, 180, WORLD_H - 180);
+    mech.z = clamp(mech.z + mech.vz * dt, 6, MAX_HOVER_ALTITUDE);
     mech.grounded = false;
   } else {
-    mech.vz -= 290 * dt;
-  }
-
-  if (mech.boostRegenDelay > 0) mech.boostRegenDelay -= dt;
-  else {
-    const regenRate = (mech.grounded ? (mech.overheated ? 34 : 52) : 9) * mech.boostRegenMult;
-    mech.boost = Math.min(mech.maxBoost, mech.boost + regenRate * dt);
-    if (mech.overheated && mech.boost >= mech.maxBoost * 0.32) mech.overheated = false;
-  }
-
-  mech.x = clamp(mech.x + mech.vx * dt, 180, WORLD_W - 180);
-  mech.y = clamp(mech.y + mech.vy * dt, 180, WORLD_H - 180);
-  resolveBuildingCollisions(mech, 12);
-
-  const floorZ = getFloorHeightAt(mech.x, mech.y, mech.z);
-  mech.z += mech.vz * dt;
-  if (mech.z > MAX_HOVER_ALTITUDE) { mech.z = MAX_HOVER_ALTITUDE; if (mech.vz > 0) mech.vz = 0; }
-  if (mech.z <= floorZ) {
-    if (!mech.grounded && mech.vz < -50) {
-      mech.landingSquat = clamp(-mech.vz / 165, 0.45, 1.0);
-      triggerMsFootstep(mech, true, 0, true);
+    if (wantsHover) {
+      mech.boost = Math.max(0, mech.boost - 36 * dt);
+      mech.boostRegenDelay = 0.45;
+      if (mech.boost <= 0.5) { mech.overheated = true; mech.boostRegenDelay = 1.05; }
+      const headroom = MAX_HOVER_ALTITUDE - mech.z;
+      mech.vz = headroom > 8 ? Math.min(120, mech.vz + 460 * dt) : lerp(mech.vz, clamp(headroom * 5.0, -30, 35), Math.min(1, dt * 12));
+      mech.grounded = false;
+    } else {
+      mech.vz -= 290 * dt;
     }
-    mech.z = floorZ; mech.vz = 0; mech.grounded = true;
-  } else if (mech.z > floorZ + 1.5) mech.grounded = false;
+
+    if (mech.boostRegenDelay > 0) mech.boostRegenDelay -= dt;
+    else {
+      const regenRate = (mech.grounded ? (mech.overheated ? 34 : 52) : 9) * mech.boostRegenMult;
+      mech.boost = Math.min(mech.maxBoost, mech.boost + regenRate * dt);
+      if (mech.overheated && mech.boost >= mech.maxBoost * 0.32) mech.overheated = false;
+    }
+
+    mech.x = clamp(mech.x + mech.vx * dt, 180, WORLD_W - 180);
+    mech.y = clamp(mech.y + mech.vy * dt, 180, WORLD_H - 180);
+    resolveBuildingCollisions(mech, 12);
+
+    const floorZ = getFloorHeightAt(mech.x, mech.y, mech.z);
+    mech.z += mech.vz * dt;
+    if (mech.z > MAX_HOVER_ALTITUDE) { mech.z = MAX_HOVER_ALTITUDE; if (mech.vz > 0) mech.vz = 0; }
+    if (mech.z <= floorZ) {
+      if (!mech.grounded && mech.vz < -50) {
+        mech.landingSquat = clamp(-mech.vz / 165, 0.45, 1.0);
+        triggerMsFootstep(mech, true, 0, true);
+      }
+      mech.z = floorZ; mech.vz = 0; mech.grounded = true;
+    } else if (mech.z > floorZ + 1.5) mech.grounded = false;
+  }
+
+  // Update A Baoa Qu Drifting Asteroids, Opposing 2x Battle Fleets (15s/30s Respawn), White Base Boss Event & Cross-Fire Mega-Particle Beams!
+  if (inSpace) {
+    for (const d of destructibles) {
+      if (d.hp > 0 && (d.type === 'asteroid' || d.type === 'spaceDebris')) {
+        d.x += (d.driftVx || 0) * dt;
+        d.y += (d.driftVy || 0) * dt;
+        d.yaw += (d.spinSpeed || 0) * dt;
+        d.z = 8 + Math.sin(state.time * 1.3 + (d.bobPhase || 0)) * 3.2;
+        if (d.x < 195 || d.x > WORLD_W - 195) d.driftVx = -(d.driftVx || 0);
+        if (d.y < 195 || d.y > WORLD_H - 195) d.driftVy = -(d.driftVy || 0);
+      }
+    }
+
+    // 1. Update Opposing 3-Ship Battle Lines (Slow Local Maneuvering + Cross-Fire Mega-Particle Beams & Heavy Artillery!)
+    for (const sh of spaceFleet) {
+      if (sh.hp <= 0) {
+        sh.respawnTimer = Math.max(0, (sh.respawnTimer || 0) - dt);
+        if (sh.respawnTimer <= 0) {
+          const diff = getDifficultyMult(state.wave);
+          const baseHp = (sh.shipClass === 'flagship' ? 2700 : 1400) + (state.wave - 1) * (sh.shipClass === 'flagship' ? 260 : 140);
+          sh.maxHp = Math.round(baseHp * (0.72 + 0.28 * diff) * (sh.isFriendly ? 1.35 : 1.0));
+          sh.hp = sh.maxHp;
+          sh.hitFlash = 0;
+          sh.x = sh.homeX;
+          sh.y = sh.isFriendly ? (WORLD_H + 140) : -140;
+          sh.patrolX = sh.homeX; sh.patrolY = sh.homeY;
+          sh.entering = true;
+          sh.fireCd = 3.5 + Math.random() * 2.5;
+          sh.shellCd = 3.0 + Math.random() * 2.5;
+          if (!sh.isFriendly && !destructibles.includes(sh)) destructibles.push(sh);
+        }
+        continue;
+      }
+      sh.hitFlash = Math.max(0, (sh.hitFlash || 0) - dt * 6);
+      const baseYaw = sh.baseYaw ?? (sh.isFriendly ? -Math.PI * 0.5 : Math.PI * 0.5);
+      if (sh.entering) {
+        const dyH = sh.homeY - sh.y;
+        sh.yaw = baseYaw;
+        if (Math.abs(dyH) < 5) { sh.y = sh.homeY; sh.entering = false; }
+        else sh.y += Math.sign(dyH) * Math.min(Math.abs(dyH), 95 * dt);
+      } else {
+        // Slow capital-ship tactical maneuvering within a local patrol pocket (±110 X, ±52 Y around station)!
+        sh.patrolCd = (sh.patrolCd || 0) - dt;
+        const dpx = (sh.patrolX ?? sh.homeX) - sh.x;
+        const dpy = (sh.patrolY ?? sh.homeY) - sh.y;
+        const dp = Math.hypot(dpx, dpy);
+        if (sh.patrolCd <= 0 || dp < 14) {
+          sh.patrolCd = 4.2 + Math.random() * 3.8;
+          sh.patrolX = clamp(sh.homeX + (Math.random() - 0.5) * 210, 220, WORLD_W - 220);
+          sh.patrolY = clamp(sh.homeY + (Math.random() - 0.5) * 96, sh.isFriendly ? 1285 : 110, sh.isFriendly ? 1425 : 260);
+        }
+        if (dp > 2) {
+          const moveSpd = sh.shipClass === 'flagship' ? 18 : 24;
+          sh.x += (dpx / dp) * Math.min(dp, moveSpd * dt);
+          sh.y += (dpy / dp) * Math.min(dp, moveSpd * dt);
+        }
+        // Subtle hull heading swivel toward opposing fleet / player (±18° around base battle-line bearing)
+        const desiredYaw = !sh.isFriendly
+          ? (baseYaw + clamp(wrapAngle(Math.atan2(mech.y - sh.y, mech.x - sh.x) - baseYaw), -0.32, 0.32))
+          : (baseYaw + Math.sin(state.time * 0.35 + sh.phase) * 0.22);
+        sh.yaw = lerpAngle(sh.yaw, desiredYaw, Math.min(1, dt * 0.9));
+      }
+      sh.z = 14 + Math.sin(state.time * 0.75 + sh.phase) * 3.0;
+      if (sh.hp < sh.maxHp * 0.45) {
+        sh.smokeCd = (sh.smokeCd || 0) - dt;
+        if (sh.smokeCd <= 0) {
+          sh.smokeCd = 0.22;
+          addParticle({
+            x: sh.x + (Math.random() - 0.5) * 44, y: sh.y + (Math.random() - 0.5) * 36, z: sh.z + 24,
+            vx: (Math.random() - 0.5) * 14, vy: (Math.random() - 0.5) * 14, vz: 20,
+            size: 15, growRate: 12, sprite: 8, animStart: 8, animFrames: 8,
+            age: 0, life: 0.75, r: 0.78, g: 0.72, b: 0.70, alpha: 0.85,
+          });
+        }
+      }
+      if (!sh.entering && !state.waveClearing) {
+        // A. Opposing Warship Main Cannon Mega-Particle Beam Cross-Fire (slimmer razor-sharp beams!)
+        sh.fireCd -= dt;
+        if (sh.fireCd <= 0 && spaceBeamSweeps.length < 4) {
+          sh.fireCd = (sh.shipClass === 'flagship' ? 7.0 : 9.2) + Math.random() * 4.2;
+          const oppShips = spaceFleet.filter((o) => o.isFriendly !== sh.isFriendly && o.hp > 0 && !o.entering);
+          let tx = sh.x + (Math.random() - 0.5) * 260;
+          let ty = sh.isFriendly ? 160 : (WORLD_H - 160);
+          if (!sh.isFriendly && Math.random() < 0.55) {
+            tx = clamp(mech.x + (Math.random() - 0.5) * 130, 220, WORLD_W - 220);
+            ty = mech.y;
+          } else if (oppShips.length > 0) {
+            const pick = oppShips[Math.floor(Math.random() * oppShips.length)];
+            tx = pick.x + (Math.random() - 0.5) * 60;
+            ty = pick.y;
+          }
+          const rawAng = Math.atan2(ty - sh.y, tx - sh.x);
+          const ang = sh.yaw + clamp(wrapAngle(rawAng - sh.yaw), -0.46, 0.46);
+          const muzzleOff = sh.shipClass === 'flagship' ? 92 : 72;
+          const x0 = sh.x + Math.cos(sh.yaw) * muzzleOff;
+          const y0 = sh.y + Math.sin(sh.yaw) * muzzleOff;
+          spaceBeamSweeps.push({
+            sourceShip: sh, isFriendly: sh.isFriendly, side: sh.side,
+            x0, y0, x1: x0 + Math.cos(ang) * 1380, y1: y0 + Math.sin(ang) * 1380,
+            ang, halfWidth: sh.shipClass === 'flagship' ? 15 : 12,
+            age: 0, warnDur: 1.9, fireDur: 1.0, fadeDur: 0.55, tickCd: 0,
+          });
+          if (!sh.isFriendly) sfx.playBossWarning();
+        }
+        // B. Secondary Warship Artillery Shell Barrage against Opposing Fleet & Player!
+        sh.shellCd = (sh.shellCd ?? 4.0) - dt;
+        if (sh.shellCd <= 0) {
+          sh.shellCd = (sh.shipClass === 'flagship' ? 4.4 : 6.0) + Math.random() * 2.8;
+          const oppShips = spaceFleet.filter((o) => o.isFriendly !== sh.isFriendly && o.hp > 0 && !o.entering);
+          let tx = sh.x, ty = sh.isFriendly ? 180 : (WORLD_H - 180), tz = 18;
+          if (!sh.isFriendly && Math.hypot(mech.x - sh.x, mech.y - sh.y) < 720 && Math.random() < 0.62) {
+            tx = mech.x; ty = mech.y; tz = mech.z + 14;
+          } else if (oppShips.length > 0) {
+            const pick = oppShips[Math.floor(Math.random() * oppShips.length)];
+            tx = pick.x + (Math.random() - 0.5) * 45; ty = pick.y; tz = pick.z + 16;
+          }
+          const sAng = Math.atan2(ty - sh.y, tx - sh.x) + (Math.random() - 0.5) * 0.08;
+          const distS = Math.max(90, Math.hypot(tx - sh.x, ty - sh.y));
+          const mOff = sh.shipClass === 'flagship' ? 76 : 58;
+          const fx = sh.x + Math.cos(sh.yaw) * mOff, fy = sh.y + Math.sin(sh.yaw) * mOff;
+          const spd = 290;
+          projectiles.push({
+            type: 'tank_shell', friendly: sh.isFriendly, fromWarship: true,
+            damage: sh.isFriendly ? 78 : 26, shipDamage: 92,
+            x: fx, y: fy, z: sh.z + 18,
+            vx: Math.cos(sAng) * spd, vy: Math.sin(sAng) * spd,
+            vz: clamp((tz - (sh.z + 18)) / Math.max(0.15, distS / spd), -45, 45),
+            age: 0, life: 3.4,
+          });
+          addFlashLight(fx, fy, sh.z + 18, 1.0, 0.72, 0.25, 68, 1.8, 0.10);
+        }
+      }
+    }
+
+    // 2. Update SCV-70 White Base Boss Event:
+    //    - Advances toward Friendly Warship Line (ZEON) or Enemy Line (EFSF)!
+    //    - Priority: Player FIRST, Friendly Warships SECOND (when Hostile)!
+    //    - 360° Turret-Tracking 880mm Twin Cannon + Single-Side Broadside/Rearward Mega-Particle Beams + Sweeping Vulcan Curtain!
+    if (whiteBaseEvent) {
+      const wb = whiteBaseEvent;
+      wb.hitFlash = Math.max(0, (wb.hitFlash || 0) - dt * 6);
+      if (wb.hp <= 0) {
+        whiteBaseEvent = null;
+      } else if (wb.retreating) {
+        wb.x += wb.dirX * 115 * dt;
+        wb.yaw = wb.dirX > 0 ? 0 : Math.PI;
+        wb.wbMainDeploy = lerp(wb.wbMainDeploy, 0, Math.min(1, dt * 4));
+        wb.wbMegaDeploy = lerp(wb.wbMegaDeploy, 0, Math.min(1, dt * 4));
+        if (wb.x < -220 || wb.x > WORLD_W + 220) whiteBaseEvent = null;
+      } else {
+        // Advance steadily toward opposing fleet line while slowly strafing/maneuvering laterally!
+        const targetFleetShips = spaceFleet.filter((o) => o.isFriendly !== wb.isFriendly && o.hp > 0);
+        const goalY = wb.isFriendly ? 470 : 1035; // Advance close to friendly fleet line (ZEON) or enemy line (EFSF)!
+        const goalShip = targetFleetShips.length > 0
+          ? targetFleetShips.reduce((a, b) => (Math.hypot(a.x - wb.x, a.y - wb.y) < Math.hypot(b.x - wb.x, b.y - wb.y) ? a : b))
+          : null;
+        const desiredY = goalShip ? clamp(goalShip.y + (wb.isFriendly ? 290 : -310), 340, 1110) : goalY;
+
+        let mvX = wb.dirX * wb.cruiseSpd;
+        let mvY = clamp(desiredY - wb.y, -24, 24) * 0.95;
+        if (wb.x > WORLD_W - 250 && wb.dirX > 0) wb.dirX = -1;
+        else if (wb.x < 250 && wb.dirX < 0) wb.dirX = 1;
+        // Once well inside the arena, gently blend movement speed so White Base cruises steadily at ~28-34 u/s
+        const mvLen = Math.hypot(mvX, mvY) || 1;
+        const maxSpd = wb.x < 170 ? 48 : wb.cruiseSpd;
+        if (mvLen > maxSpd) { mvX = (mvX / mvLen) * maxSpd; mvY = (mvY / mvLen) * maxSpd; }
+        wb.x += mvX * dt;
+        wb.y = clamp(wb.y + mvY * dt, 260, 1160);
+        const moveYaw = Math.atan2(mvY, mvX);
+        wb.yaw = lerpAngle(wb.yaw, moveYaw, Math.min(1, dt * 1.4));
+        wb.z = 16 + Math.sin(state.time * 1.1) * 3.0;
+        const wantDeploy = (wb.wbDeployTimer > 0) ? 1 : 0;
+        wb.wbDeployTimer = Math.max(0, wb.wbDeployTimer - dt);
+        wb.wbMainDeploy = lerp(wb.wbMainDeploy, wantDeploy, Math.min(1, dt * 3.5));
+        wb.wbMegaDeploy = lerp(wb.wbMegaDeploy, wantDeploy, Math.min(1, dt * 3.5));
+
+        if (wb.hp < wb.maxHp * 0.45) {
+          wb.smokeCd = (wb.smokeCd || 0) - dt;
+          if (wb.smokeCd <= 0) {
+            wb.smokeCd = 0.20;
+            addParticle({
+              x: wb.x + (Math.random() - 0.5) * 52, y: wb.y + (Math.random() - 0.5) * 44, z: wb.z + 28,
+              vx: 0, vy: 0, vz: 22, size: 15, growRate: 12, sprite: 8, animStart: 8, animFrames: 8,
+              age: 0, life: 0.72, r: 0.80, g: 0.72, b: 0.68, alpha: 0.88,
+            });
+          }
+        }
+
+        // Target Selection: Hostile WB -> Player FIRST, Player's Friendly Warships SECOND; Allied WB -> Enemy Boss/MS FIRST, Enemy Warships SECOND!
+        let tgtX = mech.x, tgtY = mech.y, tgtZ = mech.z + 16;
+        if (!wb.isFriendly) {
+          const distToPlayer = Math.hypot(mech.x - wb.x, mech.y - wb.y);
+          const playerValid = !state.dying && !state.gameOver && distToPlayer < 720;
+          if (!playerValid && goalShip) {
+            tgtX = goalShip.x; tgtY = goalShip.y; tgtZ = goalShip.z + 18;
+          } else {
+            tgtX = mech.x; tgtY = mech.y; tgtZ = mech.z + 16;
+          }
+        } else {
+          let bestE = null, bestD = Infinity;
+          for (const en of destructibles) {
+            if (!en.isEnemy || en.hp <= 0) continue;
+            const d = Math.hypot(en.x - wb.x, en.y - wb.y);
+            if (d < bestD) { bestD = d; bestE = en; }
+          }
+          if (bestE) { tgtX = bestE.x; tgtY = bestE.y; tgtZ = (bestE.z || 12) + 16; }
+          else if (goalShip) { tgtX = goalShip.x; tgtY = goalShip.y; tgtZ = goalShip.z + 18; }
+          else { tgtX = wb.x + Math.cos(wb.yaw) * 400; tgtY = wb.y + Math.sin(wb.yaw) * 400; }
+        }
+        const aimToTarget = Math.atan2(tgtY - wb.y, tgtX - wb.x);
+        wb.mainAimYaw = lerpAngle(wb.mainAimYaw ?? wb.yaw, aimToTarget, Math.min(1, dt * 4.5));
+        const relAim = wrapAngle(aimToTarget - wb.yaw);
+        wb.megaAimYawL = lerpAngle(wb.megaAimYawL ?? wb.yaw, relAim > -0.65 ? aimToTarget : wb.yaw, Math.min(1, dt * 3.8));
+        wb.megaAimYawR = lerpAngle(wb.megaAimYawR ?? wb.yaw, relAim <  0.65 ? aimToTarget : wb.yaw, Math.min(1, dt * 3.8));
+
+        const inArena = wb.x > 130 && wb.x < WORLD_W - 130 && !state.waveClearing;
+        if (inArena) {
+          const rotWB = buildRot3(wb.yaw - Math.PI * 0.5);
+          const toWB = (lx, ly, lz) => {
+            const v = transformVec3(rotWB, lx * wb.scale, ly * wb.scale, lz * wb.scale);
+            return [wb.x + v.x, wb.y + v.y, wb.z + v.z];
+          };
+
+          // A. 360° Turret-Rotating 880mm Twin Main Cannon (2 parallel heavy shells aimed directly at target!)
+          wb.mainCd -= dt;
+          if (wb.mainCd <= 0) {
+            wb.mainCd = 3.8 + Math.random() * 1.4;
+            wb.wbDeployTimer = Math.max(wb.wbDeployTimer, 3.2);
+            // Alternate 20% of shots toward friendly fleet if hostile & player is mid-far so our fleet stays under pressure too
+            let sxT = tgtX, syT = tgtY, szT = tgtZ;
+            if (!wb.isFriendly && goalShip && Math.hypot(mech.x - wb.x, mech.y - wb.y) > 420 && Math.random() < 0.25) {
+              sxT = goalShip.x; syT = goalShip.y; szT = goalShip.z + 18;
+            }
+            const aimA = Math.atan2(syT - wb.y, sxT - wb.x);
+            wb.mainAimYaw = aimA;
+            const distT = Math.max(80, Math.hypot(sxT - wb.x, syT - wb.y));
+            const spd = 310;
+            const [pivX, pivY, pivZ] = toWB(0, 13.6, 9.65);
+            const perpA = aimA + Math.PI * 0.5;
+            for (const sgn of [-1, 1]) {
+              const fx = pivX + Math.cos(aimA) * 34 + Math.cos(perpA) * sgn * 5.2;
+              const fy = pivY + Math.sin(aimA) * 34 + Math.sin(perpA) * sgn * 5.2;
+              projectiles.push({
+                type: 'tank_shell', friendly: wb.isFriendly, fromWarship: true,
+                damage: wb.isFriendly ? 72 : 28, shipDamage: 88,
+                x: fx, y: fy, z: pivZ,
+                vx: Math.cos(aimA) * spd, vy: Math.sin(aimA) * spd,
+                vz: clamp((szT - pivZ) / Math.max(0.12, distT / spd), -65, 65),
+                age: 0, life: 2.6,
+              });
+            }
+            sfx.playMissileLaunch();
+          }
+
+          // B. Side Mega-Particle Cannons: Can fire BOTH forward OR SINGLE-SIDE toward flank & rear targets!
+          wb.megaCd -= dt;
+          if (wb.megaCd <= 0) {
+            wb.megaCd = 6.8 + Math.random() * 1.8;
+            wb.wbDeployTimer = Math.max(wb.wbDeployTimer, 4.2);
+            const aimA = Math.atan2(tgtY - wb.y, tgtX - wb.x);
+            const rel = wrapAngle(aimA - wb.yaw);
+            // Local -X (mega_l) faces angle wb.yaw + PI/2 (rel > 0); Local +X (mega_r) faces wb.yaw - PI/2 (rel < 0)!
+            const sidesToFire = Math.abs(rel) <= 0.65
+              ? [-23.2, 23.2]             // Target in front cone: BOTH cannons converge!
+              : (rel > 0 ? [-23.2] : [23.2]); // Target on flank or rear: SINGLE-SIDE cannon swivels & fires!
+            for (const sideX of sidesToFire) {
+              const [pivX, pivY] = toWB(sideX, 2.0, 7.8);
+              const bx = pivX + Math.cos(aimA) * 22;
+              const by = pivY + Math.sin(aimA) * 22;
+              spaceBeamSweeps.push({
+                sourceShip: wb, isFriendly: wb.isFriendly, side: 'efsf',
+                x0: bx, y0: by, x1: bx + Math.cos(aimA) * 1180, y1: by + Math.sin(aimA) * 1180,
+                ang: aimA, halfWidth: 11,
+                age: 0, warnDur: 1.75, fireDur: 1.0, fadeDur: 0.55, tickCd: 0,
+              });
+            }
+            if (!wb.isFriendly) sfx.playBossWarning();
+          }
+
+          // C. Port & Starboard Sweeping Anti-Aircraft Vulcan Curtain!
+          if (wb.vulcanBurst > 0) {
+            wb.vulcanBurst -= dt;
+            wb.vulcanCd -= dt;
+            if (wb.vulcanCd <= 0) {
+              wb.vulcanCd = 0.14;
+              const sweep = Math.sin(state.time * 6.5) * 0.62;
+              const mounts = [[18.2, 21.5, 2.8], [5.3, 19.3, 6.45], [18.0, 32.5, 2.0]];
+              const m = mounts[wb.vulcanStep % mounts.length];
+              wb.vulcanStep++;
+              const [rx, ry, rz] = toWB( m[0], m[1], m[2]);
+              const [lx, ly, lz] = toWB(-m[0], m[1], m[2]);
+              const rA = wb.yaw - Math.PI * 0.5 + sweep;
+              const lA = wb.yaw + Math.PI * 0.5 - sweep;
+              projectiles.push({
+                type: 'enemy_bolt', friendly: wb.isFriendly, vulcan: true, damage: wb.isFriendly ? 18 : 9,
+                x: rx, y: ry, z: rz, vx: Math.cos(rA) * 320, vy: Math.sin(rA) * 320, vz: 0, age: 0, life: 0.95,
+              });
+              projectiles.push({
+                type: 'enemy_bolt', friendly: wb.isFriendly, vulcan: true, damage: wb.isFriendly ? 18 : 9,
+                x: lx, y: ly, z: lz, vx: Math.cos(lA) * 320, vy: Math.sin(lA) * 320, vz: 0, age: 0, life: 0.95,
+              });
+            }
+          } else {
+            wb.vulcanCd -= dt;
+            if (wb.vulcanCd <= 0) {
+              wb.vulcanBurst = 2.0;
+              wb.vulcanCd = 0.05;
+              wb.wbDeployTimer = Math.max(wb.wbDeployTimer, 2.4);
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Update All Active Warship Mega-Particle Beams (1.9s Warning -> 1.0s Continuous Hold -> 0.55s Fade-Out!)
+    for (let i = spaceBeamSweeps.length - 1; i >= 0; i--) {
+      const sw = spaceBeamSweeps[i];
+      if (sw.age < sw.warnDur && sw.sourceShip && sw.sourceShip.hp <= 0) {
+        spaceBeamSweeps.splice(i, 1);
+        continue;
+      }
+      sw.age += dt;
+      const totalDur = sw.warnDur + sw.fireDur + (sw.fadeDur || 0.55);
+      if (sw.age >= sw.warnDur && sw.age < sw.warnDur + sw.fireDur) {
+        if (sw.age - dt < sw.warnDur) {
+          if (!sw.isFriendly) state.shake = Math.min(9, state.shake + 4.2);
+          sfx.playBeamMagnum();
+        }
+        sw.tickCd -= dt;
+        if (sw.tickCd <= 0) {
+          sw.tickCd = 0.18;
+          const dx = sw.x1 - sw.x0, dy = sw.y1 - sw.y0;
+          const len2 = dx * dx + dy * dy || 1;
+          const distToLine = (px, py) => {
+            const u = clamp(((px - sw.x0) * dx + (py - sw.y0) * dy) / len2, 0, 1);
+            return Math.hypot(px - (sw.x0 + dx * u), py - (sw.y0 + dy * u));
+          };
+          // ALL Warship Mega-Particle Beams (both Enemy & Friendly cross-fire!) damage Player if caught in the firing corridor!
+          if (!state.dying && mech.z < 25 && mech.invulnTimer <= 0 && distToLine(mech.x, mech.y) < sw.halfWidth + 9) {
+            damagePlayer(sw.isFriendly ? 58 : 75);
+          }
+          // Enemy Warship Beams damage Friendly Warships & Allied White Base!
+          if (!sw.isFriendly) {
+            for (const fsh of spaceFleet) {
+              if (!fsh.isFriendly || fsh.hp <= 0 || fsh.entering) continue;
+              if (distToLine(fsh.x, fsh.y) < sw.halfWidth + fsh.radius * 0.72) {
+                damageFriendlyShip(fsh, 64, fsh.x, fsh.y, fsh.z + 18);
+              }
+            }
+            if (whiteBaseEvent && whiteBaseEvent.isFriendly && whiteBaseEvent.hp > 0 && distToLine(whiteBaseEvent.x, whiteBaseEvent.y) < sw.halfWidth + 55) {
+              damageFriendlyShip(whiteBaseEvent, 32, whiteBaseEvent.x, whiteBaseEvent.y, whiteBaseEvent.z + 20);
+            }
+          }
+          // Friendly Warship Beams damage Enemy MS, Bosses, Enemy Warships & Asteroids!
+          for (const en of destructibles) {
+            if (en.hp <= 0 || en === sw.sourceShip) continue;
+            if (!sw.isFriendly && (en.isEnemy || en.isWarship)) continue;
+            if ((en.z || 0) < 30 && distToLine(en.x, en.y) < sw.halfWidth + (en.radius || 12)) {
+              const dmg = en.isBoss ? 24 : (en.isWarship ? 66 : (en.isEnemy ? 52 : 130));
+              damageTarget(en, dmg, en.x, en.y, (en.z || 10) + 12, 0, sw.ang, 'heavy');
+            }
+          }
+        }
+      } else if (sw.age >= totalDur) {
+        spaceBeamSweeps.splice(i, 1);
+      }
+    }
+  }
 
   for (let i = pickups.length - 1; i >= 0; i--) {
     const pk = pickups[i];
@@ -4828,14 +5828,22 @@ function update(dt) {
       continue;
     }
 
-    const dxP = mech.x - t.x, dyP = mech.y - t.y;
+    // E.F.S.F. Space Event: Enemies prioritize attacking Allied White Base unless intercepted at close range by Player!
+    const distMech = Math.hypot(mech.x - t.x, mech.y - t.y) || 1;
+    const focusWB = (whiteBaseEvent && whiteBaseEvent.isFriendly && whiteBaseEvent.hp > 0 && !whiteBaseEvent.retreating && whiteBaseEvent.x > 140 && whiteBaseEvent.x < WORLD_W - 140 && distMech > 175);
+    const tgtX = focusWB ? whiteBaseEvent.x : mech.x;
+    const tgtY = focusWB ? whiteBaseEvent.y : mech.y;
+    const tgtVx = focusWB ? (whiteBaseEvent.dirX * whiteBaseEvent.cruiseSpd) : mech.vx;
+    const tgtVy = focusWB ? 0 : mech.vy;
+    t.targetZ = focusWB ? (whiteBaseEvent.z + 10) : mech.z;
+    const dxP = tgtX - t.x, dyP = tgtY - t.y;
     const distP = Math.hypot(dxP, dyP) || 1;
     const angToPlayer = Math.atan2(dyP, dxP);
 
     if (t.isMs) {
       const leadT = clamp(distP / 280, 0, 0.55);
-      const aimX = mech.x + mech.vx * leadT * 0.65;
-      const aimY = mech.y + mech.vy * leadT * 0.65;
+      const aimX = tgtX + tgtVx * leadT * 0.65;
+      const aimY = tgtY + tgtVy * leadT * 0.65;
       t.aimYaw = lerpAngle(t.aimYaw, Math.atan2(aimY - t.y, aimX - t.x), Math.min(1, dt * (t.isBoss ? 8.5 : 6.5)));
       t.evadeCd = Math.max(0, t.evadeCd - dt);
       t.evadeTimer = Math.max(0, t.evadeTimer - dt);
@@ -4946,6 +5954,9 @@ function update(dt) {
         } else if (t.type === 'boss_kampfer') {
           t.fireCd = 1.30 + Math.random() * 0.55;
           t.burstLeft = 1;
+        } else if (t.type === 'ref_gm79') {
+          t.fireCd = 1.60 + Math.random() * 0.90;
+          t.burstLeft = 2;
         } else {
           t.fireCd = t.isMegaBoss ? (1.15 + Math.random() * 0.55) : (t.isBoss ? (1.35 + Math.random() * 0.75) : (1.65 + Math.random() * 1.1));
           t.burstLeft = t.type === 'boss_gouf' ? 7 : (t.type === 'boss_char' ? 6 : 5);
@@ -4956,29 +5967,30 @@ function update(dt) {
         t.burstCd -= dt;
         if (t.burstCd <= 0) {
           t.burstLeft--;
-          t.burstCd = t.type === 'boss_gouf' ? 0.082 : (t.type === 'boss_char' ? 0.088 : (t.type === 'boss_gundam' ? 0.112 : 0.105));
+          t.burstCd = t.type === 'ref_gm79' ? 0.22 : (t.type === 'boss_gouf' ? 0.082 : (t.type === 'boss_char' ? 0.088 : (t.type === 'boss_gundam' ? 0.112 : 0.105)));
           t.gatlingRecoil = 1.0;
-          const a = t.aimYaw + (Math.random() - 0.5) * ((t.type === 'boss_ref_rx78' || t.type === 'boss_guncannon') ? 0.025 : 0.055);
+          const a = t.aimYaw + (Math.random() - 0.5) * ((t.type === 'boss_ref_rx78' || t.type === 'boss_guncannon' || t.type === 'ref_gm79') ? 0.032 : 0.055);
           const useMuz = Number.isFinite(t.muzzlePos?.x);
           const fx = useMuz ? t.muzzlePos.x : (t.x + Math.cos(a) * 16);
           const fy = useMuz ? t.muzzlePos.y : (t.y + Math.sin(a) * 16);
           const fz = useMuz ? t.muzzlePos.z : (t.z + 21);
-          if (t.type === 'boss_ref_rx78' || t.type === 'boss_guncannon') {
-            // Player-equivalent Beam Rifle (nerfed speed 680/620 so clearly dodgeable!)
-            const bSpd = t.type === 'boss_ref_rx78' ? 680 : 620;
-            const dz = clamp((mech.z + 18 - fz) / Math.max(0.08, distP / bSpd), -160, 160);
+          if (t.type === 'boss_ref_rx78' || t.type === 'boss_guncannon' || t.type === 'ref_gm79') {
+            // Player-equivalent Beam Rifle / GM Beam Spray Gun (clearly dodgeable!)
+            const isSpray = t.type === 'ref_gm79';
+            const bSpd = isSpray ? 500 : (t.type === 'boss_ref_rx78' ? 680 : 620);
+            const dz = clamp(((t.targetZ ?? mech.z) + 18 - fz) / Math.max(0.08, distP / bSpd), -160, 160);
             projectiles.push({
-              type: 'enemy_beam', friendly: false, damage: t.type === 'boss_ref_rx78' ? 30 : 26,
-              beam: { length: 88, range: 560, speed: bSpd, width: 1.9 },
+              type: 'enemy_beam', friendly: false, damage: isSpray ? 16 : (t.type === 'boss_ref_rx78' ? 30 : 26),
+              beam: { length: isSpray ? 32 : 88, range: isSpray ? 380 : 560, speed: bSpd, width: isSpray ? 1.45 : 1.9 },
               x: fx, y: fy, z: fz, vx: Math.cos(a) * bSpd, vy: Math.sin(a) * bSpd, vz: dz,
-              age: 0, life: 1.15,
+              age: 0, life: isSpray ? 0.90 : 1.15,
             });
-            addFlashLight(fx, fy, fz, 1.0, 0.38, 0.78, 86, 2.4, 0.14);
+            addFlashLight(fx, fy, fz, 1.0, 0.38, 0.78, isSpray ? 58 : 86, isSpray ? 1.6 : 2.4, 0.12);
             addParticle({
-              x: fx, y: fy, z: fz, vx: 0, vy: 0, vz: 0, size: 15, sprite: 16, rot: a,
-              age: 0, life: 0.09, r: 1.0, g: 0.36, b: 0.72, alpha: 1, emissive: true,
+              x: fx, y: fy, z: fz, vx: 0, vy: 0, vz: 0, size: isSpray ? 11 : 15, sprite: 16, rot: a,
+              age: 0, life: 0.08, r: 1.0, g: 0.36, b: 0.72, alpha: 1, emissive: true,
             });
-            sfx.playBeam(true);
+            sfx.playBeam(!isSpray);
           } else if (t.type === 'boss_dom') {
             // Player-equivalent MS-09 Dom 360mm Giant Bazooka (real smoke-trail explosive rocket!)
             const rSpd = 315;
@@ -5222,27 +6234,60 @@ function update(dt) {
         }
       }
     } else if (t.isTank) {
-      // M61A5 Type-61 & HT-01B Magella Attack Tank AI
-      const desiredDist = 175;
-      const radial = clamp((distP - desiredDist) / 70, -0.4, 1.0);
+      // M61A5 Type-61, HT-01B Magella Attack, AND A Baoa Qu Space Pods (RB-79 Ball & MP-02A Oggo!)
+      const isPod = !!t.isSpacePod;
+      const desiredDist = isPod ? 155 : 175;
+      const radial = clamp((distP - desiredDist) / 70, -0.45, 1.0);
       const tangA = angToPlayer + Math.PI * 0.5 * t.flankSign;
-      t.vx = lerp(t.vx || 0, (Math.cos(angToPlayer) * radial + Math.cos(tangA) * 0.45) * 44, Math.min(1, dt * 3.5));
-      t.vy = lerp(t.vy || 0, (Math.sin(angToPlayer) * radial + Math.sin(tangA) * 0.45) * 44, Math.min(1, dt * 3.5));
+      const moveSpd = isPod ? 74 : 44;
+      t.vx = lerp(t.vx || 0, (Math.cos(angToPlayer) * radial + Math.cos(tangA) * (isPod ? 0.68 : 0.45)) * moveSpd, Math.min(1, dt * (isPod ? 2.8 : 3.5)));
+      t.vy = lerp(t.vy || 0, (Math.sin(angToPlayer) * radial + Math.sin(tangA) * (isPod ? 0.68 : 0.45)) * moveSpd, Math.min(1, dt * (isPod ? 2.8 : 3.5)));
       t.x = clamp(t.x + t.vx * dt, 185, WORLD_W - 185);
       t.y = clamp(t.y + t.vy * dt, 185, WORLD_H - 185);
-      resolveBuildingCollisions(t, 12);
-      if (Math.hypot(t.vx, t.vy) > 4) t.hullYaw = lerpAngle(t.hullYaw, Math.atan2(t.vy, t.vx), Math.min(1, dt * 3.5));
+      if (isPod) {
+        t.z = 12 + Math.sin(state.time * 2.4 + (t.bobPhase || 0)) * 3.5;
+      } else {
+        resolveBuildingCollisions(t, 12);
+      }
+      if (isPod) {
+        t.hullYaw = lerpAngle(t.hullYaw, angToPlayer, Math.min(1, dt * 4.5));
+      } else if (Math.hypot(t.vx, t.vy) > 4) {
+        t.hullYaw = lerpAngle(t.hullYaw, Math.atan2(t.vy, t.vx), Math.min(1, dt * 3.5));
+      }
 
       const leadT = clamp(distP / 245, 0, 0.65);
-      const aimA = Math.atan2((mech.y + mech.vy * leadT * 0.6) - t.y, (mech.x + mech.vx * leadT * 0.6) - t.x);
-      t.turretYaw = lerpAngle(t.turretYaw, aimA, Math.min(1, dt * 3.2));
+      const aimA = Math.atan2((tgtY + tgtVy * leadT * 0.6) - t.y, (tgtX + tgtVx * leadT * 0.6) - t.x);
+      t.turretYaw = lerpAngle(t.turretYaw, aimA, Math.min(1, dt * (isPod ? 4.8 : 3.2)));
 
       t.fireCd -= dt;
-      if (t.fireCd <= 0 && distP < 360) {
-        t.fireCd = 2.3 + Math.random() * 1.2;
-        const spd = 248;
-        if (t.type === 'type61') {
-          // Twin 155mm Smoothbore Salvo
+      if (t.fireCd <= 0 && distP < 380) {
+        const spd = isPod ? 275 : 248;
+        if (t.type === 'ball') {
+          // RB-79 Ball: Top 180mm Low-Recoil Cannon Shell!
+          t.fireCd = 2.0 + Math.random() * 1.1;
+          const fx = t.x + Math.cos(t.turretYaw) * 14, fy = t.y + Math.sin(t.turretYaw) * 14;
+          projectiles.push({
+            type: 'tank_shell', friendly: false, damage: 38, x: fx, y: fy, z: t.z + 10,
+            vx: Math.cos(t.turretYaw) * spd, vy: Math.sin(t.turretYaw) * spd,
+            vz: clamp(((t.targetZ ?? mech.z) + 12 - (t.z + 10)) / Math.max(0.08, distP / spd), -65, 65), age: 0, life: 1.9,
+          });
+          addFlashLight(fx, fy, t.z + 10, 1.0, 0.72, 0.28, 72, 2.0, 0.10);
+        } else if (t.type === 'oggo') {
+          // MP-02A Oggo: Rocket Pod ONLY (balanced directly against RB-79 Ball's 180mm Cannon!)
+          t.fireCd = 2.05 + Math.random() * 1.05;
+          const rightA = t.turretYaw + Math.PI * 0.5;
+          const fx = t.x + Math.cos(t.turretYaw) * 10 - Math.cos(rightA) * 4.2;
+          const fy = t.y + Math.sin(t.turretYaw) * 10 - Math.sin(rightA) * 4.2;
+          projectiles.push({
+            type: 'bazooka_rocket', friendly: false, damage: 36, smokeTimer: 0,
+            x: fx, y: fy, z: t.z + 8,
+            vx: Math.cos(t.turretYaw) * 265, vy: Math.sin(t.turretYaw) * 265,
+            vz: clamp(((t.targetZ ?? mech.z) + 12 - (t.z + 8)) / Math.max(0.08, distP / 265), -65, 65),
+            age: 0, life: 1.9,
+          });
+          addFlashLight(fx, fy, t.z + 8, 1.0, 0.62, 0.22, 70, 1.9, 0.10);
+        } else if (t.type === 'type61') {
+          t.fireCd = 2.3 + Math.random() * 1.2;
           const rightA = t.turretYaw + Math.PI * 0.5;
           for (const side of [-2.2, 2.2]) {
             const fx = t.x + Math.cos(t.turretYaw) * 17 + Math.cos(rightA) * side;
@@ -5253,26 +6298,27 @@ function update(dt) {
               vz: clamp((mech.z + 12 - 7) / Math.max(0.08, distP / spd), -65, 65), age: 0, life: 1.9,
             });
           }
+          addFlashLight(t.x + Math.cos(t.turretYaw) * 16, t.y + Math.sin(t.turretYaw) * 16, 9, 1.0, 0.65, 0.2, 70, 2.0, 0.10);
         } else {
-          // Magella Attack: Single Heavy 175mm Recoilless Shell!
+          t.fireCd = 2.3 + Math.random() * 1.2;
           const fx = t.x + Math.cos(t.turretYaw) * 20, fy = t.y + Math.sin(t.turretYaw) * 20;
           projectiles.push({
             type: 'tank_shell', friendly: false, damage: 44, x: fx, y: fy, z: 9,
             vx: Math.cos(t.turretYaw) * (spd + 20), vy: Math.sin(t.turretYaw) * (spd + 20),
             vz: clamp((mech.z + 12 - 9) / Math.max(0.08, distP / spd), -65, 65), age: 0, life: 1.9,
           });
+          addFlashLight(t.x + Math.cos(t.turretYaw) * 16, t.y + Math.sin(t.turretYaw) * 16, 9, 1.0, 0.65, 0.2, 70, 2.0, 0.10);
         }
-        addFlashLight(t.x + Math.cos(t.turretYaw) * 16, t.y + Math.sin(t.turretYaw) * 16, 9, 1.0, 0.65, 0.2, 70, 2.0, 0.10);
       }
-      // Magella Base 3-Barrel Nose Autocannon!
+      // Magella Base 3-Barrel Nose Autocannon
       if (t.type === 'magella') {
         t.mgCd -= dt;
-        if (t.mgCd <= 0 && distP < 240) {
+        if (t.mgCd <= 0 && distP < 270) {
           t.mgCd = 1.6 + Math.random() * 0.9;
           const fx = t.x + Math.cos(t.hullYaw) * 12, fy = t.y + Math.sin(t.hullYaw) * 12;
           projectiles.push({
             type: 'enemy_bolt', friendly: false, damage: 14, x: fx, y: fy, z: 5,
-            vx: Math.cos(t.hullYaw) * 240, vy: Math.sin(t.hullYaw) * 240, vz: 0, age: 0, life: 1.3,
+            vx: Math.cos(t.hullYaw) * 260, vy: Math.sin(t.hullYaw) * 260, vz: 0, age: 0, life: 1.35,
           });
         }
       }
@@ -5461,6 +6507,11 @@ function update(dt) {
             reachedGoal=true;
             break;
           }
+          if (whiteBaseEvent && whiteBaseEvent.isFriendly && whiteBaseEvent.hp > 0 && (p.x - whiteBaseEvent.x) ** 2 + (p.y - whiteBaseEvent.y) ** 2 < 68 * 68) {
+            damageFriendlyShip(whiteBaseEvent, p.damage || 16, p.x, p.y, p.z);
+            reachedGoal = true;
+            break;
+          }
         }
       }
       if(reachedGoal||p.z<=0||hitBuilding(p.x,p.y,p.z)){
@@ -5517,8 +6568,9 @@ function update(dt) {
         const radBonus = p.type === 'bazooka_rocket' ? 16 : (p.type === 'missile' ? 9 : 5);
         if (dxy < t.radius + radBonus && p.z >= t.z - 4 && p.z <= t.z + t.height + 6) {
           const pk = p.dmgKind || (p.type === 'missile' ? 'sub' : 'primary');
-          damageTarget(t, p.damage, p.x, p.y, p.z, p.type === 'bazooka_rocket' ? 160 : (p.type === 'missile' ? 65 : 14), Math.atan2(p.vy, p.vx), pk);
-          if (p.type === 'missile') spawnMetalSlugExplosion(p.x, p.y, p.z, false);
+          const hitDmg = (p.fromWarship && t.isWarship && p.shipDamage) ? p.shipDamage : p.damage;
+          damageTarget(t, hitDmg, p.x, p.y, p.z, p.type === 'bazooka_rocket' ? 160 : (p.type === 'missile' ? 65 : 14), Math.atan2(p.vy, p.vx), pk);
+          if (p.type === 'missile' || p.type === 'tank_shell') spawnMetalSlugExplosion(p.x, p.y, p.z, false);
           if (p.type === 'bazooka_rocket') {
             spawnMetalSlugExplosion(p.x, p.y, p.z, true);
             const splashDmg = Math.round(220 * (pk === 'heavy' || pk === 'sub' ? mech.specialDmgMult : mech.mgDmgMult));
@@ -5532,6 +6584,15 @@ function update(dt) {
           break;
         }
       }
+      // Friendly Warship Artillery Cross-Fire can also hit Player MS if caught in the barrage!
+      if (!hit && p.fromWarship && p.age > 0.14) {
+        const dxyP = Math.hypot(p.x - mech.x, p.y - mech.y);
+        if (dxyP < 14 && p.z >= mech.z && p.z <= mech.z + 40) {
+          damagePlayer(24, p.x, p.y, p.z);
+          spawnMetalSlugExplosion(p.x, p.y, p.z, false);
+          hit = true;
+        }
+      }
     } else if (!hit && !p.friendly) {
       const dxy = Math.hypot(p.x - mech.x, p.y - mech.y);
       const hitRad = p.type === 'bazooka_rocket' ? 16 : (p.type === 'asr_slug' ? 15 : 13);
@@ -5541,6 +6602,23 @@ function update(dt) {
           spawnMetalSlugExplosion(p.x, p.y, p.z, p.type === 'bazooka_rocket');
         }
         hit = true;
+      } else if (whiteBaseEvent && whiteBaseEvent.isFriendly && whiteBaseEvent.hp > 0 && Math.hypot(p.x - whiteBaseEvent.x, p.y - whiteBaseEvent.y) < whiteBaseEvent.radius) {
+        damageFriendlyShip(whiteBaseEvent, p.damage || 16, p.x, p.y, p.z);
+        if (p.type === 'tank_shell' || p.type === 'bazooka_rocket' || p.type === 'missile') {
+          spawnMetalSlugExplosion(p.x, p.y, p.z, false);
+        }
+        hit = true;
+      } else if (inSpace) {
+        for (const fsh of spaceFleet) {
+          if (!fsh.isFriendly || fsh.hp <= 0 || fsh.entering) continue;
+          if (Math.hypot(p.x - fsh.x, p.y - fsh.y) < fsh.radius * 0.88) {
+            const sDmg = p.fromWarship ? (p.shipDamage || 85) : (p.damage || 16);
+            damageFriendlyShip(fsh, sDmg, p.x, p.y, p.z);
+            if (p.type === 'tank_shell' || p.type === 'bazooka_rocket') spawnMetalSlugExplosion(p.x, p.y, p.z, false);
+            hit = true;
+            break;
+          }
+        }
       }
     }
 
@@ -5597,10 +6675,14 @@ function update(dt) {
     p.age += dt;
     if (p.age >= p.life) {
       if (p.spawnSmokeOnEnd) {
+        const spMode = isSpaceMap();
         addParticle({
-          x: p.x, y: p.y, z: p.z, vx: (Math.random() - 0.5) * 12 + 8, vy: (Math.random() - 0.5) * 12, vz: 18 + Math.random() * 14,
+          x: p.x, y: p.y, z: p.z,
+          vx: (Math.random() - 0.5) * (spMode ? 28 : 12) + (spMode ? 0 : 8),
+          vy: (Math.random() - 0.5) * (spMode ? 28 : 12),
+          vz: spMode ? (Math.random() - 0.5) * 26 : (18 + Math.random() * 14),
           size: p.size * 0.85, growRate: 12, sprite: 8, animStart: 8, animFrames: 8,
-          age: 0, life: 0.85 + Math.random() * 0.4, r: 0.95, g: 0.92, b: 0.9, alpha: 0.9,
+          age: 0, life: (spMode ? 0.55 : 0.85) + Math.random() * 0.35, r: 0.95, g: 0.92, b: 0.9, alpha: spMode ? 0.68 : 0.9,
         });
       }
       // O(1) swap-and-pop removal (renderer sorts particles back-to-front anyway!)
@@ -5610,9 +6692,9 @@ function update(dt) {
       continue;
     }
     if (p.drag) { const f = Math.exp(-p.drag * dt); p.vx *= f; p.vy *= f; p.vz *= f; }
-    if (p.gravity) p.vz -= p.gravity * dt;
+    if (p.gravity && !isSpaceMap()) p.vz -= p.gravity * dt;
     p.x += (p.vx || 0) * dt; p.y += (p.vy || 0) * dt; p.z += (p.vz || 0) * dt;
-    if (p.z < 0.5 && p.bounce) {
+    if (!isSpaceMap() && p.z < 0.5 && p.bounce) {
       p.z = 0.5; p.vz = Math.abs(p.vz) * p.bounce; p.vx *= 0.65; p.vy *= 0.65;
       if (cityMap.isWater(p.x, p.y) && Math.random() < 0.35) addRipple(p.x, p.y, 14);
     }
@@ -6046,13 +7128,101 @@ const _frameRipples = [];
 const _frameScorches = [];
 const _frameParticles = [];
 const _frameObj = {
-  camX: 0, camY: 0, zoom: 1, time: 0, lighting: null,
+  camX: 0, camY: 0, zoom: 1, time: 0, lighting: null, spaceMode: false,
   voxelDraws: _frameVoxelDraws, lights: _frameLights, winds: _frameWinds,
   ripples: _frameRipples, shadows: _frameShadows, scorches: _frameScorches,
   mechDownwash: { x: 0, y: 0, z: 0, strength: 0 },
   particles: _frameParticles,
   maxLights: 16, maxParticles: MAX_PARTICLES, grassDrawCount: 64000,
 };
+
+// Smooth ease envelope (0 -> 1 -> 1 -> 0) over a 3.0s Hangar Weapon Demo for White Base hatches & cannons!
+function getWhiteBaseHangarDeploy() {
+  if (state.hangarAction !== 'attack' || state.hangarAttackTimer <= 0) return { main: 0, mega: 0, firing: 0, beamPower: 0, tDemo: 0 };
+  const tDemo = clamp(state.time - state.hangarAttackStart, 0, 3.0);
+  const openT = clamp(tDemo / 0.50, 0, 1);
+  const closeT = clamp((3.0 - tDemo) / 0.50, 0, 1);
+  const env = Math.min(openT, closeT);
+  const smooth = env * env * (3 - 2 * env);
+  const firing = (tDemo >= 0.50 && tDemo <= 2.35) ? 1 : 0;
+  // Continuous 1.0s full-power Mega-Particle Beam (0.50s..1.50s) + 0.85s smooth fade-out (1.50s..2.35s)!
+  let beamPower = 0;
+  if (tDemo >= 0.50 && tDemo < 1.50) {
+    beamPower = clamp((tDemo - 0.50) / 0.10, 0, 1);
+  } else if (tDemo >= 1.50 && tDemo < 2.35) {
+    beamPower = clamp(1 - (tDemo - 1.50) / 0.85, 0, 1);
+  }
+  const w = state.hangarWeapon;
+  return {
+    main: (w === 'wb_880' || w === 'wb_all') ? smooth : 0,
+    mega: (w === 'wb_mega' || w === 'wb_all') ? smooth : 0,
+    firing,
+    beamPower: (w === 'wb_mega' || w === 'wb_all') ? beamPower : 0,
+    tDemo,
+  };
+}
+
+// Unified Sculta-GLB Space Model Drawer (supports Ball, Oggo, Salamis, Magellan, Musai, Chibe, and White Base's 9 articulated weapon groups!)
+function pushSpaceModelDraws(voxelDraws, modelId, x, y, z, yaw, scale = 1.0, opts = {}) {
+  const mdl = spaceModels[modelId];
+  if (!mdl) return;
+  const rot = buildRot3(yaw - Math.PI * 0.5);
+  const hitFlash = opts.hitFlash || 0;
+  const dMain = opts.wbMainDeploy || 0;
+  const dMega = opts.wbMegaDeploy || 0;
+  const recoil = opts.recoil || 0;
+  const turretRot = opts.turretYaw !== undefined ? buildRot3(opts.turretYaw - Math.PI * 0.5) : rot;
+
+  for (let i = 0; i < mdl.list.length; i++) {
+    const { group, mesh } = mdl.list[i];
+    let lx = 0, ly = 0, lz = 0;
+    let useRot = rot;
+    let dx = 0, dy = 0, dz = 0;
+    let pivoted = false;
+    if (modelId === 'ship_whitebase') {
+      if (group === 'hatch_main_l') lx = -3.15 * dMain;
+      else if (group === 'hatch_main_r') lx = 3.15 * dMain;
+      else if (group === 'cannon_main') {
+        ly = 6.0 * dMain - recoil * 1.4; lz = 4.6 * dMain;
+        if (opts.wbMainYaw !== undefined && dMain > 0.35) {
+          useRot = buildRot3(opts.wbMainYaw - Math.PI * 0.5);
+          const pShip = transformVec3(rot, 0, (7.6 + ly) * scale, (3.8 + lz) * scale);
+          const pRaw  = transformVec3(useRot, 0, 7.6 * scale, 3.8 * scale);
+          dx = pShip.x - pRaw.x; dy = pShip.y - pRaw.y; dz = pShip.z - pRaw.z;
+          pivoted = true;
+        }
+      } else if (group === 'shield_l_u' || group === 'shield_r_u') lz = 4.6 * dMega;
+      else if (group === 'shield_l_d' || group === 'shield_r_d') lz = -4.2 * dMega;
+      else if (group === 'mega_l') {
+        lx = -7.6 * dMega; ly = -recoil * 0.8;
+        if (opts.wbMegaYawL !== undefined && dMega > 0.45) {
+          useRot = buildRot3(opts.wbMegaYawL - Math.PI * 0.5);
+          const pShip = transformVec3(rot, (-15.6 + lx) * scale, 2.0 * scale, 7.6 * scale);
+          const pRaw  = transformVec3(useRot, -15.6 * scale, 2.0 * scale, 7.6 * scale);
+          dx = pShip.x - pRaw.x; dy = pShip.y - pRaw.y; dz = pShip.z - pRaw.z;
+          pivoted = true;
+        }
+      } else if (group === 'mega_r') {
+        lx = 7.6 * dMega; ly = -recoil * 0.8;
+        if (opts.wbMegaYawR !== undefined && dMega > 0.45) {
+          useRot = buildRot3(opts.wbMegaYawR - Math.PI * 0.5);
+          const pShip = transformVec3(rot, (15.6 + lx) * scale, 2.0 * scale, 7.6 * scale);
+          const pRaw  = transformVec3(useRot, 15.6 * scale, 2.0 * scale, 7.6 * scale);
+          dx = pShip.x - pRaw.x; dy = pShip.y - pRaw.y; dz = pShip.z - pRaw.z;
+          pivoted = true;
+        }
+      }
+    } else if ((modelId === 'ball' || modelId === 'oggo') && group === 'turret') {
+      useRot = turretRot;
+      ly = -recoil * 1.2;
+    }
+    if (!pivoted && (lx !== 0 || ly !== 0 || lz !== 0)) {
+      const off = transformVec3(useRot, lx * scale, ly * scale, lz * scale);
+      dx = off.x; dy = off.y; dz = off.z;
+    }
+    voxelDraws.push({ mesh, x: x + dx, y: y + dy, z: z + dz, rot: useRot, voxelSize: scale, hitFlash });
+  }
+}
 
 function buildRenderFrame() {
   const allowShake = state.mode === 'playing' && (!state.paused || state.gameOver) && state.shake > 0.1;
@@ -6069,33 +7239,62 @@ function buildRenderFrame() {
   const culledScorches = _frameScorches; culledScorches.length = 0;
   const renderParticles = _frameParticles; renderParticles.length = 0;
 
-  // Static Ruined City Architecture (viewport-culled for 60fps across the 1536×1536 megacity!)
+  const hangarItem = state.mode === 'hangar' ? HANGAR_CATALOG[state.hangarIdx] : null;
+  const activeSpaceMode = (state.mode === 'hangar') ? !!hangarItem?.isSpaceUnit : (state.mode === 'playing' && isSpaceMap());
+
+  // Static Ruined City Architecture (skipped cleanly in Deep Space Mode!)
   const invZoom = 1.0 / Math.max(0.62, state.zoom * 0.85);
   const cullX = 460 * invZoom;
   const cullY = 390 * invZoom;
   const fxCullX = cullX + 40;
   const fxCullY = cullY + 40;
-  for (let i = 0; i < staticBuildings.length; i++) {
-    const sb = staticBuildings[i];
-    if (Math.abs(sb.x - camX) > cullX || Math.abs(sb.y - camY) > cullY) continue;
-    voxelDraws.push({ mesh: sb.mesh, x: sb.x, y: sb.y, z: sb.z, rot: sb.rot });
-    if (sb.shadow) shadows.push(sb.shadow);
-    if (sb.lampLight) {
-      const flicker = 0.88 + 0.12 * Math.sin(state.time * 9.0 + sb.x);
-      lights.push({ x: sb.lampLight.x, y: sb.lampLight.y, z: sb.lampLight.z, r: 1.0, g: 0.68, b: 0.30, radius: 85, intensity: 0.95 * flicker });
+  if (!activeSpaceMode) {
+    for (let i = 0; i < staticBuildings.length; i++) {
+      const sb = staticBuildings[i];
+      if (Math.abs(sb.x - camX) > cullX || Math.abs(sb.y - camY) > cullY) continue;
+      voxelDraws.push({ mesh: sb.mesh, x: sb.x, y: sb.y, z: sb.z, rot: sb.rot });
+      if (sb.shadow) shadows.push(sb.shadow);
+      if (sb.lampLight) {
+        const flicker = 0.88 + 0.12 * Math.sin(state.time * 9.0 + sb.x);
+        lights.push({ x: sb.lampLight.x, y: sb.lampLight.y, z: sb.lampLight.z, r: 1.0, g: 0.68, b: 0.30, radius: 85, intensity: 0.95 * flicker });
+      }
     }
   }
 
   // === HANGAR SHOWCASE MODE: Render Selected Unit Up-Close on Rotating Turntable ===
   if (state.mode === 'hangar') {
-    const item = HANGAR_CATALOG[state.hangarIdx];
-    const hx = MAP_CX, hy = MAP_CY, hz = 0;
+    const item = hangarItem;
+    const hx = MAP_CX, hy = MAP_CY, hz = item?.isSpaceUnit ? (10 + Math.sin(state.time * 2.0) * 1.8) : 0;
     const ang = state.hangarAngle;
-    const inspection=heroModels[item.id]?.inspection;
-    if(inspection){
-      if(state.hangarRigMode)drawInspection(voxelDraws,inspection,item.id,hx,hy,ang);
-      else drawMotion(voxelDraws,heroModels,item.id,previewMotion(item.id,hx,hy,ang));
-      shadows.push({x:hx,y:hy,z:22,radius:22});
+    const inspection = heroModels[item.id]?.inspection;
+    if (inspection) {
+      if (state.hangarRigMode) {
+        drawInspection(voxelDraws, inspection, item.id, hx, hy, ang);
+        hangarMuzzlePos.valid = false;
+      } else {
+        drawMotion(voxelDraws, heroModels, item.id, previewMotion(item.id, hx, hy, ang), hangarMuzzlePos);
+        hangarMuzzlePos.valid = Number.isFinite(hangarMuzzlePos.x);
+      }
+      shadows.push({ x: hx, y: hy, z: 22, radius: 22 });
+    } else if (item.isSpaceUnit && spaceModels[item.id]) {
+      const sc = item.hangarScale || 0.72;
+      let wbDep = { main: 0, mega: 0, firing: 0, tDemo: 0 };
+      let recoil = 0;
+      if (item.id === 'ship_whitebase') {
+        wbDep = getWhiteBaseHangarDeploy();
+        if (wbDep.firing && (state.hangarWeapon === 'wb_880' || state.hangarWeapon === 'wb_all')) {
+          recoil = Math.max(0, 1 - ((wbDep.tDemo % 0.65) * 4.5));
+        }
+      } else if (state.hangarAction === 'attack' && state.hangarAttackTimer > 0) {
+        const td = Math.max(0, state.time - state.hangarAttackStart);
+        recoil = Math.max(0, 1 - ((td % 0.45) * 6.0));
+      }
+      pushSpaceModelDraws(voxelDraws, item.id, hx, hy, hz, ang, sc, {
+        wbMainDeploy: wbDep.main, wbMegaDeploy: wbDep.mega, recoil,
+      });
+      if (item.isShip) {
+        lights.push({ x: hx - Math.cos(ang) * 28, y: hy - Math.sin(ang) * 28, z: hz + 6, r: 0.45, g: 0.78, b: 1.0, radius: 95, intensity: 0.75 });
+      }
     } else if (item.id === 'magella') {
       voxelDraws.push({ mesh: magellaMeshes.hull, x: hx, y: hy, z: hz, rot: buildRot3(ang - Math.PI * 0.5) });
       voxelDraws.push({ mesh: magellaMeshes.turret, x: hx, y: hy, z: hz + 9.0 * magellaMeshes.scale, rot: buildRot3(ang - Math.PI * 0.5) });
@@ -6106,15 +7305,73 @@ function buildRenderFrame() {
       shadows.push({ x: hx, y: hy, z: 9, radius: 16 });
     }
 
+    // Render Live Hangar Demo Bullets, Rockets & Heavy Shells in the shared-depth pixel VFX pipeline!
+    for (let i = 0; i < hangarShots.length; i++) {
+      const s = hangarShots[i];
+      if (s.kind === 'beam') {
+        if (s.isZeonBeam) lights.push({ x: s.x, y: s.y, z: s.z, r: 0.25, g: 1.0, b: 0.45, radius: 42, intensity: 1.25 });
+        else lights.push({ x: s.x, y: s.y, z: s.z, r: 1.0, g: 0.25, b: 0.65, radius: 42, intensity: 1.25 });
+        continue;
+      }
+      const rotS = Math.atan2(-s.vy * 0.6293 + s.vz * 0.7771, s.vx);
+      if (s.kind === 'rocket') {
+        renderParticles.push({ x: s.x, y: s.y, z: s.z, size: 13.5, scaleY: 0.56, sprite: 19, rot: rotS, r: 1.0, g: 0.82, b: 0.22, alpha: 1, emissive: true });
+        lights.push({ x: s.x, y: s.y, z: s.z, r: 1.0, g: 0.64, b: 0.18, radius: 64, intensity: 1.6 });
+      } else if (s.kind === 'vulcan_tracer') {
+        const sz = s.size || 7.2;
+        renderParticles.push({ x: s.x, y: s.y, z: s.z, size: sz, scaleY: 1.0, sprite: 18, rot: rotS, r: 1.0, g: 0.86, b: 0.14, alpha: 1, emissive: true });
+        renderParticles.push({ x: s.x, y: s.y, z: s.z + 0.12, size: sz * 0.48, scaleY: 0.85, sprite: 18, rot: rotS, r: 1.0, g: 1.0, b: 0.82, alpha: 1, emissive: true });
+      } else if (s.kind === 'twin_shell') {
+        const sz = s.size || 9.4;
+        renderParticles.push({ x: s.x, y: s.y, z: s.z, size: sz, scaleY: 0.90, sprite: 18, rot: rotS, r: 1.0, g: 0.72, b: 0.06, alpha: 1, emissive: true });
+        renderParticles.push({ x: s.x, y: s.y, z: s.z + 0.15, size: sz * 0.52, scaleY: 0.74, sprite: 18, rot: rotS, r: 1.0, g: 1.0, b: 0.78, alpha: 1, emissive: true });
+        lights.push({ x: s.x, y: s.y, z: s.z, r: 1.0, g: 0.74, b: 0.18, radius: 46, intensity: 1.1 });
+      } else if (s.kind === 'shell' || s.kind === 'slug') {
+        renderParticles.push({ x: s.x, y: s.y, z: s.z, size: 15.0, scaleY: 0.92, sprite: 18, rot: rotS, r: 1.0, g: 0.86, b: 0.10, alpha: 1, emissive: true });
+        renderParticles.push({ x: s.x, y: s.y, z: s.z + 0.15, size: 8.5, scaleY: 0.76, sprite: 18, rot: rotS, r: 1.0, g: 1.0, b: 0.76, alpha: 1, emissive: true });
+        lights.push({ x: s.x, y: s.y, z: s.z, r: 1.0, g: 0.78, b: 0.20, radius: 56, intensity: 1.4 });
+      } else {
+        renderParticles.push({ x: s.x, y: s.y, z: s.z, size: 10.6, scaleY: 1.0, sprite: 18, rot: rotS, r: 1.0, g: 0.90, b: 0.04, alpha: 1, emissive: true });
+        renderParticles.push({ x: s.x, y: s.y, z: s.z + 0.15, size: 5.4, scaleY: 0.84, sprite: 18, rot: rotS, r: 1.0, g: 1.0, b: 0.64, alpha: 1, emissive: true });
+      }
+    }
+
     // Subtle neutral gallery rim light (preserves deep arcade military palette without washing out colors!)
-    lights.push({ x: hx - 25, y: hy + 30, z: 36, r: 0.92, g: 0.94, b: 0.98, radius: 135, intensity: 0.22 });
+    lights.push({ x: hx - 25, y: hy + 30, z: 36, r: 0.92, g: 0.94, b: 0.98, radius: 135, intensity: activeSpaceMode ? 0.42 : 0.22 });
     _frameObj.camX = camX; _frameObj.camY = camY; _frameObj.zoom = state.zoom; _frameObj.time = state.time;
-    _frameObj.lighting = LIGHTING_PRESETS[state.lightPresetIdx];
+    _frameObj.lighting = activeSpaceMode ? SPACE_LIGHTING : LIGHTING_PRESETS[state.lightPresetIdx];
+    _frameObj.spaceMode = activeSpaceMode;
+    _frameObj.spaceFlip = false;
     _frameObj.mechDownwash.x = 0; _frameObj.mechDownwash.y = 0; _frameObj.mechDownwash.z = 99; _frameObj.mechDownwash.strength = 0;
     _frameObj.maxLights = getActiveMaxLights();
     _frameObj.maxParticles = getActiveMaxParticles();
-    _frameObj.grassDrawCount = getActiveGrassCount();
+    _frameObj.grassDrawCount = activeSpaceMode ? 0 : getActiveGrassCount();
     return _frameObj;
+  }
+
+  // === A BAOA QU OPPOSING 2x CAPITAL SHIP BATTLE LINES & WHITE BASE BOSS EVENT ===
+  if (activeSpaceMode) {
+    for (let i = 0; i < spaceFleet.length; i++) {
+      const sh = spaceFleet[i];
+      if (sh.hp <= 0) continue;
+      if (Math.abs(sh.x - camX) > cullX + 340 || Math.abs(sh.y - camY) > cullY + 340) continue;
+      pushSpaceModelDraws(voxelDraws, sh.shipId, sh.x, sh.y, sh.z, sh.yaw, sh.scale, {
+        hitFlash: sh.hitFlash || 0,
+      });
+    }
+    if (whiteBaseEvent && whiteBaseEvent.hp > 0) {
+      const wb = whiteBaseEvent;
+      if (Math.abs(wb.x - camX) <= cullX + 360 && Math.abs(wb.y - camY) <= cullY + 360) {
+        pushSpaceModelDraws(voxelDraws, 'ship_whitebase', wb.x, wb.y, wb.z, wb.yaw, wb.scale, {
+          hitFlash: wb.hitFlash || 0,
+          wbMainDeploy: wb.wbMainDeploy || 0,
+          wbMegaDeploy: wb.wbMegaDeploy || 0,
+          wbMainYaw: wb.mainAimYaw,
+          wbMegaYawL: wb.megaAimYawL,
+          wbMegaYawR: wb.megaAimYawR,
+        });
+      }
+    }
   }
 
   // === PLAY / TITLE BACKGROUND SCENE ===
@@ -6163,7 +7420,7 @@ function buildRenderFrame() {
 
   // Render All Enemies, Bosses, Tanks & Diverse Urban Cover Props (viewport-culled!)
   for (const t of destructibles) {
-    if (t.hp <= 0) continue;
+    if (t.hp <= 0 || t.isWarship) continue;
     if (Math.abs(t.x - camX) > cullX || Math.abs(t.y - camY) > cullY) continue;
     const tSpd = Math.hypot(t.vx || 0, t.vy || 0);
     const unitId=t.type?.replace(/^boss_/,'');
@@ -6189,6 +7446,11 @@ function buildRenderFrame() {
       pushBossMsDraws(voxelDraws, gundamRig, t.x, t.y, t.z, t.legYaw, t.aimYaw, t.stride, tSpd, t.evadeTimer > 0, t.hitFlash, t.footImpact || 0);
       shadows.push({ x: t.x, y: t.y, z: t.z + 22, radius: 22 });
       lights.push({ x: t.x, y: t.y, z: t.z + 26, r: 1.0, g: 0.85, b: 0.45, radius: 64, intensity: 0.75 });
+    } else if (t.type === 'ball' || t.type === 'oggo') {
+      const tFlash = (t.stunImmuneTimer || 0) > 0 ? Math.max(t.hitFlash || 0, 0.42 + 0.24 * Math.sin(state.time * 26)) : t.hitFlash;
+      pushSpaceModelDraws(voxelDraws, t.type, t.x, t.y, t.z, t.hullYaw, t.type === 'ball' ? 0.95 : 0.88, {
+        turretYaw: t.turretYaw, hitFlash: tFlash,
+      });
     } else if (t.type === 'type61') {
       const tFlash = (t.stunImmuneTimer || 0) > 0 ? Math.max(t.hitFlash || 0, 0.42 + 0.24 * Math.sin(state.time * 26)) : t.hitFlash;
       voxelDraws.push({ mesh: t.skirt ? tankMeshes.hullSkirt : tankMeshes.hull, x: t.x, y: t.y, z: t.z, rot: buildRot3(t.hullYaw - Math.PI * 0.5), hitFlash: tFlash });
@@ -6282,11 +7544,13 @@ function buildRenderFrame() {
   }
 
   _frameObj.camX = camX; _frameObj.camY = camY; _frameObj.zoom = state.zoom; _frameObj.time = state.time;
-  _frameObj.lighting = getInterpolatedLighting();
-  _frameObj.mechDownwash.x = mech.x; _frameObj.mechDownwash.y = mech.y; _frameObj.mechDownwash.z = mech.z; _frameObj.mechDownwash.strength = thrustPower;
+  _frameObj.lighting = activeSpaceMode ? SPACE_LIGHTING : getInterpolatedLighting();
+  _frameObj.spaceMode = activeSpaceMode;
+  _frameObj.spaceFlip = (state.mode === 'playing' && activeSpaceMode && state.faction === 'zeon');
+  _frameObj.mechDownwash.x = mech.x; _frameObj.mechDownwash.y = mech.y; _frameObj.mechDownwash.z = mech.z; _frameObj.mechDownwash.strength = activeSpaceMode ? 0 : thrustPower;
   _frameObj.maxLights = getActiveMaxLights();
   _frameObj.maxParticles = getActiveMaxParticles();
-  _frameObj.grassDrawCount = getActiveGrassCount();
+  _frameObj.grassDrawCount = activeSpaceMode ? 0 : getActiveGrassCount();
   return _frameObj;
 }
 
@@ -6558,6 +7822,141 @@ function drawHud(frame) {
       ctx.restore();
     }
   }
+  // Hangar Live Firing Beams — sleek consistent thickness (E.F.S.F. = Pink, ZEON = Green) & zero per-frame gradient churn!
+  if (state.mode === 'hangar' && hangarShots.length > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < hangarShots.length; i++) {
+      const s = hangarShots[i];
+      if (s.kind !== 'beam') continue;
+      const spd = Math.hypot(s.vx, s.vy, s.vz) || 1;
+      const tailSpan = Math.min(s.age, s.length / spd);
+      const head = worldToScreen(s.x, s.y, s.z, frame.camX, frame.camY, frame.zoom);
+      const tail = worldToScreen(s.x - s.vx * tailSpan, s.y - s.vy * tailSpan, s.z - s.vz * tailSpan, frame.camX, frame.camY, frame.zoom);
+      const alpha = clamp((s.life - s.age) / 0.08, 0, 1);
+      ctx.globalAlpha = alpha;
+      const wScale = frame.zoom * (s.width || 1.0);
+      ctx.beginPath(); ctx.moveTo(tail.x, tail.y); ctx.lineTo(head.x, head.y);
+      ctx.lineWidth = wScale * 4.6; ctx.strokeStyle = s.colOut; ctx.stroke();
+      ctx.lineWidth = wScale * 2.0; ctx.strokeStyle = s.colIn; ctx.stroke();
+      ctx.lineWidth = wScale * 0.85; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+      // Fast zero-allocation muzzle/tip soft glow discs (eliminates 60fps gradient stutter!)
+      ctx.fillStyle = s.colOut;
+      ctx.beginPath(); ctx.arc(head.x, head.y, wScale * 3.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(tail.x, tail.y, wScale * 2.6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  // ALL 5 UC WARSHIPS: Continuous 1.0s Long-Exposure Mega-Particle Beams + Slow Graceful Fade-Out (locked to exact 3D turret barrel tips!)
+  // E.F.S.F. (White Base, Salamis, Magellan) = Pink | ZEON (Musai, Chibe) = Emerald Green!
+  if (state.mode === 'hangar' && state.hangarAction === 'attack' && state.hangarAttackTimer > 0) {
+    const hItem = HANGAR_CATALOG[state.hangarIdx];
+    if (hItem?.isShip) {
+      const tDemo = clamp(state.time - state.hangarAttackStart, 0, 3.0);
+      let power = 0;
+      if (hItem.id === 'ship_whitebase') {
+        power = getWhiteBaseHangarDeploy().beamPower;
+      } else {
+        // 0.05s..1.05s = 1.0s full-power hold; 1.05s..1.90s = slow smooth fade-out!
+        if (tDemo >= 0.05 && tDemo < 1.05) power = clamp((tDemo - 0.05) / 0.10, 0, 1);
+        else if (tDemo >= 1.05 && tDemo < 1.90) power = clamp(1 - (tDemo - 1.05) / 0.85, 0, 1);
+      }
+      if (power > 0.02) {
+        const ang = state.hangarAngle;
+        const rotH = buildRot3(ang - Math.PI * 0.5);
+        const sc = hItem.hangarScale || 0.62;
+        const hx = MAP_CX, hy = MAP_CY, hz = 10 + Math.sin(state.time * 2.0) * 1.8;
+        const toW = (lx, ly, lz) => {
+          const v = transformVec3(rotH, lx * sc, ly * sc, lz * sc);
+          return [hx + v.x, hy + v.y, hz + v.z];
+        };
+        const isZeonShip = hItem.id === 'ship_musai' || hItem.id === 'ship_chibe';
+        const cOut = isZeonShip ? 'rgba(42,255,112,0.40)' : 'rgba(255,44,160,0.40)';
+        const cIn  = isZeonShip ? '#58ff8a' : '#ff64c4';
+        const cCore = isZeonShip ? '#f2fff6' : '#ffffff';
+        // Exact 3D turret barrel tips computed directly from build_uc_warships.py & build_whitebase.py!
+        const barrels = hItem.id === 'ship_whitebase'
+          ? [[-24.35, 9.35, 7.8], [-22.05, 9.35, 7.8], [22.05, 9.35, 7.8], [24.35, 9.35, 7.8]]
+          : (hItem.id === 'ship_salamis'
+            ? [[0, 33.2, 6.85]]
+            : (hItem.id === 'ship_magellan'
+              ? [[-0.92, 49.8, 5.64], [0.92, 49.8, 5.64], [-0.83, 22.5, 9.40], [0.83, 22.5, 9.40]]
+              : (hItem.id === 'ship_musai'
+                ? [[-1.11, 12.95, 7.95], [1.11, 12.95, 7.95], [-1.11, 3.95, 12.35], [1.11, 3.95, 12.35], [-1.11, -5.05, 17.35], [1.11, -5.05, 17.35]]
+                : [[-1.24, 40.5, 9.20], [0, 40.5, 9.20], [1.24, 40.5, 9.20]]))); // Chibe 3-barrel heavy main turret!
+        const shimmer = 0.90 + 0.10 * Math.sin(state.time * 42);
+        const wMul = frame.zoom * (0.28 + 0.72 * power) * shimmer;
+        const beamLen = 175 * clamp((tDemo - (hItem.id === 'ship_whitebase' ? 0.50 : 0.05)) / 0.12, 0.2, 1.0);
+        ctx.save();
+        ctx.globalAlpha = power;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        for (let bi = 0; bi < barrels.length; bi++) {
+          const [ox, oy, oz] = barrels[bi];
+          const p0 = toW(ox, oy, oz);
+          const p1 = toW(ox, oy + beamLen, oz + (hItem.id === 'ship_whitebase' ? 0 : 8.5));
+          const a = worldToScreen(p0[0], p0[1], p0[2], frame.camX, frame.camY, frame.zoom);
+          const b = worldToScreen(p1[0], p1[1], p1[2], frame.camX, frame.camY, frame.zoom);
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+          ctx.lineWidth = wMul * 4.4; ctx.strokeStyle = cOut; ctx.stroke();
+          ctx.lineWidth = wMul * 1.9; ctx.strokeStyle = cIn; ctx.stroke();
+          ctx.lineWidth = wMul * 0.80; ctx.strokeStyle = cCore; ctx.stroke();
+          ctx.fillStyle = cOut;
+          ctx.beginPath(); ctx.arc(a.x, a.y, wMul * 3.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = cCore;
+          ctx.beginPath(); ctx.arc(a.x, a.y, wMul * 1.2, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+  }
+  // A Baoa Qu Live Opposing Warship Mega-Particle Beams (1.9s Warning -> 1.0s Full Continuous Beam -> 0.55s Slow Fade-Out!)
+  // Canon Colors: E.F.S.F. = Pink | ZEON = Emerald Green!
+  if (state.mode === 'playing' && isSpaceMap() && spaceBeamSweeps.length > 0) {
+    for (const sw of spaceBeamSweeps) {
+      const a = worldToScreen(sw.x0, sw.y0, 18, frame.camX, frame.camY, frame.zoom);
+      const b = worldToScreen(sw.x1, sw.y1, 18, frame.camX, frame.camY, frame.zoom);
+      const isZeonBeam = sw.side === 'zeon';
+      ctx.save();
+      if (sw.age < sw.warnDur) {
+        const frac = sw.age / sw.warnDur;
+        const flash = 0.45 + 0.55 * Math.abs(Math.sin(state.time * (8 + frac * 14)));
+        const warnAlpha = sw.isFriendly ? 0.85 : 1.0;
+        ctx.lineCap = 'butt';
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+        ctx.lineWidth = sw.halfWidth * 1.20 * frame.zoom;
+        ctx.strokeStyle = isZeonBeam
+          ? `rgba(48, 255, 128, ${((0.08 + 0.10 * flash) * warnAlpha).toFixed(3)})`
+          : `rgba(255, 48, 138, ${((0.09 + 0.12 * flash) * warnAlpha).toFixed(3)})`;
+        ctx.stroke();
+        ctx.setLineDash([12, 8]);
+        ctx.lineDashOffset = -state.time * 85;
+        ctx.lineWidth = Math.max(1.5, frame.zoom * 1.5);
+        ctx.strokeStyle = isZeonBeam
+          ? `rgba(98, 255, 158, ${((0.45 + 0.35 * flash) * warnAlpha).toFixed(3)})`
+          : `rgba(255, 118, 178, ${((0.45 + 0.35 * flash) * warnAlpha).toFixed(3)})`;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        const elapsedFire = sw.age - sw.warnDur;
+        const fadeDur = sw.fadeDur || 0.55;
+        const power = elapsedFire <= sw.fireDur
+          ? clamp(elapsedFire / 0.08, 0.2, 1.0)
+          : clamp(1 - (elapsedFire - sw.fireDur) / fadeDur, 0, 1);
+        const wBase = sw.halfWidth * 1.15 * frame.zoom * (0.30 + 0.70 * power) * (0.94 + 0.06 * Math.sin(state.time * 42));
+        const cOuter = isZeonBeam ? `rgba(38, 255, 110, ${(0.34 * power).toFixed(3)})` : `rgba(255, 36, 150, ${(0.34 * power).toFixed(3)})`;
+        const cMid   = isZeonBeam ? `rgba(92, 255, 148, ${(0.90 * power).toFixed(3)})` : `rgba(255, 96, 198, ${(0.90 * power).toFixed(3)})`;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+        ctx.lineWidth = wBase * 1.30; ctx.strokeStyle = cOuter; ctx.stroke();
+        ctx.lineWidth = wBase * 0.66; ctx.strokeStyle = cMid; ctx.stroke();
+        ctx.lineWidth = wBase * 0.26; ctx.strokeStyle = `rgba(255, 252, 255, ${(0.96 * power).toFixed(3)})`; ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
   ctx.restore();
 
   if (state.mode !== 'playing') { ctx.restore(); return; }
@@ -6727,6 +8126,34 @@ function drawHud(frame) {
     }
   }
 
+  // Space Battle-Line Warship HP Bars & Respawn Countdowns
+  if (isSpaceMap() && spaceFleet.length > 0) {
+    for (const sh of spaceFleet) {
+      const sp = worldToScreen(sh.hp > 0 ? sh.x : sh.homeX, sh.hp > 0 ? sh.y : sh.homeY, 54, state.camX, state.camY, state.zoom);
+      const px = Math.round(sp.x * sxScale), py = Math.round(sp.y * syScale);
+      if (px < -40 || px > viewCssW + 40 || py < 30 || py > viewCssH - 30) continue;
+      const bw = sh.shipClass === 'flagship' ? 88 : 66;
+      if (sh.hp > 0) {
+        const hpR = clamp(sh.hp / sh.maxHp, 0, 1);
+        ctx.fillStyle = 'rgba(9, 13, 18, 0.84)';
+        ctx.fillRect(px - bw * 0.5, py - 14, bw, 8);
+        ctx.fillStyle = sh.isFriendly ? '#38bdf8' : '#ff5733';
+        ctx.fillRect(px - bw * 0.5 + 1, py - 13, Math.round((bw - 2) * hpR), 6);
+        ctx.font = '700 10px Consolas, "Microsoft JhengHei", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = sh.isFriendly ? '#bae6fd' : '#fecdd3';
+        ctx.fillText(sh.shipClass === 'flagship' ? '旗艦' : '巡洋艦', px, py - 17);
+        ctx.textAlign = 'left';
+      } else if (sh.respawnTimer > 0) {
+        ctx.font = '700 10px Consolas, "Microsoft JhengHei", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = sh.isFriendly ? '#7dd3fc' : '#fda4af';
+        ctx.fillText(`${sh.shipClass === 'flagship' ? '旗艦' : '巡洋艦'}增援 ${Math.ceil(sh.respawnTimer)}s`, px, py - 12);
+        ctx.textAlign = 'left';
+      }
+    }
+  }
+
   // Off-Screen Enemy Chevrons & Micro HP Bars
   for (const t of destructibles) {
     if (!t.isEnemy || t.hp <= 0) continue;
@@ -6849,6 +8276,34 @@ function drawHud(frame) {
     bossHudBottomY = 50 + livingBosses.length * (bh + bGap) + 4;
   }
 
+  // SCV-70 White Base Boss Event Objective Bar (ZEON: Repel for Bonus Buff | E.F.S.F.: Protect for Bonus Buff!)
+  if (isSpaceMap() && whiteBaseEvent && whiteBaseEvent.hp > 0 && !whiteBaseEvent.retreating) {
+    const wb = whiteBaseEvent;
+    const wbW = Math.min(390, hudW - 36);
+    const wbH = 38;
+    const wbX = Math.round(hudW * 0.5 - wbW * 0.5);
+    const wbY = bossHudBottomY;
+    const isAlly = wb.isFriendly;
+    drawPixelBox(ctx, wbX, wbY, wbW, wbH, isAlly ? '#0f1f2b' : '#26101b', isAlly ? '#38bdf8' : '#ff6b81');
+    const wbPort = getPixelPortrait('whitebase');
+    if (wbPort) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(wbPort, wbX + 4, wbY + 4, 30, 30);
+      ctx.strokeStyle = isAlly ? '#7dd3fc' : '#fda4af';
+      ctx.strokeRect(wbX + 4, wbY + 4, 30, 30);
+    }
+    const tx0 = wbX + 42;
+    ctx.font = '700 11px Consolas, "Microsoft JhengHei", monospace';
+    ctx.fillStyle = isAlly ? '#7dd3fc' : '#fda4af';
+    ctx.fillText(isAlly ? '護衛目標 // SCV-70 白色基地 (額外BUFF)' : '擊退目標 // SCV-70 白色基地 (額外BUFF)', tx0, wbY + 14);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ffe599';
+    ctx.fillText(`${Math.ceil(wb.hp)}/${wb.maxHp}`, wbX + wbW - 10, wbY + 14);
+    ctx.textAlign = 'left';
+    drawPixelGauge(ctx, tx0, wbY + 20, wbW - (tx0 - wbX) - 10, 10, wb.hp / wb.maxHp, isAlly ? '#38bdf8' : '#ff4d94', 20);
+    bossHudBottomY = wbY + wbH + 5;
+  }
+
   if (state.waveBannerTimer > 0 && state.countdownTimer <= 0) {
     const a = clamp(state.waveBannerTimer / 0.6, 0, 1);
     ctx.save();
@@ -6860,6 +8315,22 @@ function drawHud(frame) {
     drawPixelBox(ctx, bxx, byy, tw, 32, '#171f28', '#f5a83d');
     ctx.fillStyle = '#ffe29c';
     ctx.fillText(state.waveBannerText, bxx + 16, byy + 21);
+    ctx.restore();
+  }
+
+  // Pulsing Warship Mega-Particle Beam Sweep Warning Strip (ALL Warship Cross-Fire Beams, Friendly & Enemy!)
+  if (isSpaceMap() && spaceBeamSweeps.some((sw) => sw.age < sw.warnDur)) {
+    const pulse = 0.55 + 0.45 * Math.abs(Math.sin(state.time * 12));
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.font = '700 13px Consolas, "Microsoft JhengHei", monospace';
+    const warnTxt = `${t('space.beam_warn')}  ·  ${t('space.ambac')}`;
+    const tw = Math.ceil(ctx.measureText(warnTxt).width) + 32;
+    const bxx = Math.round(hudW * 0.5 - tw * 0.5);
+    const byy = bossHudBottomY + (state.waveBannerTimer > 0 ? 38 : 0);
+    drawPixelBox(ctx, bxx, byy, tw, 28, '#2b0d1b', '#ff4d94');
+    ctx.fillStyle = '#ffd2e8';
+    ctx.fillText(warnTxt, bxx + 16, byy + 18);
     ctx.restore();
   }
 
@@ -7555,6 +9026,10 @@ function getActiveMenuFocusable() {
     const items = [...factionOverlay.querySelectorAll('.emblem-card, .px-back-btn')].filter((el) => el.offsetParent !== null);
     return { key: 'faction', items, back: document.getElementById('btn-faction-back') };
   }
+  if (mapOverlay && mapOverlay.classList.contains('open')) {
+    const items = [...mapOverlay.querySelectorAll('.map-card, .px-back-btn')].filter((el) => el.offsetParent !== null);
+    return { key: 'map', items, back: document.getElementById('btn-map-back') };
+  }
   if (titleOverlay && titleOverlay.classList.contains('open')) {
     const items = [...titleOverlay.querySelectorAll('.title-menu-item')].filter((el) => el.offsetParent !== null);
     return { key: 'title', items, back: null };
@@ -7908,7 +9383,7 @@ function drawInspection(draws, rig, id, x, y, angle) {
 
 
 const HANGAR_WEAPONS = {
-  ref_gm79: [{key:'spray',labelKey:'hw.spray'},{key:'rifle',labelKey:'hw.rifle_shield'},{key:'melee',labelKey:'hw.saber'},{key:'bazooka',labelKey:'hw.efsf_bazooka'}],
+  ref_gm79: [{key:'spray',labelKey:'hw.spray'},{key:'melee',labelKey:'hw.saber'},{key:'bazooka',labelKey:'hw.efsf_bazooka'}],
   ref_rx78: [{key:'rifle',labelKey:'hw.rifle_shield'},{key:'melee',labelKey:'hw.saber_shield'},{key:'bazooka',labelKey:'hw.efsf_bazooka'}],
   guncannon: [{key:'rifle',labelKey:'hw.beam_rifle'},{key:'melee',labelKey:'hw.fist'},{key:'bazooka',labelKey:'hw.guncannon_240'}],
   zaku: [
@@ -7947,6 +9422,21 @@ const HANGAR_WEAPONS = {
     { key: 'asr',      labelKey: 'hw.cannon_180' },
     { key: 'launcher', labelKey: 'hw.launcher_6' },
   ],
+  ball: [
+    { key: 'cannon', labelKey: 'hw.ball_180' },
+  ],
+  oggo: [
+    { key: 'rocket', labelKey: 'hw.oggo_rocket' },
+  ],
+  ship_whitebase: [
+    { key: 'wb_880',  labelKey: 'hw.wb_880' },
+    { key: 'wb_mega', labelKey: 'hw.wb_mega' },
+    { key: 'wb_all',  labelKey: 'hw.wb_all' },
+  ],
+  ship_salamis:  [{ key: 'ship_mega', labelKey: 'hw.ship_mega' }],
+  ship_magellan: [{ key: 'ship_mega', labelKey: 'hw.ship_mega' }],
+  ship_musai:    [{ key: 'ship_mega', labelKey: 'hw.ship_mega' }],
+  ship_chibe:    [{ key: 'ship_mega', labelKey: 'hw.ship_mega' }],
 };
 
 HANGAR_WEAPONS.char=HANGAR_WEAPONS.zaku;
@@ -7959,9 +9449,8 @@ function previewMotion(id, x, y, angle) {
 
   if(id.startsWith('ref_')){
     input.spray=w==='spray';
-    if(w==='rifle'||w==='spray')input.template=a==='attack'?2:a==='alternate'?0:1;
-    else if(a==='draw')input.template=3;
-    if(a==='alternate')input.recoil=Math.max(0,1-(time%.52)*7);
+    input.live=true;
+    if(w==='rifle'||w==='spray')input.template=2;
   }
   // 1. Apply Selected Weapon
   if (w === 'melee') {
@@ -8028,12 +9517,16 @@ function enemyMotion(t){
     ? (t.type === 'boss_gundam' ? 'asr'
       : ((t.type === 'boss_char' || t.type === 'boss_ref_rx78' || t.type === 'boss_guncannon' || t.type === 'boss_kampfer') ? 'bazooka' : null))
     : null;
+  const isClassic = t.type === 'ref_gm79' || t.type === 'boss_ref_rx78';
   return {
     x:t.x,y:t.y,z:t.z,legYaw:t.legYaw,aimYaw:t.aimYaw,time:state.time,
     stride:t.stride,speed:Math.hypot(t.vx,t.vy),dash:clamp(t.evadeTimer*12,0,1),
     recoil:t.gatlingRecoil||0,impact:t.footImpact||0,hitFlash:effFlash,
     whip:(t.whipTime||0)>0?1:0,
     heavy,
+    live: isClassic ? true : undefined,
+    spray: t.type === 'ref_gm79',
+    template: (isClassic && !heavy && !(t.slashTime > 0)) ? 2 : undefined,
     combo:t.slashStep||0, swing:t.slashTime>0?1-t.slashTime/t.slashDur:-1
   };
 }
