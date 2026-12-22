@@ -9287,8 +9287,8 @@ function drawHud(frame) {
     const pRect = padEl ? padEl.getBoundingClientRect() : null;
     const leftClearCss = Math.max(safeInsetLeft + 112, viewCssW * 0.16);
     const rightClearCss = (pRect && pRect.width > 0) ? Math.max(leftClearCss + 180, pRect.left - canvasRect.left - 8) : (viewCssW * 0.72);
-    const availW = Math.max(320, (rightClearCss - leftClearCss) / cockpitScale);
-    const mobW = Math.min(availW, cw * 0.58, 860);
+    const availW = Math.max(240, (rightClearCss - leftClearCss) / cockpitScale);
+    const mobW = Math.min(availW, cw * 0.58, 860) * 0.70;
     const mobCx = ((leftClearCss + rightClearCss) * 0.5) / cockpitScale;
     drawCockpit(ctx, cw, ch, mech.ap, apRatio, boostRatio, mech.overheated, state.time,
       null, HUD_WEAPON_IMGS, drawCockpitContacts, {
