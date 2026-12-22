@@ -3701,19 +3701,47 @@ glCanvas.addEventListener('mousemove', (e) => {
   }
 });
 
-// Hangar mouse wheel zoom + touch drag rotation on the 3D viewport!
+// Hangar mouse wheel zoom + 1-finger touch drag rotation + 2-finger pinch-to-zoom on the 3D viewport!
 glCanvas.addEventListener('wheel', (e) => {
   if (state.mode !== 'hangar') return;
   e.preventDefault();
-  state.targetZoom = clamp(state.targetZoom - Math.sign(e.deltaY) * 0.22, 1.65, 3.6);
+  state.targetZoom = clamp(state.targetZoom - Math.sign(e.deltaY) * 0.22, 0.95, 3.8);
 }, { passive: false });
 let _hangarTouchX = null;
+let _hangarPinchDist = null;
+let _hangarPinchZoom = 2.0;
+const getTouchPairDist = (touches) => Math.hypot(
+  touches[1].clientX - touches[0].clientX,
+  touches[1].clientY - touches[0].clientY
+);
 glCanvas.addEventListener('touchstart', (e) => {
-  if (state.mode !== 'hangar' || e.touches.length !== 1) return;
-  _hangarTouchX = e.touches[0].clientX;
-}, { passive: true });
+  if (state.mode !== 'hangar') return;
+  if (e.touches.length === 2) {
+    e.preventDefault();
+    _hangarTouchX = null;
+    _hangarPinchDist = Math.max(10, getTouchPairDist(e.touches));
+    _hangarPinchZoom = state.targetZoom;
+  } else if (e.touches.length === 1) {
+    _hangarPinchDist = null;
+    _hangarTouchX = e.touches[0].clientX;
+  }
+}, { passive: false });
 glCanvas.addEventListener('touchmove', (e) => {
-  if (state.mode !== 'hangar' || _hangarTouchX === null || e.touches.length !== 1) return;
+  if (state.mode !== 'hangar') return;
+  if (e.touches.length === 2) {
+    e.preventDefault();
+    const curDist = Math.max(10, getTouchPairDist(e.touches));
+    if (_hangarPinchDist === null) {
+      _hangarPinchDist = curDist;
+      _hangarPinchZoom = state.targetZoom;
+    } else {
+      const ratio = curDist / _hangarPinchDist;
+      state.targetZoom = clamp(_hangarPinchZoom * ratio, 0.95, 3.8);
+    }
+    return;
+  }
+  if (_hangarTouchX === null || e.touches.length !== 1) return;
+  e.preventDefault();
   const nx = e.touches[0].clientX;
   const dx = nx - _hangarTouchX;
   _hangarTouchX = nx;
@@ -3721,8 +3749,22 @@ glCanvas.addEventListener('touchmove', (e) => {
   state.hangarViewMode = 'custom';
   syncHangarViewTabs();
   state.hangarAngle -= dx * 0.018;
+}, { passive: false });
+glCanvas.addEventListener('touchend', (e) => {
+  if (state.mode !== 'hangar') return;
+  if (e.touches.length === 1) {
+    // Smooth handoff from 2-finger pinch back to 1-finger rotate with zero angle jump!
+    _hangarPinchDist = null;
+    _hangarTouchX = e.touches[0].clientX;
+  } else if (e.touches.length < 2) {
+    _hangarPinchDist = null;
+    _hangarTouchX = null;
+  }
 }, { passive: true });
-glCanvas.addEventListener('touchend', () => { _hangarTouchX = null; }, { passive: true });
+glCanvas.addEventListener('touchcancel', () => {
+  _hangarPinchDist = null;
+  _hangarTouchX = null;
+}, { passive: true });
 
 glCanvas.addEventListener('mousedown', (e) => {
   if (state.mode !== 'playing' || state.paused || state.countdownTimer > 0) return;
@@ -9362,7 +9404,7 @@ function pollGamepad(dt) {
     }
     if (justPressed(1)) showTitleMenu(); // B = Back to Title
     if (justPressed(4) || justPressed(5)) { // LB / RB = Cycle hangar units
-      const tabs = [...hangarTabsEl.querySelectorAll('.hangar-tab')];
+      const tabs = [...hangarTabsEl.querySelectorAll('.hangar-thumb-btn')];
       const cur = tabs.findIndex((tEl) => tEl.classList.contains('active'));
       if (tabs.length > 0) {
         const next = ((cur + (justPressed(5) ? 1 : -1)) + tabs.length) % tabs.length;
