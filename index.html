@@ -670,12 +670,14 @@
     /* Hangar Showcase Overlay — Resolution-Independent Split-Screen 3D Blueprint + Pixel Dossier */
     #hangar-ui {
       --hs: clamp(0.42, var(--view-scale, 1), 1.65);
+      --roster-cols: 3;
+      --roster-tile: 54px;
       position: fixed;
       inset: 0;
       z-index: 35;
       pointer-events: none;
       display: none;
-      background: linear-gradient(90deg, rgba(8, 12, 18, 0.12) 0%, rgba(8, 12, 18, 0.12) 46%, rgba(10, 14, 21, 0.94) 46%, rgba(10, 14, 21, 0.96) 100%);
+      background: linear-gradient(90deg, rgba(8, 12, 18, 0.10) 0%, rgba(8, 12, 18, 0.10) 39.5%, rgba(10, 14, 21, 0.94) 39.5%, rgba(10, 14, 21, 0.97) 100%);
     }
     #hangar-ui.open {
       display: flex;
@@ -707,13 +709,13 @@
       flex: 1;
       min-height: 0;
       display: flex;
-      padding: calc(14px * var(--hs)) calc(24px * var(--hs)) calc(18px * var(--hs));
-      gap: calc(18px * var(--hs));
+      padding: calc(12px * var(--hs)) calc(18px * var(--hs)) calc(14px * var(--hs));
+      gap: calc(14px * var(--hs));
     }
-    /* Left 45%: Transparent 3D Viewport Frame over live WebGL Canvas */
+    /* Left ~37.5%: Transparent 3D Viewport Frame over live WebGL Canvas */
     #hangar-left-frame {
       position: relative;
-      flex: 0 0 45%;
+      flex: 0 0 37.5%;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -788,9 +790,9 @@
       color: #68e0ff;
       background: #162636;
     }
-    /* Right 55%: Simplified Pixel Military Dossier */
+    /* Middle ~37.5%: Unit Info, Stats, Weapons & Actions (matches 3D Viewport width!) */
     #hangar-dossier {
-      flex: 1;
+      flex: 0 0 37.5%;
       min-width: 0;
       pointer-events: auto;
       background:
@@ -798,11 +800,26 @@
         #0e131b;
       border: 2px solid #3a4c62;
       box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.65);
-      padding: calc(16px * var(--hs)) calc(20px * var(--hs));
+      padding: calc(14px * var(--hs)) calc(16px * var(--hs));
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       gap: calc(8px * var(--hs));
+      overflow: hidden;
+    }
+    /* Right ~25% (narrower): Categorized Unit Roster (MS / Warships / MA) with Maximized Portraits! */
+    #hangar-roster {
+      flex: 1;
+      min-width: 0;
+      pointer-events: auto;
+      background:
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 3px),
+        #0c1118;
+      border: 2px solid #3a4c62;
+      box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.65);
+      padding: calc(10px * var(--hs)) calc(10px * var(--hs));
+      display: flex;
+      flex-direction: column;
       overflow: hidden;
     }
     .hangar-identity {
@@ -1014,13 +1031,39 @@
     }
     .hangar-tabs {
       display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: calc(6px * var(--hs));
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .hangar-cat-group {
+      display: flex;
+      flex-direction: column;
+      gap: calc(4px * var(--hs));
+    }
+    .hangar-cat-title {
+      font-family: "Microsoft JhengHei UI", Consolas, monospace;
+      font-size: calc(11px * var(--hs));
+      font-weight: 800;
+      color: #8fb0d0;
+      letter-spacing: 0.1em;
+      line-height: 1.1;
+      padding-bottom: calc(2px * var(--hs));
+      border-bottom: 1px solid #243244;
+    }
+    .hangar-cat-title.ship { color: #68d8ff; }
+    .hangar-cat-title.ma   { color: #ffd46c; }
+    .hangar-cat-grid {
+      display: grid;
+      grid-template-columns: repeat(var(--roster-cols, 3), var(--roster-tile, 52px));
       gap: calc(5px * var(--hs));
-      flex-wrap: wrap;
-      align-items: center;
+      justify-content: start;
     }
     .hangar-thumb-btn {
-      width: calc(44px * var(--hs));
-      height: calc(44px * var(--hs));
+      width: var(--roster-tile, 52px);
+      height: var(--roster-tile, 52px);
       padding: 0;
       background: #0c1017;
       border: 2px solid #4e92d8;
@@ -1031,9 +1074,8 @@
       transition: transform 0.12s, border-color 0.12s;
     }
     .hangar-thumb-btn.zeon { border-color: #cc4c46; }
-    .hangar-thumb-btn.veh  { border-color: #7c8a98; }
+    .hangar-thumb-btn.veh  { border-color: #9aa8b8; }
     .hangar-thumb-btn.ship { border-color: #56c8e8; }
-    .hangar-tabs { overflow: visible; }
     .map-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -1109,9 +1151,10 @@
     }
     @media (max-height: 540px), (max-width: 920px) {
       #hangar-ui {
-        background: linear-gradient(90deg, rgba(8, 12, 18, 0.1) 0%, rgba(8, 12, 18, 0.1) 40%, rgba(10, 14, 21, 0.95) 40%, rgba(10, 14, 21, 0.97) 100%);
+        background: linear-gradient(90deg, rgba(8, 12, 18, 0.10) 0%, rgba(8, 12, 18, 0.10) 39%, rgba(10, 14, 21, 0.95) 39%, rgba(10, 14, 21, 0.97) 100%);
       }
-      #hangar-left-frame { flex: 0 0 39%; }
+      #hangar-left-frame { flex: 0 0 37%; }
+      #hangar-dossier { flex: 0 0 38%; }
     }
 
     /* Roguelite Upgrade Cards — Resolution-Independent Borderless 3D-Flip Pixel Tactical Supply Drop */
@@ -2696,7 +2739,7 @@
         <button id="btn-open-hangar" class="title-menu-item" data-i18n="menu.hangar">機體展示庫</button>
       </div>
     </div>
-    <div id="title-version-stamp">V1.8.3 · 2026-12-22</div>
+    <div id="title-version-stamp">V1.8.4 · 2026-12-22</div>
   </div>
 
   <!-- 2.0 MAP / THEATER SELECT OVERLAY (Clean Map Names Only) -->
@@ -2878,7 +2921,7 @@
         </div>
       </div>
 
-      <!-- Right: Simplified Pixel Military Dossier -->
+      <!-- Middle: Simplified Pixel Military Dossier (Specs + Weapons + Actions) -->
       <div id="hangar-dossier">
         <div class="hangar-identity">
           <img id="hangar-portrait" alt="Showcase Portrait" />
@@ -2892,29 +2935,29 @@
         </div>
 
         <div>
-          <div class="hangar-sec-title" data-i18n="hangar.sec.info">▸ 機體簡介 &amp; 戰術數值 //</div>
+          <div class="hangar-sec-title" data-i18n="hangar.sec.info">▸ 機體資料</div>
           <div id="hangar-desc"></div>
           <div class="hangar-stats" id="hangar-stats"></div>
         </div>
 
         <div id="hangar-weapon-row">
-          <div class="hangar-sec-title accent" id="hangar-weapon-label" data-i18n="hangar.sec.weapons">▸ 武裝演示 //</div>
+          <div class="hangar-sec-title accent" id="hangar-weapon-label" data-i18n="hangar.sec.weapons">▸ 武裝演示</div>
           <div class="hangar-wep-grid" id="hangar-weapon-list"></div>
         </div>
 
-        <div class="hangar-pose-row" id="hangar-action-row">
-          <span class="hangar-sec-title" style="margin:0;" data-i18n="hangar.sec.poses">▸ 基本動作 //</span>
+        <div class="hangar-pose-row" id="hangar-action-row" style="border-bottom:none;padding-bottom:0;">
+          <span class="hangar-sec-title" style="margin:0;" data-i18n="hangar.sec.poses">▸ 動作</span>
           <div class="hangar-pose-btns" id="hangar-action-list"></div>
         </div>
 
         <div class="hangar-vehicle-note" id="hangar-vehicle-note" style="display:none;" data-i18n="hangar.vehicle_note">
           裝甲載具展示模式 // 按住滑鼠左鍵左右拖曳即可 360° 旋轉檢視細節
         </div>
+      </div>
 
-        <div>
-          <div class="hangar-sec-title" data-i18n="hangar.sec.units">▸ 切換機體 //</div>
-          <div class="hangar-tabs" id="hangar-tabs"></div>
-        </div>
+      <!-- Right: Categorized Unit Selector (MS / Warships / MA) -->
+      <div id="hangar-roster">
+        <div class="hangar-tabs" id="hangar-tabs"></div>
       </div>
     </div>
   </div>
@@ -2965,6 +3008,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=1.8.3"></script>
+  <script type="module" src="./src/game.js?v=1.8.4"></script>
 </body>
 </html>

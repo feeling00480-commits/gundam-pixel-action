@@ -28,7 +28,7 @@ import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './port
 import { loadScultaGlb } from './glb_loader.js';
 import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.5.2';
 import { SoundEngine } from './audio.js?v=1.6';
-import { t, getLang, setLang } from './i18n.js?v=1.8';
+import { t, getLang, setLang } from './i18n.js?v=1.8.4';
 
 window.__bootAlive = true;
 (function () {
@@ -670,10 +670,10 @@ function fitAllOverlaysToViewport() {
   const vh = window.visualViewport ? Math.round(window.visualViewport.height) : window.innerHeight;
   if (vw < 100 || vh < 100) return;
 
-  // 1. Hangar Showcase: dynamically compute --hs so 100% of dossier + all 19 unit icons fit with zero overflow!
+  // 1. Hangar Showcase (3-Column Split): dynamically fit Middle Dossier AND maximize Right Roster portrait tile size with ZERO scroll!
   const hUi = document.getElementById('hangar-ui');
   if (hUi && hUi.classList.contains('open')) {
-    let hs = clamp(Math.min(vw / 1180, vh / 690), 0.34, 1.55);
+    let hs = clamp(Math.min(vw / 1160, vh / 660), 0.36, 1.55);
     hUi.style.setProperty('--hs', hs.toFixed(4));
     const dos = document.getElementById('hangar-dossier');
     if (dos) {
@@ -687,6 +687,31 @@ function fitAllOverlaysToViewport() {
           break;
         }
       }
+    }
+    // Auto-Maximize square headshot size in Right Roster across 3 categories (MS / Warships / MA)!
+    const roster = document.getElementById('hangar-roster');
+    if (roster) {
+      const cs = getComputedStyle(roster);
+      const padX = (parseFloat(cs.paddingLeft) || 8) + (parseFloat(cs.paddingRight) || 8);
+      const padY = (parseFloat(cs.paddingTop) || 8) + (parseFloat(cs.paddingBottom) || 8);
+      const rw = Math.max(40, roster.clientWidth - padX);
+      const rh = Math.max(80, roster.clientHeight - padY);
+      const gap = Math.max(3, 5 * hs);
+      const catCounts = [10, 5, 4]; // MS (10), Warships (5), MA/Support (4)
+      // Reserve exact vertical budget for 3 single-line category headers + section spacing
+      const headersH = 3 * (16 * hs + 6 * hs) + 2 * (6 * hs);
+      const availH = Math.max(60, rh - headersH);
+      let bestCols = 3, bestTile = 24;
+      for (const cols of [2, 3, 4, 5]) {
+        const totalRows = catCounts.reduce((acc, n) => acc + Math.ceil(n / cols), 0);
+        const vGaps = catCounts.reduce((acc, n) => acc + Math.max(0, Math.ceil(n / cols) - 1), 0) * gap;
+        const byW = (rw - (cols - 1) * gap) / cols;
+        const byH = (availH - vGaps) / totalRows;
+        const tile = Math.floor(Math.min(byW, byH));
+        if (tile > bestTile) { bestTile = tile; bestCols = cols; }
+      }
+      hUi.style.setProperty('--roster-cols', String(bestCols));
+      hUi.style.setProperty('--roster-tile', `${Math.max(22, bestTile)}px`);
     }
   }
 
@@ -718,7 +743,7 @@ if (typeof MutationObserver !== 'undefined') {
   document.querySelectorAll('.modal-backdrop, #hangar-ui, #title-overlay').forEach((el) => {
     _ovObs.observe(el, { attributes: true, attributeFilter: ['class', 'style'] });
   });
-  ['hangar-dossier', 'unit-overlay', 'settings-overlay', 'controls-overlay', 'upgrade-overlay'].forEach((id) => {
+  ['hangar-dossier', 'hangar-roster', 'unit-overlay', 'settings-overlay', 'controls-overlay', 'upgrade-overlay'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) _ovObs.observe(el, { childList: true, subtree: true });
   });
@@ -1826,22 +1851,44 @@ function selectHangarUnit(idx) {
   renderHangarSelectors();
   const url = getPortraitDataUrl(item.portrait);
   if (url) hangarPortraitImg.src = url;
-  // Rebuild bottom headshot thumbnail switcher strip (exact same headshot style as Character Select!)
+  // Rebuild Right-Column Categorized Unit Roster: MS / Warships / MA (Ball, Oggo & Support)!
   hangarTabsEl.innerHTML = '';
-  HANGAR_CATALOG.forEach((u, i) => {
-    const b = document.createElement('button');
-    const uIsZeon = u.faction.includes('ZEON');
-    const cls = u.isShip ? 'ship' : (!u.hasPoses ? 'veh' : (uIsZeon ? 'zeon' : 'efsf'));
-    b.className = `hangar-thumb-btn ${cls}` + (i === idx ? ' active' : '');
-    b.title = t(`hc.${u.id}.name`);
-    const img = document.createElement('img');
-    const thumbUrl = getPortraitDataUrl(u.portrait);
-    if (thumbUrl) img.src = thumbUrl;
-    img.alt = u.name;
-    b.appendChild(img);
-    b.addEventListener('click', () => selectHangarUnit(i));
-    hangarTabsEl.appendChild(b);
+  const groups = [
+    { key: 'ms',   labelKey: 'hangar.cat.ms',   cls: '',     match: (u) => !u.isShip && !u.isSpaceUnit && u.hasPoses },
+    { key: 'ship', labelKey: 'hangar.cat.ship', cls: 'ship', match: (u) => !!u.isShip },
+    { key: 'ma',   labelKey: 'hangar.cat.ma',   cls: 'ma',   match: (u) => (!u.isShip && u.isSpaceUnit) || !u.hasPoses },
+  ];
+  groups.forEach((g) => {
+    const sec = document.createElement('div');
+    sec.className = 'hangar-cat-group';
+    const title = document.createElement('div');
+    title.className = `hangar-cat-title ${g.cls}`;
+    title.textContent = t(g.labelKey);
+    const grid = document.createElement('div');
+    grid.className = 'hangar-cat-grid';
+    const items = HANGAR_CATALOG
+      .map((u, i) => ({ u, i }))
+      .filter(({ u }) => g.match(u))
+      .sort((a, b) => (b.u.isSpaceUnit ? 1 : 0) - (a.u.isSpaceUnit ? 1 : 0));
+    items.forEach(({ u, i }) => {
+      const b = document.createElement('button');
+      const uIsZeon = u.faction.includes('ZEON');
+      const cls = u.isShip ? 'ship' : (!u.hasPoses ? 'veh' : (uIsZeon ? 'zeon' : 'efsf'));
+      b.className = `hangar-thumb-btn ${cls}` + (i === idx ? ' active' : '');
+      b.title = t(`hc.${u.id}.name`);
+      const img = document.createElement('img');
+      const thumbUrl = getPortraitDataUrl(u.portrait);
+      if (thumbUrl) img.src = thumbUrl;
+      img.alt = u.name;
+      b.appendChild(img);
+      b.addEventListener('click', () => selectHangarUnit(i));
+      grid.appendChild(b);
+    });
+    sec.appendChild(title);
+    sec.appendChild(grid);
+    hangarTabsEl.appendChild(sec);
   });
+  scheduleFitOverlays();
 }
 
 function startGameWithFaction(factionId, unitId = null) {
@@ -5049,9 +5096,9 @@ function update(dt) {
       s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
       if (s.age >= s.life) hangarShots.splice(i, 1);
     }
-    // Frame the 3D MS or Giant Warship dead-center inside the LEFT blueprint viewport at ANY zoom/aspect!
+    // Frame the 3D MS or Giant Warship dead-center inside the narrower LEFT ~37.5% blueprint viewport at ANY zoom/aspect!
     const compact = window.innerWidth <= 920 || window.innerHeight <= 540;
-    const xOffset = (LOGICAL_W * (compact ? 0.275 : 0.255)) / Math.max(1.0, state.zoom);
+    const xOffset = (LOGICAL_W * (compact ? 0.295 : 0.295)) / Math.max(1.0, state.zoom);
     state.camX = lerp(state.camX, MAP_CX + xOffset, Math.min(1, dt * 8));
     state.camY = lerp(state.camY, MAP_CY - (hItem?.isShip ? 6 : 14), Math.min(1, dt * 8));
     return;
