@@ -1,4 +1,4 @@
-import { drawCockpit } from './cockpit.js';
+import { drawCockpit } from './cockpit.js?v=1.8.8';
 import { drawMotion, pose, combatPose, strikes } from './motion.js?v=1.5.6';
 // UC 0079 // 廢墟都市戰線 — Dual-Faction FHD 1920x1080 2D Pixel Action Roguelite
 // - Title Menu -> [Play: ZEON MS-06J Zaku II vs EFSF RGM-79[G] Ground GM] & [Live 3D Pixel Mecha Hangar]
@@ -11,7 +11,7 @@ import {
   clamp, lerp, wrapAngle, lerpAngle, buildRot3, transformVec3,
   screenToWorld, worldToScreen,
 } from './math.js';
-import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.8.7';
+import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.8.8';
 import { buildHeavyGear, buildZakuParts, buildGmGroundParts } from './assets_mech.js';
 import {
   buildGoufCustomParts, buildGroundGundamParts,
@@ -650,7 +650,8 @@ function resizeViewports() {
     viewCssW = vw;
     viewCssH = vh;
   }
-  viewDpr = Math.min(mobilePerf ? 1.25 : 2, window.devicePixelRatio || 1);
+  // Use native Retina 2x DPR on 2D HUD canvas even on mobile (3D FBO stays at 360p -> crisp HUD with zero 3D perf loss!)
+  viewDpr = Math.min(2, window.devicePixelRatio || 1);
   // Prevent 8K 2D canvas allocations on ultra-high-res 4K@2x displays
   if (!mobilePerf && viewCssW * viewDpr > 3840) {
     viewDpr = Math.max(1, 3840 / Math.max(1, viewCssW));
@@ -9289,7 +9290,8 @@ function drawHud(frame) {
     const rightClearCss = (pRect && pRect.width > 0) ? Math.max(leftClearCss + 180, pRect.left - canvasRect.left - 8) : (viewCssW * 0.72);
     const availW = Math.max(240, (rightClearCss - leftClearCss) / cockpitScale);
     const mobW = Math.min(availW, cw * 0.58, 860) * 0.70;
-    const mobCx = ((leftClearCss + rightClearCss) * 0.5) / cockpitScale;
+    const rightLimit = rightClearCss / cockpitScale;
+    const mobCx = Math.min(cw * 0.5, rightLimit - mobW * 0.5);
     drawCockpit(ctx, cw, ch, mech.ap, apRatio, boostRatio, mech.overheated, state.time,
       null, HUD_WEAPON_IMGS, drawCockpitContacts, {
         width: mobW,

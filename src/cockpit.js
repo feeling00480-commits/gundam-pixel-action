@@ -16,8 +16,12 @@ function polygon(ctx,points) {
 }
 
 function label(ctx,value,x,y,size,color,width) {
+  ctx.font = '900 ' + size + 'px Consolas, "Microsoft JhengHei", monospace';
+  ctx.lineWidth = Math.max(2, size * 0.16);
+  ctx.strokeStyle = 'rgba(4, 10, 16, 0.85)';
+  ctx.lineJoin = 'round';
+  ctx.strokeText(value,x,y,width);
   ctx.fillStyle = color;
-  ctx.font = 'bold ' + size + 'px Consolas, monospace';
   ctx.fillText(value,x,y,width);
 }
 
@@ -178,31 +182,22 @@ function drawWaveStatusBay(ctx, info) {
   g.addColorStop(1, '#0b1824');
   ctx.fillStyle = g;
   ctx.fill();
-  ctx.strokeStyle = '#5a798f';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#6e94ad';
+  ctx.lineWidth = 1.8;
   ctx.stroke();
 
   const cy = 131;
-  ctx.font = '900 22px Consolas, "Microsoft JhengHei", monospace';
-  ctx.fillStyle = '#eef8ff';
-  ctx.fillText(info.waveText, 272, cy, 130);
-
-  ctx.font = '900 20px Consolas, "Microsoft JhengHei", monospace';
-  ctx.fillStyle = '#ffd470';
-  ctx.fillText(info.tierText, 405, cy, 108);
+  label(ctx, info.waveText,  270, cy, 25, '#ffffff', 132);
+  label(ctx, info.tierText,  405, cy, 23, '#ffd878', 110);
 
   // Crisp vertical divider ticks
-  ctx.fillStyle = 'rgba(130, 168, 192, 0.42)';
-  ctx.fillRect(344, 114, 2, 34);
-  ctx.fillRect(466, 114, 2, 34);
-  ctx.fillRect(634, 114, 2, 34);
+  ctx.fillStyle = 'rgba(148, 188, 214, 0.50)';
+  ctx.fillRect(344, 112, 2.2, 38);
+  ctx.fillRect(466, 112, 2.2, 38);
+  ctx.fillRect(634, 112, 2.2, 38);
 
-  ctx.font = '900 21px Consolas, "Microsoft JhengHei", monospace';
-  ctx.fillStyle = '#d4e8f6';
-  ctx.fillText(info.killsText, 550, cy, 152);
-
-  ctx.fillStyle = '#92f0ff';
-  ctx.fillText(info.totalText, 718, cy, 148);
+  label(ctx, info.killsText, 550, cy, 24, '#e2f2fc', 156);
+  label(ctx, info.totalText, 718, cy, 24, '#9cf4ff', 150);
 }
 
 export function drawCockpit(ctx,cw,ch,ap,apRatio,boost,hot,time,slots,images,contacts,opts) {
