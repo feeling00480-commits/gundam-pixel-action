@@ -2631,7 +2631,12 @@ function resetRun() {
 function spawnWhiteBaseBossEvent(wave) {
   const diff = getDifficultyMult(wave);
   const isZeonPlayer = (state.faction === 'zeon');
-  const maxHp = Math.round(3200 * (0.72 + 0.28 * diff));
+  const activeTier = getActiveUnit().tier;
+  const tierBase = activeTier === 'A' ? 1.32 : (activeTier === 'B' ? 1.14 : 1.0);
+  const tierScale = (0.70 + 0.30 * diff) * tierBase;
+  const encBoost = Math.pow(1.12, Math.max(0, state.megaBossEncounters - 1));
+  // Raid-Boss Capital Ship HP (~2.5x tougher than normal battle-line Flagships; scales with Wave, Tier & Encounter!)
+  const maxHp = Math.round((6800 + Math.max(0, wave - 2) * 720) * tierScale * encBoost);
   // Symmetrical Mega-Boss Companion Flagship Intruder:
   //   ZEON faces Amuro's RX-78-2 + SCV-70 White Base (enters Left flank)
   //   E.F.S.F. faces Char's Red Comet + Char's Chibe Heavy Cruiser (enters Right flank)
@@ -5749,7 +5754,7 @@ function update(dt) {
             if (en.hp <= 0 || en === sw.sourceShip) continue;
             if (!sw.isFriendly && (en.isEnemy || en.isWarship)) continue;
             if ((en.z || 0) < 30 && distToLine(en.x, en.y) < sw.halfWidth + (en.radius || 12)) {
-              const dmg = en.isBoss ? 24 : (en.isWarship ? 66 : (en.isEnemy ? 52 : 130));
+              const dmg = en.isBoss ? 24 : (en.isWhiteBase ? 30 : (en.isWarship ? 66 : (en.isEnemy ? 52 : 130)));
               damageTarget(en, dmg, en.x, en.y, (en.z || 10) + 12, 0, sw.ang, 'heavy');
             }
           }
@@ -6677,7 +6682,7 @@ function update(dt) {
         const radBonus = p.type === 'bazooka_rocket' ? 16 : (p.type === 'missile' ? 9 : 5);
         if (dxy < t.radius + radBonus && p.z >= t.z - 4 && p.z <= t.z + t.height + 6) {
           const pk = p.dmgKind || (p.type === 'missile' ? 'sub' : 'primary');
-          const hitDmg = (p.fromWarship && t.isWarship && p.shipDamage) ? p.shipDamage : p.damage;
+          const hitDmg = (p.fromWarship && t.isWhiteBase) ? 40 : ((p.fromWarship && t.isWarship && p.shipDamage) ? p.shipDamage : p.damage);
           damageTarget(t, hitDmg, p.x, p.y, p.z, p.type === 'bazooka_rocket' ? 160 : (p.type === 'missile' ? 65 : 14), Math.atan2(p.vy, p.vx), pk);
           if (p.type === 'missile' || p.type === 'tank_shell') spawnMetalSlugExplosion(p.x, p.y, p.z, false);
           if (p.type === 'bazooka_rocket') {
