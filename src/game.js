@@ -1,3 +1,4 @@
+import { drawCockpit } from './cockpit.js';
 import { drawMotion, pose, combatPose, strikes } from './motion.js?v=1.5.6';
 // UC 0079 // 廢墟都市戰線 — Dual-Faction FHD 1920x1080 2D Pixel Action Roguelite
 // - Title Menu -> [Play: ZEON MS-06J Zaku II vs EFSF RGM-79[G] Ground GM] & [Live 3D Pixel Mecha Hangar]
@@ -576,6 +577,20 @@ for (const url of [
   pre.src = url;
 }
 
+// High-detail transparent titanium-silver weapon blueprint icons for V5 Cockpit HUD
+const HUD_WEAPON_KEYS = [
+  'beam_rifle', 'beam_saber', 'bazooka', 'vulcan',
+  'zaku_mg', 'heat_hawk', 'missile_pod', 'shotgun',
+  'efsf_mg', 'beam_spray', 'asr', 'heat_saber',
+  'whip', 'sturm_faust', 'scatter_beam', 'fist',
+];
+const HUD_WEAPON_IMGS = {};
+for (const wk of HUD_WEAPON_KEYS) {
+  const img = new Image();
+  img.src = `./assets/ui/hud_weapons/${wk}.png`;
+  HUD_WEAPON_IMGS[wk] = img;
+}
+
 const renderer = new PixelRenderer(glCanvas);
 const sfx = new SoundEngine();
 
@@ -584,6 +599,8 @@ let viewCssH = 720;
 let viewDpr = 1;
 let uiScale = 0.65;
 let rawViewScale = 1.0;
+let safeInsetLeft = 0;
+let safeInsetRight = 0;
 let _stateRef = null;
 
 const IS_MOBILE_DEVICE = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || Boolean(window.matchMedia?.('(pointer: coarse)').matches) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
@@ -648,6 +665,9 @@ function resizeViewports() {
   document.documentElement.style.setProperty('--ui-scale', uiScale.toFixed(4));
   document.documentElement.style.setProperty('--pc-scale', pcModalScale.toFixed(4));
   document.documentElement.style.setProperty('--view-scale', rawViewScale.toFixed(4));
+  const rootCs = getComputedStyle(document.documentElement);
+  safeInsetLeft = parseFloat(rootCs.getPropertyValue('--sai-left')) || 0;
+  safeInsetRight = parseFloat(rootCs.getPropertyValue('--sai-right')) || 0;
 
   glCanvas.width = FBO_W;
   glCanvas.height = FBO_H;
@@ -7975,6 +7995,603 @@ function beamGlow(ctx,{x,y},radius){
   ctx.fillRect(x-radius,y-radius,radius*2,radius*2);
 }
 
+// ======================== V5 STEEL-GRAY ARMORED COCKPIT HUD HELPERS ========================
+function hudPoly(ctx, pts) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+}
+
+function drawArmorPlate(ctx, pts, y0, y1, topCol, midCol, botCol, strokeCol, lineWidth = 1.4) {
+  const g = ctx.createLinearGradient(0, y0, 0, y1);
+  g.addColorStop(0, topCol);
+  g.addColorStop(0.5, midCol);
+  g.addColorStop(1, botCol);
+  ctx.save();
+  hudPoly(ctx, pts);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.lineWidth = lineWidth;
+  ctx.strokeStyle = strokeCol;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawHudHazardStripes(ctx, x, y, w, h, col = '#8a96a3', dir = 1) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.fillStyle = col;
+  const step = 8;
+  for (let sx = x - h; sx < x + w + h; sx += step) {
+    ctx.beginPath();
+    ctx.moveTo(sx, y + h);
+    ctx.lineTo(sx + 3.5, y + h);
+    ctx.lineTo(sx + 3.5 + dir * h * 0.7, y);
+    ctx.lineTo(sx + dir * h * 0.7, y);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawHudLedSlit(ctx, x, y, w, h, col = '#b8c8d8') {
+  ctx.fillStyle = col;
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = 'rgba(255,255,255,0.82)';
+  ctx.fillRect(x + 1, y + 0.4, Math.max(1, w - 2), Math.max(0.8, h * 0.42));
+}
+
+function drawHudSegBar(ctx, x, y, w, h, ratio, count, colOn, colOff = 'rgba(28, 34, 42, 0.90)', skew = 2) {
+  const gap = 1.8;
+  const sw = (w - gap * (count - 1)) / count;
+  const lit = Math.round(clamp(ratio, 0, 1) * count);
+  for (let i = 0; i < count; i++) {
+    const sx = x + i * (sw + gap);
+    hudPoly(ctx, [[sx + skew, y], [sx + sw + skew, y], [sx + sw, y + h], [sx, y + h]]);
+    ctx.fillStyle = i < lit ? colOn : colOff;
+    ctx.fill();
+    if (i < lit) {
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(sx + skew, y, sw, 1.1);
+    }
+  }
+}
+
+function drawHudMicroIcon(ctx, kind, cx, cy, r, col) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = col;
+  ctx.fillStyle = col;
+  ctx.lineWidth = Math.max(1.05, r * 0.22);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (kind === 'flame') {
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.15);
+    ctx.quadraticCurveTo(r * 0.72, -r * 0.45, r * 0.36, -r * 0.05);
+    ctx.quadraticCurveTo(r * 0.88, -r * 0.25, r * 0.76, r * 0.42);
+    ctx.quadraticCurveTo(r * 0.56, r * 1.05, 0, r * 1.05);
+    ctx.quadraticCurveTo(-r * 0.75, r * 1.0, -r * 0.76, r * 0.35);
+    ctx.quadraticCurveTo(-r * 0.72, -r * 0.35, 0, -r * 1.15);
+    ctx.fill();
+    ctx.fillStyle = '#14191f';
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.15);
+    ctx.quadraticCurveTo(r * 0.35, r * 0.35, 0, r * 0.78);
+    ctx.quadraticCurveTo(-r * 0.35, r * 0.35, 0, -r * 0.15);
+    ctx.fill();
+  } else if (kind === 'reticle') {
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-r * 1.08, 0); ctx.lineTo(-r * 0.42, 0);
+    ctx.moveTo(r * 0.42, 0); ctx.lineTo(r * 1.08, 0);
+    ctx.moveTo(0, -r * 1.08); ctx.lineTo(0, -r * 0.42);
+    ctx.moveTo(0, r * 0.42); ctx.lineTo(0, r * 1.08);
+    ctx.stroke();
+  } else if (kind === 'blast') {
+    ctx.beginPath();
+    const pts = [
+      [-0.95, 0.65], [-0.35, 0.18], [-0.88, -0.25], [-0.22, -0.12],
+      [-0.45, -0.88], [0.02, -0.28], [0.45, -0.92], [0.26, -0.15],
+      [0.95, -0.32], [0.38, 0.16], [0.92, 0.65], [0.2, 0.36],
+      [0, 0.68], [-0.2, 0.36],
+    ];
+    ctx.moveTo(pts[0][0] * r, pts[0][1] * r);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * r, pts[i][1] * r);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function getWeaponArtKey(unit, slotIdx) {
+  const uid = unit.id;
+  if (slotIdx === 1) {
+    if (uid === 'zaku' || uid === 'char') return 'zaku_mg';
+    if (uid === 'gouf') return 'vulcan';
+    if (uid === 'dom') return 'bazooka';
+    if (uid === 'kampfer') return 'shotgun';
+    if (uid === 'gm' || uid === 'gundam') return 'efsf_mg';
+    if (uid === 'ref_gm79') return 'beam_spray';
+    return 'beam_rifle';
+  }
+  if (slotIdx === 2) {
+    if (uid === 'zaku' || uid === 'char') return 'heat_hawk';
+    if (uid === 'gouf' || uid === 'dom') return 'heat_saber';
+    if (uid === 'guncannon') return 'fist';
+    return 'beam_saber';
+  }
+  if (slotIdx === 3) {
+    if (uid === 'gouf') return 'whip';
+    if (uid === 'guncannon' || uid === 'gundam') return 'asr';
+    if (unit.builtin3) return unit.builtin3.weapon === 'asr' ? 'asr' : 'bazooka';
+    if (mech.specialWeapon === 'asr') return 'asr';
+    if (mech.specialWeapon === 'bazooka') return 'bazooka';
+    return unit.hasSpecialWeapons ? 'bazooka' : 'asr';
+  }
+  // Slot 4 (Sub-weapon)
+  if (unit.vulcan || unit.tripleGunSub) return 'vulcan';
+  if (unit.scatterBeamSub) return 'scatter_beam';
+  if (unit.sturmFaustSub) return 'sturm_faust';
+  return 'missile_pod';
+}
+
+function drawArmoredWingGauge(ctx, side, cw, ch, ratio, labelTop, valText, subText, warn, compactMob, cockpitScale = 1) {
+  const isLeft = side === 'left';
+  const yCenter = compactMob ? (isLeft ? ch * 0.42 : ch * 0.34) : ch * 0.50;
+  const gH = compactMob ? (isLeft ? 228 : 196) : 264;
+  const yTop = Math.round(yCenter - gH * 0.5);
+  const yBot = yTop + gH;
+  const saiL = compactMob ? Math.round(safeInsetLeft / Math.max(0.35, cockpitScale)) : 0;
+  const saiR = compactMob ? Math.round(safeInsetRight / Math.max(0.35, cockpitScale)) : 0;
+  const xEdge = isLeft ? (8 + saiL) : (cw - 8 - saiR);
+  const dir = isLeft ? 1 : -1;
+  const bend = compactMob ? 10 : 12;
+  const thick = compactMob ? 21 : 24;
+
+  const outer = [
+    [xEdge, yTop + 7],
+    [xEdge + dir * (thick + 5), yTop - 5],
+    [xEdge + dir * (thick + 10), yTop + 7],
+    [xEdge + dir * (thick - bend + 8), yTop + Math.round(gH * 0.28)],
+    [xEdge + dir * (thick - bend + 8), yBot - Math.round(gH * 0.28)],
+    [xEdge + dir * (thick + 10), yBot - 7],
+    [xEdge + dir * (thick + 5), yBot + 5],
+    [xEdge, yBot - 7],
+  ];
+  drawArmorPlate(ctx, outer, yTop, yBot, '#2b323b', '#1b2027', '#11151b', warn ? '#d85864' : '#6c7986', 1.4);
+
+  const inner = [
+    [xEdge + dir * 4, yTop + 10],
+    [xEdge + dir * (thick + 3), yTop + 3],
+    [xEdge + dir * (thick - bend + 4), yTop + Math.round(gH * 0.29)],
+    [xEdge + dir * (thick - bend + 4), yBot - Math.round(gH * 0.29)],
+    [xEdge + dir * (thick + 3), yBot - 3],
+    [xEdge + dir * 4, yBot - 10],
+  ];
+  hudPoly(ctx, inner);
+  ctx.fillStyle = 'rgba(10, 13, 18, 0.92)';
+  ctx.fill();
+
+  const segs = compactMob ? 16 : 22;
+  const padY = 12;
+  const spanY = gH - padY * 2;
+  const segH = Math.max(2, (spanY / segs) - 2);
+  const lit = Math.round(clamp(ratio, 0, 1) * segs);
+  const bw = compactMob ? 10 : 12;
+  for (let i = 0; i < segs; i++) {
+    const frac = i / Math.max(1, segs - 1);
+    const sy = yBot - padY - (i + 1) * (spanY / segs);
+    const curveX = Math.max(0, (Math.abs(frac - 0.5) * 2 - 0.42) / 0.58) * bend;
+    const bx0 = xEdge + dir * (7 + curveX);
+    const isLit = i < lit;
+    let col;
+    if (isLeft) {
+      col = warn ? '#ff5264' : (frac > 0.72 ? '#5ae2c8' : (frac > 0.25 ? '#48d68c' : '#e85868'));
+    } else {
+      col = warn ? '#ff5648' : (frac > 0.65 ? '#e89642' : (frac > 0.35 ? '#66c2ea' : '#58a8d8'));
+    }
+    ctx.fillStyle = isLit ? col : 'rgba(34, 42, 52, 0.56)';
+    const rx = isLeft ? bx0 : bx0 - bw;
+    ctx.fillRect(rx, sy, bw, segH);
+    if (isLit) {
+      ctx.fillStyle = 'rgba(255,255,255,0.24)';
+      ctx.fillRect(rx, sy, bw, 1);
+    }
+  }
+
+  const ledCol = warn ? '#ff5864' : (isLeft ? '#84dcb4' : '#8ac6e0');
+  drawHudLedSlit(ctx, isLeft ? xEdge + 2 : xEdge - 4, yCenter - 20, 2, 40, ledCol);
+
+  const tx = isLeft ? (xEdge + thick + 11) : (xEdge - thick - 11);
+  ctx.save();
+  ctx.textAlign = isLeft ? 'left' : 'right';
+  ctx.font = '900 10px Consolas, "Microsoft JhengHei", monospace';
+  ctx.fillStyle = warn ? '#ff8e98' : '#aebbc8';
+  ctx.fillText(labelTop, tx, yTop + 14);
+  ctx.font = '900 14px Consolas, monospace';
+  ctx.fillStyle = warn ? '#ffd6da' : '#eef4fa';
+  ctx.fillText(valText, tx, yTop + 30);
+  ctx.font = '700 9px Consolas, "Microsoft JhengHei", monospace';
+  ctx.fillStyle = warn ? '#ff9688' : '#9aa8b6';
+  ctx.fillText(subText, tx, yBot - 5);
+  ctx.restore();
+}
+
+function drawTopLeftUnitChip(ctx, unit, locUnitName, apRatio, overheated) {
+  // Flush against top-left edge ("機體名稱靠邊")!
+  const x = 10, y = 10;
+  const h = 50;
+  const imgSz = 42;
+  ctx.font = '900 11.5px "Microsoft JhengHei UI", "Microsoft JhengHei", Consolas, monospace';
+  const nameW = Math.ceil(ctx.measureText(locUnitName).width);
+  const w = Math.max(168, Math.min(256, imgSz + 22 + nameW + 10));
+  const pts = [
+    [x, y], [x + w - 8, y], [x + w, y + 8],
+    [x + w, y + h], [x + 8, y + h], [x, y + h - 8],
+  ];
+  const alertEdge = overheated || apRatio < 0.28;
+  drawArmorPlate(ctx, pts, y, y + h, '#252c34', '#161b22', '#0f1318', alertEdge ? '#d85864' : '#6c7a88', 1.4);
+
+  const uPort = getPixelPortrait(unit.portraitKey);
+  if (uPort) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#0a0e14';
+    ctx.fillRect(x + 4, y + 4, imgSz, imgSz);
+    ctx.drawImage(uPort, x + 4, y + 4, imgSz, imgSz);
+  }
+  ctx.strokeStyle = alertEdge ? '#e87882' : '#8fa0b0';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 4, y + 4, imgSz, imgSz);
+
+  const tx0 = x + imgSz + 11;
+  ctx.fillStyle = '#f0f5fa';
+  ctx.fillText(locUnitName, tx0, y + 18);
+
+  const facTag = state.faction === 'efsf' ? 'E.F.S.F.' : 'ZEON';
+  const envTag = isSpaceMap() ? '0G SPACE' : `ALT ${String(Math.round(mech.z)).padStart(2, '0')}m`;
+  ctx.font = '700 9.2px Consolas, monospace';
+  ctx.fillStyle = '#a4b4c4';
+  ctx.fillText(`${facTag} · ${envTag}`, tx0, y + 32);
+
+  const statusTxt = overheated ? '⚠ OVERHEAT' : (apRatio < 0.28 ? '⚠ LOW AP' : 'SYS ONLINE');
+  ctx.fillStyle = alertEdge ? '#ff808c' : '#70d8a4';
+  ctx.fillText(statusTxt, tx0, y + 44);
+}
+
+function drawTopRightRadar(ctx, cw, touchHudMode, cockpitScale) {
+  // Positioned cleanly in TOP-RIGHT ("雷達移動到右上") — on Touch UI, docked cleanly to the left of #touch-btn-pause!
+  const sz = touchHudMode ? 80 : 88;
+  let rightOffset = 12;
+  if (touchHudMode) {
+    const pauseEl = document.getElementById('touch-btn-pause');
+    const pRect = pauseEl ? pauseEl.getBoundingClientRect() : null;
+    const pauseCssRight = (pRect && pRect.width > 0) ? (viewCssW - pRect.left + 8) : 54;
+    rightOffset = Math.max(58, Math.round(pauseCssRight / Math.max(0.35, cockpitScale)));
+  }
+  const x = Math.round(cw - sz - rightOffset);
+  const y = 10;
+  const cut = 12;
+  const oct = [
+    [x + cut, y], [x + sz - cut, y], [x + sz, y + cut], [x + sz, y + sz - cut],
+    [x + sz - cut, y + sz], [x + cut, y + sz], [x, y + sz - cut], [x, y + cut],
+  ];
+  drawArmorPlate(ctx, oct, y, y + sz, '#20262e', '#14191f', '#0d1116', '#6c7a88', 1.5);
+
+  const cx = x + sz * 0.5;
+  const cy = y + sz * 0.5;
+  const r = sz * 0.39;
+  const range = isSpaceMap() ? 680 : 540;
+
+  ctx.save();
+  // Clip inside inner octagon
+  hudPoly(ctx, [
+    [x + cut + 1, y + 2], [x + sz - cut - 1, y + 2], [x + sz - 2, y + cut + 1], [x + sz - 2, y + sz - cut - 1],
+    [x + sz - cut - 1, y + sz - 2], [x + cut + 1, y + sz - 2], [x + 2, y + sz - cut - 1], [x + 2, y + cut + 1],
+  ]);
+  ctx.clip();
+
+  // Concentric radar rings & crosshairs
+  ctx.strokeStyle = 'rgba(150, 172, 192, 0.28)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, r * 0.55, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
+  ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
+  ctx.stroke();
+
+  // Live rotating tactical scan sweep cone
+  const swAng = (state.time * 2.1) % (Math.PI * 2);
+  ctx.fillStyle = 'rgba(164, 204, 228, 0.14)';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, r, swAng - 0.52, swAng);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(196, 226, 244, 0.42)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(swAng) * r, cy + Math.sin(swAng) * r);
+  ctx.stroke();
+
+  // Space Warships on radar (compact colored bars)
+  if (isSpaceMap() && spaceFleet.length > 0) {
+    for (const sh of spaceFleet) {
+      if (sh.hp <= 0) continue;
+      const dx = clamp((sh.x - mech.x) / range, -0.94, 0.94);
+      const dy = clamp((sh.y - mech.y) / range, -0.94, 0.94);
+      const rx = cx + dx * r, ry = cy + dy * r;
+      ctx.fillStyle = sh.isFriendly ? '#6ec6e8' : '#ff6a4c';
+      const wBar = sh.shipClass === 'flagship' ? 6 : 4;
+      ctx.fillRect(rx - wBar * 0.5, ry - 2, wBar, 4);
+    }
+  }
+  // Intruder Boss Flagship on radar
+  if (isSpaceMap() && whiteBaseEvent && whiteBaseEvent.hp > 0 && !whiteBaseEvent.retreating) {
+    const dx = clamp((whiteBaseEvent.x - mech.x) / range, -0.94, 0.94);
+    const dy = clamp((whiteBaseEvent.y - mech.y) / range, -0.94, 0.94);
+    ctx.fillStyle = '#ff9848';
+    ctx.fillRect(cx + dx * r - 3.5, cy + dy * r - 2.5, 7, 5);
+  }
+  // Supply Crates / Pickups on radar (tiny mint dots)
+  for (const pk of pickups) {
+    const dx = (pk.x - mech.x) / range;
+    const dy = (pk.y - mech.y) / range;
+    if (dx * dx + dy * dy > 1.0) continue;
+    ctx.fillStyle = '#5ee8a4';
+    ctx.fillRect(cx + dx * r - 1.2, cy + dy * r - 1.2, 2.4, 2.4);
+  }
+  // Enemy MS / Tanks / Bosses on radar
+  for (const t of destructibles) {
+    if (!t.isEnemy || t.hp <= 0) continue;
+    let dx = (t.x - mech.x) / range;
+    let dy = (t.y - mech.y) / range;
+    const d = Math.hypot(dx, dy);
+    if (d > 0.95) { dx = (dx / d) * 0.95; dy = (dy / d) * 0.95; }
+    const rx = cx + dx * r, ry = cy + dy * r;
+    if (t.isBoss) {
+      ctx.fillStyle = '#f2c850';
+      hudPoly(ctx, [[rx, ry - 3.6], [rx + 3.4, ry], [rx, ry + 3.6], [rx - 3.4, ry]]);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = t.isMs ? '#ff5060' : '#f29e4c';
+      ctx.beginPath();
+      ctx.arc(rx, ry, t.isMs ? 2.2 : 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Player center directional chevron
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate((mech.aimYaw ?? 0) + Math.PI * 0.5);
+  ctx.fillStyle = '#e6f2fc';
+  hudPoly(ctx, [[0, -4], [3.2, 3.2], [0, 1.5], [-3.2, 3.2]]);
+  ctx.fill();
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawV5WeaponConsole(ctx, xCenter, yBottom, slots) {
+  const cw = 122, ch = 68, gap = 7, padX = 12, padTop = 18, padBot = 8;
+  const totalW = cw * 4 + gap * 3 + padX * 2;
+  const totalH = ch + padTop + padBot;
+  const x0 = Math.round(xCenter - totalW * 0.5);
+  const y0 = yBottom - totalH;
+  const bev = 14;
+
+  // Double-bevel chamfered steel-gray chassis housing
+  const outerPts = [
+    [x0 + bev, y0 + 4],
+    [xCenter - 72, y0 + 4], [xCenter - 62, y0 - 3],
+    [xCenter + 62, y0 - 3], [xCenter + 72, y0 + 4],
+    [x0 + totalW - bev, y0 + 4], [x0 + totalW, y0 + bev + 4],
+    [x0 + totalW, yBottom - 2], [x0 + totalW - 8, yBottom],
+    [x0 + 8, yBottom], [x0, yBottom - 2], [x0, y0 + bev + 4],
+  ];
+  ctx.save();
+  hudPoly(ctx, outerPts);
+  const bgG = ctx.createLinearGradient(0, y0, 0, yBottom);
+  bgG.addColorStop(0, 'rgba(30, 36, 43, 0.90)');
+  bgG.addColorStop(0.55, 'rgba(18, 22, 28, 0.93)');
+  bgG.addColorStop(1, 'rgba(11, 14, 18, 0.96)');
+  ctx.fillStyle = bgG;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(128, 144, 160, 0.72)';
+  ctx.stroke();
+
+  // Inner thin chamfer contour line
+  hudPoly(ctx, [
+    [x0 + bev + 2, y0 + 7.5], [x0 + totalW - bev - 2, y0 + 7.5],
+    [x0 + totalW - 3.5, y0 + bev + 5], [x0 + totalW - 3.5, yBottom - 3.5],
+    [x0 + 3.5, yBottom - 3.5], [x0 + 3.5, y0 + bev + 5],
+  ]);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(92, 108, 124, 0.34)';
+  ctx.stroke();
+
+  ctx.font = '900 8.5px Consolas, "Microsoft JhengHei", monospace';
+  ctx.fillStyle = '#ccd7e2';
+  ctx.textAlign = 'center';
+  ctx.fillText('WEAPONS', xCenter, y0 + 9.2);
+  ctx.textAlign = 'left';
+  ctx.restore();
+
+  for (let i = 0; i < slots.length; i++) {
+    const sl = slots[i];
+    const bx = x0 + padX + i * (cw + gap);
+    const by = y0 + padTop;
+    const isAct = sl.active;
+    const isWarn = sl.warn;
+    const isAuto = sl.autoLit;
+    const cCut = 6;
+    const cardPts = [
+      [bx + cCut, by], [bx + cw - cCut, by], [bx + cw, by + cCut],
+      [bx + cw, by + ch - cCut], [bx + cw - cCut, by + ch], [bx + cCut, by + ch],
+      [bx, by + ch - cCut], [bx, by + cCut],
+    ];
+
+    ctx.save();
+    hudPoly(ctx, cardPts);
+    const cg = ctx.createLinearGradient(bx, by, bx, by + ch);
+    if (isAuto) {
+      cg.addColorStop(0, 'rgba(72, 62, 34, 0.62)');
+      cg.addColorStop(1, 'rgba(20, 18, 12, 0.90)');
+    } else if (isAct) {
+      cg.addColorStop(0, 'rgba(66, 80, 96, 0.56)');
+      cg.addColorStop(0.5, 'rgba(30, 38, 48, 0.72)');
+      cg.addColorStop(1, 'rgba(20, 26, 34, 0.88)');
+    } else {
+      cg.addColorStop(0, 'rgba(34, 41, 49, 0.62)');
+      cg.addColorStop(0.5, 'rgba(20, 25, 31, 0.76)');
+      cg.addColorStop(1, 'rgba(13, 17, 22, 0.88)');
+    }
+    ctx.fillStyle = cg;
+    ctx.fill();
+    ctx.lineWidth = (isAct || isAuto) ? 1.6 : 1.05;
+    ctx.strokeStyle = isAuto ? '#e8c468' : (isWarn ? '#d85864' : (isAct ? '#d4e2ee' : 'rgba(112, 126, 140, 0.52)'));
+    ctx.stroke();
+    ctx.restore();
+
+    const padIn = 7;
+    const keyY = by + 11.5;
+    ctx.font = '900 8.2px Consolas, monospace';
+    ctx.fillStyle = isAuto ? '#f0d47e' : (isAct ? '#d8e6f2' : '#7e8f9f');
+    ctx.fillText(sl.id, bx + padIn, keyY);
+
+    const idW = ctx.measureText(sl.id).width;
+    ctx.font = '700 8.8px "Microsoft JhengHei", sans-serif';
+    ctx.fillStyle = sl.dim ? '#6c7a88' : (isAct || isAuto ? '#f4f8fc' : '#bcc8d4');
+    // Clip long weapon names cleanly inside card width
+    const maxNameW = cw - padIn * 2 - idW - 6;
+    let dispName = sl.name;
+    while (dispName.length > 2 && ctx.measureText(dispName).width > maxNameW) {
+      dispName = dispName.slice(0, -1);
+    }
+    ctx.fillText(dispName, bx + padIn + idW + 5, keyY);
+
+    // Hairline divider
+    ctx.strokeStyle = isAct ? 'rgba(212, 226, 238, 0.32)' : 'rgba(128, 142, 156, 0.20)';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(bx + padIn, by + 15.5);
+    ctx.lineTo(bx + cw - padIn, by + 15.5);
+    ctx.stroke();
+
+    // High-detail transparent weapon blueprint sprite
+    const spr = HUD_WEAPON_IMGS[sl.art];
+    if (spr && spr.complete && spr.naturalWidth > 0) {
+      const boxW = cw - padIn * 2 - 4;
+      const boxH = 28;
+      const fit = Math.min(boxW / spr.naturalWidth, boxH / spr.naturalHeight);
+      const dw = spr.naturalWidth * fit;
+      const dh = spr.naturalHeight * fit;
+      const dx = bx + (cw - dw) * 0.5;
+      const dy = by + 17.5 + (boxH - dh) * 0.5;
+      ctx.save();
+      ctx.globalAlpha = sl.dim ? 0.24 : (isAct || isAuto ? 1.0 : 0.76);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(spr, dx, dy, dw, dh);
+      ctx.restore();
+    }
+
+    // Bottom telemetry row: bold current value + muted "/ max"
+    const rowY = by + 55.5;
+    ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
+    ctx.fillStyle = isWarn ? '#ff7266' : (isAuto ? '#ffe082' : (sl.dim ? '#6c7a88' : (isAct ? '#f2f7fc' : '#ced8e2')));
+    ctx.fillText(sl.valMain, bx + padIn, rowY);
+    if (sl.valSub) {
+      const mw = ctx.measureText(sl.valMain).width;
+      ctx.font = '700 8px Consolas, monospace';
+      ctx.fillStyle = '#7e8c9a';
+      ctx.fillText(sl.valSub, bx + padIn + mw + 2, rowY);
+    }
+
+    // Right status pill OR micro vector icon
+    if (sl.badge) {
+      ctx.save();
+      const bw = 31, bh = 10.5;
+      const rx = bx + cw - padIn - bw, ry = rowY - bh + 1.5;
+      ctx.fillStyle = isAuto ? 'rgba(240, 200, 88, 0.16)' : 'rgba(130, 152, 168, 0.14)';
+      ctx.strokeStyle = isAuto ? 'rgba(240, 200, 88, 0.72)' : (isAct ? 'rgba(196, 214, 228, 0.65)' : 'rgba(128, 144, 158, 0.45)');
+      ctx.lineWidth = 0.9;
+      ctx.fillRect(rx, ry, bw, bh);
+      ctx.strokeRect(rx, ry, bw, bh);
+      ctx.font = '900 6.8px Consolas, monospace';
+      ctx.fillStyle = isAuto ? '#ffe082' : (isAct ? '#dce8f2' : '#9aa8b6');
+      ctx.textAlign = 'center';
+      ctx.fillText(sl.badge, rx + bw * 0.5, ry + 7.6);
+      ctx.restore();
+    } else if (sl.microIcon && !sl.dim) {
+      drawHudMicroIcon(ctx, sl.microIcon, bx + cw - padIn - 5.5, rowY - 4, 4.5, isWarn ? '#ff7266' : '#9aa8b6');
+    }
+
+    // Sleek slim glowing bar at bottom
+    const barX = bx + padIn, barY = by + 60, barW = cw - padIn * 2, barH = 3.2;
+    ctx.fillStyle = 'rgba(42, 50, 60, 0.80)';
+    ctx.fillRect(barX, barY, barW, barH);
+    const fillW = Math.round(barW * clamp(sl.ratio, 0, 1));
+    if (fillW > 0) {
+      ctx.fillStyle = isWarn ? '#ff5c54' : (isAuto ? '#f0ca68' : (isAct ? '#d4e2ee' : '#8b99a8'));
+      ctx.fillRect(barX, barY, fillW, barH);
+    }
+  }
+}
+
+function drawCockpitContacts(ctx,cx,radCy,rxR,ryR) {
+  const s = v => v * 1.45;
+  // Live Radar Blips (Warships, Intruder Ship, Pickups, Enemy MS/Tanks/Bosses)
+  const range = isSpaceMap() ? 680 : 540;
+  if (isSpaceMap() && spaceFleet.length > 0) {
+    for (const sh of spaceFleet) {
+      if (sh.hp <= 0) continue;
+      const dx = clamp((sh.x - mech.x) / range, -0.94, 0.94);
+      const dy = clamp((sh.y - mech.y) / range, -0.94, 0.94);
+      ctx.fillStyle = sh.isFriendly ? '#6ec6e8' : '#ff6a4c';
+      const wB = sh.shipClass === 'flagship' ? s(5.5) : s(3.8);
+      ctx.fillRect(cx + dx * rxR - wB * 0.5, radCy + dy * ryR - s(1.6), wB, s(3.2));
+    }
+  }
+  if (isSpaceMap() && whiteBaseEvent && whiteBaseEvent.hp > 0 && !whiteBaseEvent.retreating) {
+    const dx = clamp((whiteBaseEvent.x - mech.x) / range, -0.94, 0.94);
+    const dy = clamp((whiteBaseEvent.y - mech.y) / range, -0.94, 0.94);
+    ctx.fillStyle = '#ff9848';
+    ctx.fillRect(cx + dx * rxR - s(3), radCy + dy * ryR - s(2), s(6), s(4));
+  }
+  for (const pk of pickups) {
+    const dx = (pk.x - mech.x) / range;
+    const dy = (pk.y - mech.y) / range;
+    if (dx * dx + dy * dy > 1.0) continue;
+    ctx.fillStyle = '#5ef0a8';
+    ctx.fillRect(cx + dx * rxR - s(1.2), radCy + dy * ryR - s(1.2), s(2.4), s(2.4));
+  }
+  for (const t of destructibles) {
+    if (!t.isEnemy || t.hp <= 0) continue;
+    let dx = (t.x - mech.x) / range;
+    let dy = (t.y - mech.y) / range;
+    const d = Math.hypot(dx, dy);
+    if (d > 0.94) { dx = (dx / d) * 0.94; dy = (dy / d) * 0.94; }
+    const bx = cx + dx * rxR, by = radCy + dy * ryR;
+    if (t.isBoss) {
+      ctx.fillStyle = '#f6d058';
+      const dr = s(3.2);
+      hudPoly(ctx, [[bx, by - dr], [bx + dr, by], [bx, by + dr], [bx - dr, by]]);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = t.isMs ? '#ff5060' : '#f29e4c';
+      ctx.beginPath(); ctx.arc(bx, by, s(t.isMs ? 2.1 : 1.6), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
 function drawHud(frame) {
   const ctx = hudCtx;
   ctx.save();
@@ -8451,159 +9068,215 @@ function drawHud(frame) {
     ctx.fillText(tag, sx + r + 12, sy + 2);
   }
 
-  // Screen-Space HUD Chrome: Resolution-independent scaling (identical proportions from Phone -> 720p -> 1080p -> 2K -> 4K!)
-  const hudScale = uiScale;
-  const hudW = viewCssW / hudScale;
-  const hudH = viewCssH / hudScale;
-  ctx.save();
-  ctx.scale(hudScale, hudScale);
+  // Screen-Space V5 Steel-Gray Armored Cockpit HUD (1:1 WYSIWYG proportions across Phone -> 720p -> 1080p -> 4K!)
+  const touchHudMode = isTouchUiEnabled();
+  const cockpitScale = rawViewScale;
+  const cw = viewCssW / cockpitScale;
+  const ch = viewCssH / cockpitScale;
+  const apRatio = clamp(mech.ap / mech.maxAp, 0, 1);
+  const boostRatio = clamp(mech.boost / mech.maxBoost, 0, 1);
+  const locUnitName = getLocalizedUnitName(unit.id);
+  const wl = getLocalizedWeaponLabel(unit);
 
-  // Top-Center Monochrome Pixel Wave Box + Tier Difficulty Badge + Active BOSS Pixel Portrait Health Bar!
-  const wBoxW = 356;
-  const wBoxX = Math.round(hudW * 0.5 - wBoxW * 0.5);
-  drawPixelBox(ctx, wBoxX, 12, wBoxW, 32, '#0c1016', '#dce4ee', '#19212c');
-  ctx.font = '900 13px Consolas, "Microsoft JhengHei", monospace';
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(`WAVE ${state.wave}`, wBoxX + 12, 32);
-  ctx.fillStyle = '#ffd36b';
-  ctx.fillText(`${unit.tier} ${getDifficultyMult(state.wave).toFixed(1)}×`, wBoxX + 82, 32);
-  ctx.fillStyle = '#cbd5e1';
-  ctx.fillText(t('hud.kills', { cur: state.waveKills, max: state.waveQuota }), wBoxX + 150, 32);
-  ctx.fillStyle = '#ffffff';
+  ctx.save();
+  ctx.scale(cockpitScale, cockpitScale);
+
+  // 1. Top-Left Flush Unit Portrait + Name Chip ("機體名稱靠邊")
+  drawTopLeftUnitChip(ctx, unit, locUnitName, apRatio, mech.overheated);
+
+  // Mobile Touch Mode keeps top-right radar beside Pause + compact curved wing gauges (zero overlap with bottom-right buttons!)
+  if (touchHudMode) {
+    drawTopRightRadar(ctx, cw, true, cockpitScale);
+    const lowApWarn = apRatio < 0.28;
+    drawArmoredWingGauge(
+      ctx, 'left', cw, ch, apRatio,
+      'DURABILITY', String(Math.ceil(mech.ap)), `AP ${Math.round(apRatio * 100)}%`,
+      lowApWarn, true, cockpitScale
+    );
+    const thrSub = mech.overheated ? 'OVERHEAT' : (mech.isHovering ? 'HOVER' : (isSpaceMap() ? '0G AMBAC' : 'THRUST OK'));
+    drawArmoredWingGauge(
+      ctx, 'right', cw, ch, boostRatio,
+      'THRUSTER', `${Math.round(boostRatio * 100)}%`, thrSub,
+      mech.overheated, true, cockpitScale
+    );
+  }
+
+  // 4. Top-Center Armored Wave Header + Boss & Intruder Flagship Target Bars
+  const hw = 342;
+  const hh = 25;
+  const hx = Math.round(cw * 0.5 - hw * 0.5);
+  drawArmorPlate(ctx, [[hx - 12, 0], [hx + hw + 12, 0], [hx + hw, hh], [hx, hh]], 0, hh, '#2b323b', '#1b2027', '#11151b', '#6a7886', 1.4);
+  drawHudHazardStripes(ctx, hx - 52, 5, 34, 6, '#909ca8', 1);
+  drawHudHazardStripes(ctx, hx + hw + 18, 5, 34, 6, '#909ca8', -1);
+  drawHudLedSlit(ctx, hx + 14, hh - 2, 36, 1.8, '#b4c4d4');
+  drawHudLedSlit(ctx, hx + hw - 50, hh - 2, 36, 1.8, '#b4c4d4');
+  ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
+  ctx.fillStyle = '#edf3f8';
+  ctx.fillText(`WAVE ${state.wave}`, hx + 10, 17);
+  ctx.fillStyle = '#e8c870';
+  ctx.fillText(`${unit.tier} ${getDifficultyMult(state.wave).toFixed(1)}×`, hx + 72, 17);
+  ctx.fillStyle = '#c4cfd9';
+  ctx.fillText(t('hud.kills', { cur: state.waveKills, max: state.waveQuota }), hx + 134, 17);
+  ctx.fillStyle = '#edf3f8';
   ctx.textAlign = 'right';
-  ctx.fillText(t('hud.total', { total: state.totalKills }), wBoxX + wBoxW - 12, 32);
+  ctx.fillText(t('hud.total', { total: state.totalKills }), hx + hw - 10, 17);
   ctx.textAlign = 'left';
 
   const livingBosses = getLivingBosses();
-  let bossHudBottomY = 50;
+  let bossHudBottomY = hh + 6;
   if (livingBosses.length > 0) {
     const multi = livingBosses.length > 1;
-    const bw = multi ? 386 : 400;
-    const bh = multi ? 36 : 46;
+    const bw = Math.min(multi ? 386 : 400, cw - 36);
+    const bh = multi ? 34 : 40;
     const bGap = 4;
-    const bxx = Math.round(hudW * 0.5 - bw * 0.5);
-    const pSz = multi ? 28 : 36;
+    const bxx = Math.round(cw * 0.5 - bw * 0.5);
+    const pSz = bh - 8;
     for (let bi = 0; bi < livingBosses.length; bi++) {
       const b = livingBosses[bi];
-      const byy = 50 + bi * (bh + bGap);
-      drawPixelBox(ctx, bxx, byy, bw, bh, b.isMegaBoss ? '#240f16' : '#1c1216', b.isMegaBoss ? '#ffbe3d' : '#ff4757');
+      const byy = hh + 6 + bi * (bh + bGap);
+      const bPts = [
+        [bxx + 9, byy], [bxx + bw - 9, byy], [bxx + bw, byy + 9],
+        [bxx + bw, byy + bh - 5], [bxx + bw - 5, byy + bh], [bxx + 5, byy + bh],
+        [bxx, byy + bh - 5], [bxx, byy + 9],
+      ];
+      drawArmorPlate(
+        ctx, bPts, byy, byy + bh,
+        b.isMegaBoss ? '#321c22' : '#2b191e',
+        b.isMegaBoss ? '#221318' : '#1d1115',
+        '#130b0e',
+        b.isMegaBoss ? '#e0a84c' : '#c85868',
+        1.6
+      );
+      drawHudLedSlit(ctx, bxx + 12, byy + 1, 38, 2, b.isMegaBoss ? '#f0ca68' : '#e06878');
       const bPort = getPixelPortrait(b.portraitKey);
       if (bPort) {
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(bPort, bxx + 4, byy + 4, pSz, pSz);
-        ctx.strokeStyle = b.isMegaBoss ? '#ffd36b' : '#ff6b7a';
-        ctx.strokeRect(bxx + 4, byy + 4, pSz, pSz);
+        ctx.drawImage(bPort, bxx + 6, byy + 4, pSz, pSz);
+        ctx.strokeStyle = b.isMegaBoss ? '#e0bd68' : '#d46878';
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(bxx + 6, byy + 4, pSz, pSz);
       }
-      const tx0 = bxx + pSz + 12;
-      ctx.font = multi ? '700 11px Consolas, "Microsoft JhengHei", monospace' : '700 12px Consolas, "Microsoft JhengHei", monospace';
-      ctx.fillStyle = b.isMegaBoss ? '#ffd36b' : '#ff8c99';
+      const tx0 = bxx + pSz + 13;
+      ctx.font = multi ? '900 10px Consolas, "Microsoft JhengHei", monospace' : '900 11px Consolas, "Microsoft JhengHei", monospace';
+      ctx.fillStyle = b.isMegaBoss ? '#f2d478' : '#f29aa6';
       const bPrefix = b.isMegaBoss ? t('hud.megaboss_prefix') : t('hud.boss_prefix');
-      ctx.fillText(`${bPrefix} // ${b.label}`, tx0, byy + (multi ? 14 : 18));
+      ctx.fillText(`${bPrefix} // ${b.label}`, tx0, byy + (multi ? 12 : 14));
       const isBroken = (b.armorBreakTimer || 0) > 0;
       const hasRDef = !isBroken && (b.rangedArmorPct || 0) > 0;
       ctx.textAlign = 'right';
       if (isBroken) {
-        ctx.fillStyle = '#ffbe3d';
-        ctx.fillText(`[${t('hud.armor_break')}] ${Math.ceil(b.hp)}/${b.maxHp}`, bxx + bw - 10, byy + (multi ? 14 : 18));
+        ctx.fillStyle = '#f2c458';
+        ctx.fillText(`[${t('hud.armor_break')}] ${Math.ceil(b.hp)}/${b.maxHp}`, bxx + bw - 10, byy + (multi ? 12 : 14));
       } else if (hasRDef) {
-        ctx.fillStyle = '#7dd3fc';
-        ctx.fillText(`[${t('hud.ranged_def', { pct: Math.round(b.rangedArmorPct * 100) })}] ${Math.ceil(b.hp)}/${b.maxHp}`, bxx + bw - 10, byy + (multi ? 14 : 18));
+        ctx.fillStyle = '#8cc8e8';
+        ctx.fillText(`[${t('hud.ranged_def', { pct: Math.round(b.rangedArmorPct * 100) })}] ${Math.ceil(b.hp)}/${b.maxHp}`, bxx + bw - 10, byy + (multi ? 12 : 14));
       } else {
-        ctx.fillStyle = '#ffd6dc';
-        ctx.fillText(`${Math.ceil(b.hp)}/${b.maxHp}`, bxx + bw - 10, byy + (multi ? 14 : 18));
+        ctx.fillStyle = '#eedce0';
+        ctx.fillText(`${Math.ceil(b.hp)}/${b.maxHp}`, bxx + bw - 10, byy + (multi ? 12 : 14));
       }
       ctx.textAlign = 'left';
-      drawPixelGauge(ctx, tx0, byy + (multi ? 20 : 25), bw - (tx0 - bxx) - 10, multi ? 10 : 12, b.hp / b.maxHp, isBroken ? '#ffaa2b' : (b.isMegaBoss ? '#ff6b3d' : '#ff4757'), 24);
+      drawHudSegBar(
+        ctx, tx0, byy + (multi ? 18 : 22), bw - (tx0 - bxx) - 10, multi ? 8 : 10,
+        b.hp / b.maxHp, 24,
+        isBroken ? '#f0aa3c' : (b.isMegaBoss ? '#e86842' : '#e64c62'),
+        'rgba(42, 20, 26, 0.92)', 2.4
+      );
     }
-    bossHudBottomY = 50 + livingBosses.length * (bh + bGap) + 4;
+    bossHudBottomY = hh + 6 + livingBosses.length * (bh + bGap) + 3;
   }
 
-  // Mega-Boss Intruder Flagship Objective Bar (ZEON: Repel SCV-70 White Base | E.F.S.F.: Repel Char's Chibe Cruiser!)
+  // Mega-Boss Intruder Flagship Objective Bar (SCV-70 White Base / Char's Chibe Cruiser)
   if (isSpaceMap() && whiteBaseEvent && whiteBaseEvent.hp > 0 && !whiteBaseEvent.retreating) {
     const wb = whiteBaseEvent;
     const isChibe = wb.shipId === 'ship_chibe';
-    const wbW = Math.min(410, hudW - 36);
-    const wbH = 38;
-    const wbX = Math.round(hudW * 0.5 - wbW * 0.5);
+    const wbW = Math.min(358, cw - 36);
+    const wbH = 31;
+    const wbX = Math.round(cw * 0.5 - wbW * 0.5);
     const wbY = bossHudBottomY;
-    drawPixelBox(ctx, wbX, wbY, wbW, wbH, isChibe ? '#261012' : '#26101b', isChibe ? '#ff5a36' : '#ff6b81');
+    drawArmorPlate(
+      ctx,
+      [[wbX + 7, wbY], [wbX + wbW - 7, wbY], [wbX + wbW, wbY + 7], [wbX + wbW, wbY + wbH], [wbX, wbY + wbH], [wbX, wbY + 7]],
+      wbY, wbY + wbH,
+      isChibe ? '#2a1d19' : '#2a1820',
+      isChibe ? '#1c1412' : '#1d1016',
+      '#120d0c',
+      isChibe ? '#b8684c' : '#c86082',
+      1.4
+    );
+    const spsz = wbH - 6;
     const wbPort = getPixelPortrait(wb.portraitKey || 'whitebase');
     if (wbPort) {
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(wbPort, wbX + 4, wbY + 4, 30, 30);
-      ctx.strokeStyle = isChibe ? '#ff9a76' : '#fda4af';
-      ctx.strokeRect(wbX + 4, wbY + 4, 30, 30);
+      ctx.drawImage(wbPort, wbX + 5, wbY + 3, spsz, spsz);
+      ctx.strokeStyle = isChibe ? '#c88c70' : '#d48ca4';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(wbX + 5, wbY + 3, spsz, spsz);
     }
-    const tx0 = wbX + 42;
-    ctx.font = '700 11px Consolas, "Microsoft JhengHei", monospace';
-    ctx.fillStyle = isChibe ? '#ffb088' : '#fda4af';
-    ctx.fillText(`擊退目標 // ${wb.label} (額外BUFF)`, tx0, wbY + 14);
+    const stx = wbX + spsz + 11;
+    ctx.font = '700 9.5px Consolas, "Microsoft JhengHei", monospace';
+    ctx.fillStyle = isChibe ? '#e0b8a0' : '#eab0c4';
+    ctx.fillText(`擊退目標 // ${wb.label} · 額外BUFF`, stx, wbY + 11.5);
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#ffe599';
-    ctx.fillText(`${Math.ceil(wb.hp)}/${wb.maxHp}`, wbX + wbW - 10, wbY + 14);
+    ctx.fillStyle = '#ecd6a8';
+    ctx.fillText(`${Math.ceil(wb.hp)}/${wb.maxHp}`, wbX + wbW - 9, wbY + 11.5);
     ctx.textAlign = 'left';
-    drawPixelGauge(ctx, tx0, wbY + 20, wbW - (tx0 - wbX) - 10, 10, wb.hp / wb.maxHp, isChibe ? '#ff5a36' : '#ff4d94', 20);
-    bossHudBottomY = wbY + wbH + 5;
+    drawHudSegBar(ctx, stx, wbY + 18, wbW - (stx - wbX) - 9, 7, wb.hp / wb.maxHp, 20, isChibe ? '#e06c44' : '#e05892', 'rgba(40, 22, 18, 0.92)', 2);
+    bossHudBottomY = wbY + wbH + 4;
   }
 
   if (state.waveBannerTimer > 0 && state.countdownTimer <= 0) {
     const a = clamp(state.waveBannerTimer / 0.6, 0, 1);
     ctx.save();
     ctx.globalAlpha = a;
-    ctx.font = '700 14px Consolas, "Microsoft JhengHei", monospace';
-    const tw = Math.ceil(ctx.measureText(state.waveBannerText).width) + 32;
-    const bxx = Math.round(hudW * 0.5 - tw * 0.5);
+    ctx.font = '700 12px Consolas, "Microsoft JhengHei", monospace';
+    const tw = Math.ceil(ctx.measureText(state.waveBannerText).width) + 28;
+    const bxx = Math.round(cw * 0.5 - tw * 0.5);
     const byy = bossHudBottomY;
-    drawPixelBox(ctx, bxx, byy, tw, 32, '#171f28', '#f5a83d');
-    ctx.fillStyle = '#ffe29c';
-    ctx.fillText(state.waveBannerText, bxx + 16, byy + 21);
+    drawArmorPlate(ctx, [[bxx + 6, byy], [bxx + tw - 6, byy], [bxx + tw, byy + 6], [bxx + tw, byy + 26], [bxx + tw - 6, byy + 26], [bxx + 6, byy + 26], [bxx, byy + 26], [bxx, byy + 6]], byy, byy + 26, '#232a33', '#161b22', '#10141a', '#d8a650', 1.3);
+    ctx.fillStyle = '#f2da9e';
+    ctx.fillText(state.waveBannerText, bxx + 14, byy + 17);
     ctx.restore();
   }
 
-  // Pulsing Warship Mega-Particle Beam Sweep Warning Strip (ALL Warship Cross-Fire Beams, Friendly & Enemy!)
+  // Pulsing Warship Mega-Particle Beam Sweep Warning Strip
   if (isSpaceMap() && spaceBeamSweeps.some((sw) => sw.age < sw.warnDur)) {
-    const pulse = 0.55 + 0.45 * Math.abs(Math.sin(state.time * 12));
+    const pulse = 0.58 + 0.42 * Math.abs(Math.sin(state.time * 12));
     ctx.save();
     ctx.globalAlpha = pulse;
-    ctx.font = '700 13px Consolas, "Microsoft JhengHei", monospace';
+    ctx.font = '700 11.5px Consolas, "Microsoft JhengHei", monospace';
     const warnTxt = `${t('space.beam_warn')}  ·  ${t('space.ambac')}`;
-    const tw = Math.ceil(ctx.measureText(warnTxt).width) + 32;
-    const bxx = Math.round(hudW * 0.5 - tw * 0.5);
-    const byy = bossHudBottomY + (state.waveBannerTimer > 0 ? 38 : 0);
-    drawPixelBox(ctx, bxx, byy, tw, 28, '#2b0d1b', '#ff4d94');
-    ctx.fillStyle = '#ffd2e8';
-    ctx.fillText(warnTxt, bxx + 16, byy + 18);
+    const tw = Math.ceil(ctx.measureText(warnTxt).width) + 28;
+    const bxx = Math.round(cw * 0.5 - tw * 0.5);
+    const byy = bossHudBottomY + (state.waveBannerTimer > 0 ? 31 : 0);
+    drawArmorPlate(ctx, [[bxx + 6, byy], [bxx + tw - 6, byy], [bxx + tw, byy + 6], [bxx + tw, byy + 24], [bxx, byy + 24], [bxx, byy + 6]], byy, byy + 24, '#321420', '#220e16', '#15090e', '#e05888', 1.4);
+    ctx.fillStyle = '#ffd2e4';
+    ctx.fillText(warnTxt, bxx + 14, byy + 16);
     ctx.restore();
   }
 
   // White-Text Battle Start & 3-Second Countdown Overlay
   if (state.countdownTimer > 0 || state.goFlashTimer > 0) {
     ctx.save();
-    const cx = Math.round(hudW * 0.5);
-    const cy = Math.round(hudH * 0.42);
+    const cx = Math.round(cw * 0.5);
+    const cy = Math.round(ch * 0.42);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-
     if (state.countdownTimer > 0) {
       const sec = Math.ceil(state.countdownTimer);
       const frac = state.countdownTimer - Math.floor(state.countdownTimer);
       const pop = 1.0 + Math.pow(frac, 3) * 0.22;
-
-      // White "戰鬥開始" headline
       const cdTitle = t('hud.countdown');
-      ctx.font = '900 38px "Microsoft JhengHei", Consolas, sans-serif';
+      ctx.font = '900 32px "Microsoft JhengHei", Consolas, sans-serif';
       ctx.fillStyle = '#070a0f';
-      ctx.fillText(cdTitle, cx + 4, cy - 42 + 4);
+      ctx.fillText(cdTitle, cx + 3, cy - 36 + 3);
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(cdTitle, cx, cy - 42);
-
-      // Large crisp white 3..2..1 countdown digit
+      ctx.fillText(cdTitle, cx, cy - 36);
       ctx.save();
-      ctx.translate(cx, cy + 36);
+      ctx.translate(cx, cy + 30);
       ctx.scale(pop, pop);
-      ctx.font = '900 84px Consolas, "Microsoft JhengHei", monospace';
+      ctx.font = '900 72px Consolas, "Microsoft JhengHei", monospace';
       ctx.fillStyle = '#070a0f';
-      ctx.fillText(String(sec), 5, 5);
+      ctx.fillText(String(sec), 4, 4);
       ctx.fillStyle = '#ffffff';
       ctx.fillText(String(sec), 0, 0);
       ctx.restore();
@@ -8611,80 +9284,16 @@ function drawHud(frame) {
       const cdGo = t('hud.countdown_go');
       const a = clamp(state.goFlashTimer / 0.85, 0, 1);
       ctx.globalAlpha = a;
-      ctx.font = '900 50px "Microsoft JhengHei", Consolas, sans-serif';
+      ctx.font = '900 44px "Microsoft JhengHei", Consolas, sans-serif';
       ctx.fillStyle = '#070a0f';
-      ctx.fillText(cdGo, cx + 4, cy + 4);
+      ctx.fillText(cdGo, cx + 3, cy + 3);
       ctx.fillStyle = '#ffffff';
       ctx.fillText(cdGo, cx, cy);
     }
     ctx.restore();
   }
 
-  // Enlarged Monochrome Pixel-Military Bottom Combat Console
-  // When Touch UI is active, dock compact Portrait + AP + Thruster to Top-Left so both thumbs have zero overlap!
-  const touchHudMode = isTouchUiEnabled();
-  const barW = touchHudMode ? 316 : Math.min(936, Math.round(hudW - 24));
-  const barH = touchHudMode ? 84 : 94;
-  const bx = touchHudMode ? 12 : Math.round(hudW * 0.5 - barW * 0.5);
-  const by = touchHudMode ? 12 : (hudH - barH - 12);
-
-  drawPixelBox(ctx, bx, by, barW, barH, '#0c1016', mech.overheated ? '#ff4d4d' : '#dce4ee', '#18202b');
-  // Subtle 2px pixel scanlines across console interior
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
-  for (let sy = by + 4; sy < by + barH - 4; sy += 4) {
-    ctx.fillRect(bx + 4, sy, barW - 8, 2);
-  }
-
-  // Left: Integrated Pixel Unit Portrait
-  const pSize = touchHudMode ? 64 : 74;
-  const px0 = bx + 10, py0 = by + 10;
-  ctx.fillStyle = '#06090d';
-  ctx.fillRect(px0 - 2, py0 - 2, pSize + 4, pSize + 4);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(px0 - 1, py0 - 1, pSize + 2, pSize + 2);
-  ctx.fillStyle = '#0c1016';
-  ctx.fillRect(px0, py0, pSize, pSize);
-  const uPort = getPixelPortrait(unit.portraitKey);
-  if (uPort) {
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(uPort, px0, py0, pSize, pSize);
-  }
-
-  // Unit Name + AP / Thruster / ALT Gauges
-  const gx = px0 + pSize + 12;
-  const gw = touchHudMode ? Math.max(120, barW - (gx - bx) - 12) : Math.max(210, Math.round(barW * 0.30));
-  const apRatio = clamp(mech.ap / mech.maxAp, 0, 1);
-  const boostRatio = clamp(mech.boost / mech.maxBoost, 0, 1);
-  const locUnitName = getLocalizedUnitName(unit.id);
-  const wl = getLocalizedWeaponLabel(unit);
-
-  ctx.font = touchHudMode
-    ? '900 12px "Microsoft JhengHei UI", "Microsoft JhengHei", Consolas, monospace'
-    : '900 14px "Microsoft JhengHei UI", "Microsoft JhengHei", Consolas, monospace';
-  ctx.fillStyle = '#05080c';
-  ctx.fillText(locUnitName, gx + 2, by + (touchHudMode ? 21 : 23));
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(locUnitName, gx, by + (touchHudMode ? 19 : 21));
-
-  if (!touchHudMode) {
-    ctx.font = '700 11px Consolas, "Microsoft JhengHei", monospace';
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#b4c0ce';
-    ctx.fillText(`ALT ${String(Math.round(mech.z)).padStart(2, '0')}m/${MAX_HOVER_ALTITUDE}m`, gx + gw, by + 21);
-    ctx.textAlign = 'left';
-  }
-
-  // AP Bar
-  ctx.font = '700 11px Consolas, monospace';
-  ctx.fillStyle = apRatio < 0.3 ? '#ff594a' : '#dce4ee';
-  ctx.fillText(`AP ${Math.ceil(mech.ap)}/${mech.maxAp}`, gx, by + (touchHudMode ? 35 : 39));
-  drawPixelGauge(ctx, gx, by + (touchHudMode ? 39 : 43), gw, touchHudMode ? 9 : 11, apRatio, apRatio < 0.3 ? '#e8483c' : '#e6f0fa', 20);
-
-  // Thruster Bar
-  ctx.fillStyle = mech.overheated ? '#ff594a' : '#b4c0ce';
-  ctx.fillText(mech.overheated ? t('hud.thruster_oh') : (mech.isHovering ? t('hud.thruster_air') : t('hud.thruster_norm')), gx, by + (touchHudMode ? 61 : 68));
-  drawPixelGauge(ctx, gx, by + (touchHudMode ? 65 : 72), gw, touchHudMode ? 9 : 11, boostRatio, mech.overheated ? '#e8483c' : (mech.isHovering ? '#ffffff' : '#9ab4cc'), 20);
-
+  // Mobile Touch Mode: keep ALL existing bottom-right touch buttons 100% UNCHANGED!
   if (touchHudMode) {
     ctx.restore();
     updateTouchButtonsUi();
@@ -8692,84 +9301,73 @@ function drawHud(frame) {
     return;
   }
 
-  // Right: 4 Enlarged Monochrome Pixel Weapon Slots
-  const slotsX = gx + gw + 16;
-  const slotsTotalW = (bx + barW - 12) - slotsX;
-  const gap = 8;
-  const slotW = Math.floor((slotsTotalW - gap * 3) / 4);
-  const slotH = 74;
-  const slotY = by + 10;
-
-  // [1] Primary MG / Gatling — Dynamic bound key labels for Gamepad / Keyboard Semi-Auto / Mouse+KB Manual!
+  // 5. Bottom-Center PC V5 High-Craftsmanship Gunmetal-Gray WEAPONS Console!
   let k1Tag, k2Tag, k3Tag, k4Tag;
   if (state.gamepadActive) {
-    k1Tag = `[${getGamepadBtnLabel(gpMap.fire1)}]`;
-    k2Tag = `[${getGamepadBtnLabel(gpMap.melee)}]`;
-    k3Tag = `[${getGamepadBtnLabel(gpMap.heavy)}]`;
-    k4Tag = `[${getGamepadBtnLabel(gpMap.sub)}]`;
+    k1Tag = getGamepadBtnLabel(gpMap.fire1).split('/')[0].trim();
+    k2Tag = getGamepadBtnLabel(gpMap.melee).split('/')[0].trim();
+    k3Tag = getGamepadBtnLabel(gpMap.heavy).split('/')[0].trim();
+    k4Tag = getGamepadBtnLabel(gpMap.sub).split('/')[0].trim();
   } else {
     const m = getActivePcBindMap();
-    k1Tag = `[${getInputCodeLabel(m.fire1)}]`;
-    k2Tag = `[${getInputCodeLabel(m.melee)}]`;
-    k3Tag = `[${getInputCodeLabel(m.heavy)}]`;
-    k4Tag = `[${getInputCodeLabel(m.sub)}]`;
+    k1Tag = getInputCodeLabel(m.fire1);
+    k2Tag = getInputCodeLabel(m.melee);
+    k3Tag = getInputCodeLabel(m.heavy);
+    k4Tag = getInputCodeLabel(m.sub);
   }
-  const s1X = slotsX;
+
+  // Slot 1: Primary Ranged
   const act1 = mech.weapon === 1;
   const auto1 = state.autoFireMg;
-  drawPixelBox(ctx, s1X, slotY, slotW, slotH, auto1 ? '#1e281e' : (act1 ? '#1a232e' : '#0f141b'), auto1 ? '#ffd56b' : (act1 ? '#ffffff' : '#4a5868'), '#0a0e14');
-  ctx.fillStyle = auto1 ? '#ffe082' : (act1 ? '#ffffff' : '#8a98a8');
-  ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
-  ctx.fillText(`${k1Tag} ${wl.rifle}`, s1X + 9, slotY + 20);
-  if (auto1) {
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#ffd56b';
-    ctx.fillText('AUTO', s1X + slotW - 9, slotY + 20);
-    ctx.textAlign = 'left';
-  }
-  if (mech.reloadTimer > 0) {
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 13px Consolas, "Microsoft JhengHei", monospace';
-    ctx.fillText(t('hud.reload', { sec: mech.reloadTimer.toFixed(1) }), s1X + 9, slotY + 43);
-    drawPixelGauge(ctx, s1X + 9, slotY + 54, slotW - 18, 9, 1.0 - mech.reloadTimer / (BASE_RELOAD_DUR * mech.reloadMult), '#ffffff', 10);
-  } else {
-    const lowAmmo=mech.ammo<=mech.maxAmmo*.2;
-    ctx.fillStyle = lowAmmo ? '#ff6454' : (act1 ? '#ffffff' : '#cbd5e1');
-    ctx.font = '900 15px Consolas, monospace';
-    ctx.fillText(`${String(mech.ammo).padStart(3, '0')}/${mech.maxAmmo}`, s1X + 9, slotY + 44);
-    drawPixelGauge(ctx, s1X + 9, slotY + 54, slotW - 18, 9, mech.ammo / mech.maxAmmo, lowAmmo ? '#ff5940' : (act1 ? '#ffffff' : '#8a98a8'), 10);
-  }
+  const reloading1 = mech.reloadTimer > 0;
+  const lowAmmo1 = !reloading1 && mech.ammo <= mech.maxAmmo * 0.2;
+  const slot1 = {
+    id: k1Tag,
+    name: wl.rifle,
+    art: getWeaponArtKey(unit, 1),
+    valMain: reloading1 ? `${mech.reloadTimer.toFixed(1)}s` : String(mech.ammo).padStart(2, '0'),
+    valSub: reloading1 ? '' : `/ ${mech.maxAmmo}`,
+    ratio: reloading1 ? (1.0 - mech.reloadTimer / (BASE_RELOAD_DUR * mech.reloadMult)) : (mech.ammo / Math.max(1, mech.maxAmmo)),
+    badge: auto1 ? 'AUTO' : (reloading1 ? 'RLD' : 'READY'),
+    active: act1,
+    autoLit: auto1,
+    warn: lowAmmo1,
+  };
 
-  // [2] Melee
-  const s2X = s1X + slotW + gap;
-  const act2 = mech.weapon === 2;
-  drawPixelBox(ctx, s2X, slotY, slotW, slotH, act2 ? '#1a232e' : '#0f141b', act2 ? '#ffffff' : '#4a5868', '#0a0e14');
-  ctx.fillStyle = act2 ? '#ffffff' : '#8a98a8';
-  ctx.font = '900 11px Consolas, monospace';
-  ctx.fillText(mech.axeSwingTime > 0 ? `${k2Tag} COMBO ${mech.axeComboStep + 1}/3` : `${k2Tag} MELEE`, s2X + 9, slotY + 20);
-  ctx.fillStyle = act2 ? '#ffffff' : '#cbd5e1';
-  ctx.font = '900 13px "Microsoft JhengHei", monospace';
-  ctx.fillText(wl.melee, s2X + 9, slotY + 44);
+  // Slot 2: Melee
+  const act2 = mech.weapon === 2 || mech.axeSwingTime > 0;
   const dashReady = mech.meleeDashCooldown <= 0;
   const dashRatio = 1.0 - clamp(mech.meleeDashCooldown / 1.45, 0, 1);
-  drawPixelGauge(ctx, s2X + 9, slotY + 54, slotW - 18, 9, dashRatio, dashReady ? (act2 ? '#ffffff' : '#aeb8c4') : '#596675', 8);
+  const slot2 = {
+    id: k2Tag,
+    name: wl.melee.replace(/三連斬|三連擊/, ''),
+    art: getWeaponArtKey(unit, 2),
+    valMain: mech.axeSwingTime > 0 ? `${mech.axeComboStep + 1}/3` : `${Math.round(dashRatio * 100)}%`,
+    valSub: '',
+    ratio: dashRatio,
+    microIcon: 'flame',
+    active: act2,
+  };
 
-  // [3] Supply Heavy Weapon (or Gouf Custom: 電熱鞭 / Kämpfer: Built-in Twin Bazooka!)
-  const s3X = s2X + slotW + gap;
+  // Slot 3: Heavy / Special / Gouf Whip
   const isGoufUnit = state.unitId === 'gouf';
   const hasSpec = unit.hasSpecialWeapons && !!mech.specialWeapon && mech.specialAmmo > 0;
   const act3 = mech.weapon === 3;
+  let slot3;
   if (isGoufUnit) {
     const whipReady = mech.whipCooldown <= 0.01;
     const whipRatio = 1.0 - clamp(mech.whipCooldown / Math.max(0.1, mech.whipMaxCd), 0, 1);
-    drawPixelBox(ctx, s3X, slotY, slotW, slotH, whipReady ? '#18202a' : '#0f141b', whipReady ? '#dce4ee' : '#4a5868', '#0a0e14');
-    ctx.fillStyle = whipReady ? '#ffffff' : '#8a98a8';
-    ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
-    ctx.fillText(`${k3Tag} ${t('wpn.whip')}`, s3X + 9, slotY + 20);
-    ctx.fillStyle = whipReady ? '#ffffff' : '#aeb8c4';
-    ctx.font = '900 14px Consolas, monospace';
-    ctx.fillText(whipReady ? 'READY' : `CD ${mech.whipCooldown.toFixed(1)}s`, s3X + 9, slotY + 44);
-    drawPixelGauge(ctx, s3X + 9, slotY + 54, slotW - 18, 9, whipRatio, whipReady ? '#ffffff' : '#6e7c8c', 10);
+    slot3 = {
+      id: k3Tag,
+      name: t('wpn.whip'),
+      art: 'whip',
+      valMain: whipReady ? '100%' : `${mech.whipCooldown.toFixed(1)}s`,
+      valSub: '',
+      ratio: whipRatio,
+      badge: whipReady ? 'READY' : '',
+      microIcon: whipReady ? '' : 'reticle',
+      active: act3,
+    };
   } else if (unit.builtin3) {
     const b3 = unit.builtin3;
     const bazReady = mech.specialAmmo > 0 && mech.twinBazReloadTimer <= 0;
@@ -8777,48 +9375,34 @@ function drawHud(frame) {
     const bazRatio = bazReady
       ? (mech.specialAmmo / Math.max(1, mech.specialMaxAmmo))
       : (1.0 - clamp(mech.twinBazReloadTimer / bazMaxCd, 0, 1));
-    drawPixelBox(ctx, s3X, slotY, slotW, slotH,
-      act3 && bazReady ? '#1a232e' : '#0f141b',
-      act3 && bazReady ? '#ffffff' : (bazReady ? '#aeb8c4' : '#4a5868'),
-      '#0a0e14'
-    );
-    ctx.fillStyle = (act3 || bazReady) ? '#ffffff' : '#8a98a8';
-    ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
-    ctx.fillText(`${k3Tag} ${t(b3.labelKey)}`, s3X + 9, slotY + 20);
-    ctx.fillStyle = bazReady ? '#ffffff' : '#aeb8c4';
-    ctx.font = '900 14px Consolas, monospace';
-    const ammoTxt = b3.twin ? `2×${mech.specialAmmo} / ${mech.specialMaxAmmo * 2}` : `${mech.specialAmmo}/${mech.specialMaxAmmo}`;
-    ctx.fillText(bazReady ? ammoTxt : `CD ${mech.twinBazReloadTimer.toFixed(1)}s`, s3X + 9, slotY + 44);
-    drawPixelGauge(ctx, s3X + 9, slotY + 54, slotW - 18, 9, bazRatio, bazReady ? '#ffffff' : '#6e7c8c', bazReady ? mech.specialMaxAmmo : 8);
+    slot3 = {
+      id: k3Tag,
+      name: t(b3.labelKey),
+      art: getWeaponArtKey(unit, 3),
+      valMain: bazReady ? (b3.twin ? `2×${mech.specialAmmo}` : String(mech.specialAmmo).padStart(2, '0')) : `${mech.twinBazReloadTimer.toFixed(1)}s`,
+      valSub: bazReady ? (b3.twin ? '' : `/ ${String(mech.specialMaxAmmo).padStart(2, '0')}`) : '',
+      ratio: bazRatio,
+      microIcon: 'blast',
+      active: act3 && bazReady,
+    };
   } else {
-    drawPixelBox(ctx, s3X, slotY, slotW, slotH,
-      act3 ? '#1a232e' : '#0f141b',
-      act3 ? '#ffffff' : (hasSpec ? '#aeb8c4' : '#3a4654'),
-      '#0a0e14'
-    );
-    ctx.fillStyle = (act3 || hasSpec) ? '#ffffff' : '#738294';
-    ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
     const specShort = mech.specialWeapon === 'bazooka'
       ? getLocalizedHeavy(state.faction, 'A').short
       : getLocalizedHeavy(state.faction, 'B').short;
-    ctx.fillText(
-      hasSpec ? `${k3Tag} ${specShort}` : (unit.hasSpecialWeapons ? t('hud.slot3_empty') : t('hud.slot3_gouf')),
-      s3X + 9, slotY + 20
-    );
-    if (hasSpec) {
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 15px Consolas, monospace';
-      ctx.fillText(t('hud.ammo_unit', { cur: mech.specialAmmo, max: mech.specialMaxAmmo }), s3X + 9, slotY + 44);
-      drawPixelGauge(ctx, s3X + 9, slotY + 54, slotW - 18, 9, mech.specialAmmo / mech.specialMaxAmmo, '#ffffff', mech.specialMaxAmmo);
-    } else {
-      ctx.fillStyle = '#6c7a8a';
-      ctx.font = '700 12px "Microsoft JhengHei", monospace';
-      ctx.fillText(unit.hasSpecialWeapons ? t('hud.slot3_empty_sub') : t('hud.slot3_gouf_sub'), s3X + 9, slotY + 44);
-    }
+    slot3 = {
+      id: k3Tag,
+      name: hasSpec ? specShort : (unit.hasSpecialWeapons ? t('hud.slot3_empty').replace(/^\[3\]\s*/, '') : '—'),
+      art: getWeaponArtKey(unit, 3),
+      valMain: hasSpec ? String(mech.specialAmmo).padStart(2, '0') : '—',
+      valSub: hasSpec ? `/ ${String(mech.specialMaxAmmo).padStart(2, '0')}` : '',
+      ratio: hasSpec ? (mech.specialAmmo / Math.max(1, mech.specialMaxAmmo)) : 0,
+      microIcon: hasSpec ? 'blast' : '',
+      active: act3 && hasSpec,
+      dim: !hasSpec,
+    };
   }
 
-  // [RMB] Sub-Weapon (Missile Pod / Vulcan / Gouf 3-Barrel 35mm / Scattering Beam / Sturm Faust)
-  const s4X = s3X + slotW + gap;
+  // Slot 4: Sub-Weapon (Vulcan / Triple 35mm / Scattering Beam / Sturm Faust / Missile Pod)
   const isBurstSub = !!(unit.vulcan || unit.tripleGunSub);
   const burstActive = isBurstSub && mech.vulcanBurstTimer > 0.01;
   const subCd = mech.missileCooldown;
@@ -8827,19 +9411,26 @@ function drawHud(frame) {
   const misRatio = burstActive
     ? clamp(mech.vulcanBurstTimer / 3.5, 0, 1)
     : (1.0 - clamp(subCd / Math.max(0.1, subMax), 0, 1));
-  drawPixelBox(ctx, s4X, slotY, slotW, slotH, burstActive ? '#2a2210' : (misReady ? '#18202a' : '#0f141b'), burstActive ? '#ffd54f' : (misReady ? '#dce4ee' : '#4a5868'), '#0a0e14');
-  ctx.fillStyle = burstActive ? '#ffe082' : (misReady ? '#ffffff' : '#8a98a8');
-  ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
-  const rmbLabel = unit.vulcan ? `${k4Tag} ${t('wpn.vulcan')}`
-    : unit.tripleGunSub ? `${k4Tag} ${t('wpn.triple_35mm')}`
-    : unit.scatterBeamSub ? `${k4Tag} ${t('wpn.scatter_beam')}`
-    : unit.sturmFaustSub ? `${k4Tag} ${t('wpn.sturm_faust')}×2`
-    : `${k4Tag} MSL×${mech.missileCount}`;
-  ctx.fillText(rmbLabel, s4X + 9, slotY + 20);
-  ctx.fillStyle = burstActive ? '#ffe082' : (misReady ? '#ffffff' : '#aeb8c4');
-  ctx.font = '900 14px Consolas, monospace';
-  ctx.fillText(burstActive ? `AUTO ${mech.vulcanBurstTimer.toFixed(1)}s` : (misReady ? 'READY' : `CD ${subCd.toFixed(1)}s`), s4X + 9, slotY + 44);
-  drawPixelGauge(ctx, s4X + 9, slotY + 54, slotW - 18, 9, misRatio, burstActive ? '#ffd54f' : (misReady ? '#ffffff' : '#6e7c8c'), 10);
+  const subName = unit.vulcan ? t('wpn.vulcan')
+    : unit.tripleGunSub ? t('wpn.triple_35mm')
+    : unit.scatterBeamSub ? t('wpn.scatter_beam')
+    : unit.sturmFaustSub ? `${t('wpn.sturm_faust')}×2`
+    : `MSL×${mech.missileCount}`;
+  const slot4 = {
+    id: k4Tag,
+    name: subName,
+    art: getWeaponArtKey(unit, 4),
+    valMain: burstActive ? `${mech.vulcanBurstTimer.toFixed(1)}s` : (misReady ? (isBurstSub ? '∞' : `×${mech.missileCount}`) : `${subCd.toFixed(1)}s`),
+    valSub: '',
+    ratio: misRatio,
+    badge: burstActive ? 'AUTO' : '',
+    microIcon: burstActive ? '' : 'reticle',
+    active: false,
+    autoLit: burstActive,
+  };
+
+  drawCockpit(ctx, cw, ch, mech.ap, apRatio, boostRatio, mech.overheated, state.time,
+    [slot1, slot2, slot3, slot4], HUD_WEAPON_IMGS, drawCockpitContacts);
 
   ctx.restore();
   updateTouchButtonsUi();
