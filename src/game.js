@@ -659,7 +659,71 @@ function resizeViewports() {
   hudCanvas.height = Math.round(viewCssH * viewDpr);
   hudCanvas.style.width = `${viewCssW}px`;
   hudCanvas.style.height = `${viewCssH}px`;
+  scheduleFitOverlays();
 }
+
+// Universal Zero-Scroll Viewport Auto-Fit: Guarantees Hangar & ALL Modals scale cleanly to fit ANY resolution without vertical scrolling!
+let _fitOverlayRaf = 0;
+function fitAllOverlaysToViewport() {
+  _fitOverlayRaf = 0;
+  const vw = window.visualViewport ? Math.round(window.visualViewport.width) : window.innerWidth;
+  const vh = window.visualViewport ? Math.round(window.visualViewport.height) : window.innerHeight;
+  if (vw < 100 || vh < 100) return;
+
+  // 1. Hangar Showcase: dynamically compute --hs so 100% of dossier + all 19 unit icons fit with zero overflow!
+  const hUi = document.getElementById('hangar-ui');
+  if (hUi && hUi.classList.contains('open')) {
+    let hs = clamp(Math.min(vw / 1180, vh / 690), 0.34, 1.55);
+    hUi.style.setProperty('--hs', hs.toFixed(4));
+    const dos = document.getElementById('hangar-dossier');
+    if (dos) {
+      for (let iter = 0; iter < 3; iter++) {
+        const ch = dos.clientHeight;
+        const sh = dos.scrollHeight;
+        if (ch > 0 && sh > ch + 1) {
+          hs = Math.max(0.28, hs * (ch / sh) * 0.96);
+          hUi.style.setProperty('--hs', hs.toFixed(4));
+        } else {
+          break;
+        }
+      }
+    }
+  }
+
+  // 2. All Modal Overlays (Title, Map, Faction, Unit, Settings, Controls, Pause, Supply Drop, Game Over):
+  //    Scale down proportionally whenever natural content exceeds 94% viewport height/width (ZERO vertical scrolling!)
+  const boxes = document.querySelectorAll(
+    '.modal-backdrop.open > .modal-box, .modal-backdrop.open > .pause-box, #title-overlay.open > .title-clean-wrap, #gameover-overlay.open > .go-stage'
+  );
+  boxes.forEach((box) => {
+    box.style.transform = 'none';
+    box.style.transformOrigin = 'center center';
+    const rect = box.getBoundingClientRect();
+    const bw = Math.max(box.scrollWidth, rect.width);
+    const bh = Math.max(box.scrollHeight, rect.height);
+    if (bw > 0 && bh > 0) {
+      const s = Math.min(1, (vw * 0.95) / bw, (vh * 0.94) / bh);
+      if (s < 0.995) {
+        box.style.transform = `scale(${s.toFixed(4)})`;
+      }
+    }
+  });
+}
+function scheduleFitOverlays() {
+  if (!_fitOverlayRaf) _fitOverlayRaf = requestAnimationFrame(fitAllOverlaysToViewport);
+}
+// Auto-fit immediately whenever any overlay opens/closes or updates its internal content!
+if (typeof MutationObserver !== 'undefined') {
+  const _ovObs = new MutationObserver(() => scheduleFitOverlays());
+  document.querySelectorAll('.modal-backdrop, #hangar-ui, #title-overlay').forEach((el) => {
+    _ovObs.observe(el, { attributes: true, attributeFilter: ['class', 'style'] });
+  });
+  ['hangar-dossier', 'unit-overlay', 'settings-overlay', 'controls-overlay', 'upgrade-overlay'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) _ovObs.observe(el, { childList: true, subtree: true });
+  });
+}
+
 window.addEventListener('resize', resizeViewports);
 window.addEventListener('orientationchange', () => setTimeout(resizeViewports, 80));
 if (window.visualViewport) window.visualViewport.addEventListener('resize', resizeViewports);
@@ -5955,7 +6019,7 @@ function update(dt) {
           t.fireCd = 1.30 + Math.random() * 0.55;
           t.burstLeft = 1;
         } else if (t.type === 'ref_gm79') {
-          t.fireCd = 1.60 + Math.random() * 0.90;
+          t.fireCd = 1.85 + Math.random() * 1.0;
           t.burstLeft = 2;
         } else {
           t.fireCd = t.isMegaBoss ? (1.15 + Math.random() * 0.55) : (t.isBoss ? (1.35 + Math.random() * 0.75) : (1.65 + Math.random() * 1.1));
@@ -5967,23 +6031,23 @@ function update(dt) {
         t.burstCd -= dt;
         if (t.burstCd <= 0) {
           t.burstLeft--;
-          t.burstCd = t.type === 'ref_gm79' ? 0.22 : (t.type === 'boss_gouf' ? 0.082 : (t.type === 'boss_char' ? 0.088 : (t.type === 'boss_gundam' ? 0.112 : 0.105)));
+          t.burstCd = t.type === 'ref_gm79' ? 0.26 : (t.type === 'boss_gouf' ? 0.082 : (t.type === 'boss_char' ? 0.088 : (t.type === 'boss_gundam' ? 0.112 : 0.105)));
           t.gatlingRecoil = 1.0;
-          const a = t.aimYaw + (Math.random() - 0.5) * ((t.type === 'boss_ref_rx78' || t.type === 'boss_guncannon' || t.type === 'ref_gm79') ? 0.032 : 0.055);
+          const a = t.aimYaw + (Math.random() - 0.5) * (t.type === 'ref_gm79' ? 0.062 : ((t.type === 'boss_ref_rx78' || t.type === 'boss_guncannon') ? 0.028 : 0.055));
           const useMuz = Number.isFinite(t.muzzlePos?.x);
           const fx = useMuz ? t.muzzlePos.x : (t.x + Math.cos(a) * 16);
           const fy = useMuz ? t.muzzlePos.y : (t.y + Math.sin(a) * 16);
           const fz = useMuz ? t.muzzlePos.z : (t.z + 21);
           if (t.type === 'boss_ref_rx78' || t.type === 'boss_guncannon' || t.type === 'ref_gm79') {
-            // Player-equivalent Beam Rifle / GM Beam Spray Gun (clearly dodgeable!)
+            // Player-equivalent Beam Rifle / GM Beam Spray Gun (GM balanced directly against Enemy Zaku II!)
             const isSpray = t.type === 'ref_gm79';
-            const bSpd = isSpray ? 500 : (t.type === 'boss_ref_rx78' ? 680 : 620);
+            const bSpd = isSpray ? 345 : (t.type === 'boss_ref_rx78' ? 680 : 620);
             const dz = clamp(((t.targetZ ?? mech.z) + 18 - fz) / Math.max(0.08, distP / bSpd), -160, 160);
             projectiles.push({
-              type: 'enemy_beam', friendly: false, damage: isSpray ? 16 : (t.type === 'boss_ref_rx78' ? 30 : 26),
-              beam: { length: isSpray ? 32 : 88, range: isSpray ? 380 : 560, speed: bSpd, width: isSpray ? 1.45 : 1.9 },
+              type: 'enemy_beam', friendly: false, damage: isSpray ? 22 : (t.type === 'boss_ref_rx78' ? 30 : 26),
+              beam: { length: isSpray ? 26 : 88, range: isSpray ? 340 : 560, speed: bSpd, width: isSpray ? 1.35 : 1.9 },
               x: fx, y: fy, z: fz, vx: Math.cos(a) * bSpd, vy: Math.sin(a) * bSpd, vz: dz,
-              age: 0, life: isSpray ? 0.90 : 1.15,
+              age: 0, life: isSpray ? 1.05 : 1.15,
             });
             addFlashLight(fx, fy, fz, 1.0, 0.38, 0.78, isSpray ? 58 : 86, isSpray ? 1.6 : 2.4, 0.12);
             addParticle({
