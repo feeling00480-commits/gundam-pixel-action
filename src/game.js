@@ -2630,31 +2630,39 @@ function resetRun() {
 
 function spawnWhiteBaseBossEvent(wave) {
   const diff = getDifficultyMult(wave);
-  const isFriendly = (state.faction === 'efsf');
-  const maxHp = Math.round((isFriendly ? 4200 : 3200) * (0.72 + 0.28 * diff));
-  // ZEON: White Base enters from LEFT-UPPER flank alongside RX-78-2; EFSF: enters from LEFT-LOWER flank OPPOSITE Char (Right-Upper)!
-  const startY = isFriendly ? 900 : 470;
+  const isZeonPlayer = (state.faction === 'zeon');
+  const maxHp = Math.round(3200 * (0.72 + 0.28 * diff));
+  // Symmetrical Mega-Boss Companion Flagship Intruder:
+  //   ZEON faces Amuro's RX-78-2 + SCV-70 White Base (enters Left flank)
+  //   E.F.S.F. faces Char's Red Comet + Char's Chibe Heavy Cruiser (enters Right flank)
   const wb = {
     id: nextEntityId++,
-    shipId: 'ship_whitebase', type: 'ship_whitebase', side: 'efsf',
-    shipClass: 'whitebase', label: 'SCV-70 白色基地',
-    isWarship: true, isWhiteBase: true, isEnemy: false, isFriendly,
-    x: -110, y: startY, z: 16,
-    homeY: startY, dirX: 1, cruiseSpd: isFriendly ? 30 : 32,
-    yaw: 0, scale: 2.95, phase: 0,
+    shipId: isZeonPlayer ? 'ship_whitebase' : 'ship_chibe',
+    type: isZeonPlayer ? 'ship_whitebase' : 'ship_chibe',
+    side: isZeonPlayer ? 'efsf' : 'zeon',
+    portraitKey: isZeonPlayer ? 'whitebase' : 'chibe',
+    shipClass: 'bossship',
+    label: isZeonPlayer ? 'SCV-70 白色基地' : '契貝級重巡洋艦 · 赤色彗星',
+    isWarship: true, isWhiteBase: true, isEnemy: false, isFriendly: false,
+    x: isZeonPlayer ? -110 : (WORLD_W + 110),
+    y: 470, z: 16,
+    homeY: 470, dirX: isZeonPlayer ? 1 : -1, cruiseSpd: 32,
+    yaw: isZeonPlayer ? 0 : Math.PI, scale: 2.95, phase: 0,
     hp: maxHp, maxHp, radius: 78, height: 68,
     hitFlash: 0, smokeCd: 0,
     mainCd: 2.6, megaCd: 4.8, vulcanCd: 0.2, vulcanBurst: 0, vulcanStep: 0,
     wbMainDeploy: 0, wbMegaDeploy: 0, wbDeployTimer: 0,
-    mainAimYaw: 0, megaAimYawL: 0, megaAimYawR: 0,
+    mainAimYaw: isZeonPlayer ? 0 : Math.PI,
+    megaAimYawL: isZeonPlayer ? 0 : Math.PI,
+    megaAimYawR: isZeonPlayer ? 0 : Math.PI,
     retreating: false,
   };
   whiteBaseEvent = wb;
-  if (!isFriendly) destructibles.push(wb);
+  destructibles.push(wb);
   state.waveBannerTimer = 3.8;
-  state.waveBannerText = isFriendly
-    ? 'SCV-70 白色基地側面入場支援！擊退 BOSS 前守護木馬可獲額外強化'
-    : '警報！SCV-70 白色基地側面入場！擊退木馬可獲額外強化';
+  state.waveBannerText = isZeonPlayer
+    ? '警報！SCV-70 白色基地側面入場！擊退木馬可獲額外強化'
+    : '警報！赤色彗星直屬「契貝重巡洋艦」側面入場！擊退可獲額外強化';
 }
 
 function queueBonusBuff(reason, immediate = false) {
@@ -3142,8 +3150,8 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
       if (t.isWhiteBase) {
         whiteBaseEvent = null;
         state.waveBannerTimer = 3.4;
-        state.waveBannerText = 'SCV-70 白色基地擊退！獲得額外強化補給機會！';
-        queueBonusBuff('擊退 SCV-70 白色基地！額外強化補給獎勵', true);
+        state.waveBannerText = `${t.label}擊退！獲得額外強化補給機會！`;
+        queueBonusBuff(`擊退 ${t.label}！額外強化補給獎勵`, true);
       } else {
         t.respawnTimer = t.respawnDelay || (t.shipClass === 'flagship' ? 30.0 : 15.0);
         state.waveBannerTimer = 2.6;
@@ -3154,13 +3162,6 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
       const remainingBosses = getLivingBosses();
       if (t.isMegaBoss) {
         triggerMegaBossComms(t, 'retreat');
-        // E.F.S.F. Space Event: Defeating Mega-Boss while Allied White Base survived grants a Bonus Buff!
-        if (whiteBaseEvent && whiteBaseEvent.isFriendly && whiteBaseEvent.hp > 0) {
-          whiteBaseEvent.retreating = true;
-          queueBonusBuff('成功守護 SCV-70 白色基地！額外強化補給獎勵', false);
-          state.waveBannerTimer = 3.4;
-          state.waveBannerText = '成功守護白色基地！獲得額外強化補給機會！';
-        }
       }
       for (let b = 1; b <= 3; b++) {
         delayedBlasts.push({
@@ -5571,70 +5572,112 @@ function update(dt) {
             return [wb.x + v.x, wb.y + v.y, wb.z + v.z];
           };
 
-          // A. 360° Turret-Rotating 880mm Twin Main Cannon (2 parallel heavy shells aimed directly at target!)
+          // A. Primary Artillery / Missile Salvo:
+          //    - White Base: 360° Turret-Rotating 880mm Twin Main Cannon (2 parallel heavy shells!)
+          //    - Char's Chibe: 8-Missile Homing Salvo (4 port + 4 starboard fanning outward!)
           wb.mainCd -= dt;
           if (wb.mainCd <= 0) {
-            wb.mainCd = 3.8 + Math.random() * 1.4;
             wb.wbDeployTimer = Math.max(wb.wbDeployTimer, 3.2);
-            // Alternate 20% of shots toward friendly fleet if hostile & player is mid-far so our fleet stays under pressure too
             let sxT = tgtX, syT = tgtY, szT = tgtZ;
-            if (!wb.isFriendly && goalShip && Math.hypot(mech.x - wb.x, mech.y - wb.y) > 420 && Math.random() < 0.25) {
+            if (goalShip && Math.hypot(mech.x - wb.x, mech.y - wb.y) > 420 && Math.random() < 0.25) {
               sxT = goalShip.x; syT = goalShip.y; szT = goalShip.z + 18;
             }
             const aimA = Math.atan2(syT - wb.y, sxT - wb.x);
             wb.mainAimYaw = aimA;
-            const distT = Math.max(80, Math.hypot(sxT - wb.x, syT - wb.y));
-            const spd = 310;
-            const [pivX, pivY, pivZ] = toWB(0, 13.6, 9.65);
-            const perpA = aimA + Math.PI * 0.5;
-            for (const sgn of [-1, 1]) {
-              const fx = pivX + Math.cos(aimA) * 34 + Math.cos(perpA) * sgn * 5.2;
-              const fy = pivY + Math.sin(aimA) * 34 + Math.sin(perpA) * sgn * 5.2;
-              projectiles.push({
-                type: 'tank_shell', friendly: wb.isFriendly, fromWarship: true,
-                damage: wb.isFriendly ? 72 : 28, shipDamage: 88,
-                x: fx, y: fy, z: pivZ,
-                vx: Math.cos(aimA) * spd, vy: Math.sin(aimA) * spd,
-                vz: clamp((szT - pivZ) / Math.max(0.12, distT / spd), -65, 65),
-                age: 0, life: 2.6,
-              });
+            if (wb.shipId === 'ship_chibe') {
+              // Char's Chibe: 8-Missile Fan Salvo (4 Port + 4 Starboard curving toward Player / Friendly Fleet!)
+              wb.mainCd = 4.6 + Math.random() * 1.4;
+              const targetIsPlayer = (sxT === mech.x && syT === mech.y);
+              for (let mi = 0; mi < 8; mi++) {
+                const sideSgn = (mi < 4) ? -1 : 1;
+                const slot = mi % 4;
+                const [mx, my, mz] = toWB(sideSgn * (10.5 + slot * 1.1), 16.0 - slot * 7.5, 9.0 + (slot % 2) * 1.8);
+                const launchAng = wb.yaw + sideSgn * (0.65 + slot * 0.24);
+                projectiles.push({
+                  type: 'missile', friendly: false, fromWarship: true,
+                  damage: 14, shipDamage: 24,
+                  x: mx, y: my, z: mz,
+                  vx: Math.cos(launchAng) * 185, vy: Math.sin(launchAng) * 185, vz: 26 + slot * 8,
+                  targetX: sxT, targetY: syT, targetZ: szT,
+                  targetPlayer: targetIsPlayer,
+                  smokeTimer: 0, age: 0, life: 3.1,
+                });
+              }
+              addFlashLight(wb.x, wb.y, wb.z + 24, 1.0, 0.56, 0.22, 110, 2.4, 0.16);
+              sfx.playMissileLaunch();
+            } else {
+              // White Base: 360° 880mm Twin Main Cannon (2 parallel heavy shells!)
+              wb.mainCd = 3.8 + Math.random() * 1.4;
+              const distT = Math.max(80, Math.hypot(sxT - wb.x, syT - wb.y));
+              const spd = 310;
+              const [pivX, pivY, pivZ] = toWB(0, 13.6, 9.65);
+              const perpA = aimA + Math.PI * 0.5;
+              for (const sgn of [-1, 1]) {
+                const fx = pivX + Math.cos(aimA) * 34 + Math.cos(perpA) * sgn * 5.2;
+                const fy = pivY + Math.sin(aimA) * 34 + Math.sin(perpA) * sgn * 5.2;
+                projectiles.push({
+                  type: 'tank_shell', friendly: false, fromWarship: true,
+                  damage: 28, shipDamage: 88,
+                  x: fx, y: fy, z: pivZ,
+                  vx: Math.cos(aimA) * spd, vy: Math.sin(aimA) * spd,
+                  vz: clamp((szT - pivZ) / Math.max(0.12, distT / spd), -65, 65),
+                  age: 0, life: 2.6,
+                });
+              }
+              sfx.playMissileLaunch();
             }
-            sfx.playMissileLaunch();
           }
 
-          // B. Side Mega-Particle Cannons: Can fire BOTH forward OR SINGLE-SIDE toward flank & rear targets!
+          // B. MEGA Particle Main Cannons:
+          //    - White Base: Dual forward OR Single-Side broadside/rearward Pink Mega-Particle Beams!
+          //    - Char's Chibe: 360° Fore/Aft Triple-Turret Emerald-Green Mega-Particle Beams!
           wb.megaCd -= dt;
           if (wb.megaCd <= 0) {
             wb.megaCd = 6.8 + Math.random() * 1.8;
             wb.wbDeployTimer = Math.max(wb.wbDeployTimer, 4.2);
             const aimA = Math.atan2(tgtY - wb.y, tgtX - wb.x);
             const rel = wrapAngle(aimA - wb.yaw);
-            // Local -X (mega_l) faces angle wb.yaw + PI/2 (rel > 0); Local +X (mega_r) faces wb.yaw - PI/2 (rel < 0)!
-            const sidesToFire = Math.abs(rel) <= 0.65
-              ? [-23.2, 23.2]             // Target in front cone: BOTH cannons converge!
-              : (rel > 0 ? [-23.2] : [23.2]); // Target on flank or rear: SINGLE-SIDE cannon swivels & fires!
-            for (const sideX of sidesToFire) {
-              const [pivX, pivY] = toWB(sideX, 2.0, 7.8);
-              const bx = pivX + Math.cos(aimA) * 22;
-              const by = pivY + Math.sin(aimA) * 22;
+            if (wb.shipId === 'ship_chibe') {
+              // Forward triple turret when target is ahead/flank, Aft heavy turret when target is behind!
+              const useAft = Math.abs(rel) > 1.85;
+              const [pivX, pivY] = useAft ? toWB(0, -24.0, 12.0) : toWB(0, 32.0, 9.2);
+              const bx = pivX + Math.cos(aimA) * 24;
+              const by = pivY + Math.sin(aimA) * 24;
               spaceBeamSweeps.push({
-                sourceShip: wb, isFriendly: wb.isFriendly, side: 'efsf',
-                x0: bx, y0: by, x1: bx + Math.cos(aimA) * 1180, y1: by + Math.sin(aimA) * 1180,
-                ang: aimA, halfWidth: 11,
+                sourceShip: wb, isFriendly: false, side: 'zeon',
+                x0: bx, y0: by, x1: bx + Math.cos(aimA) * 1240, y1: by + Math.sin(aimA) * 1240,
+                ang: aimA, halfWidth: 13,
                 age: 0, warnDur: 1.75, fireDur: 1.0, fadeDur: 0.55, tickCd: 0,
               });
+            } else {
+              const sidesToFire = Math.abs(rel) <= 0.65
+                ? [-23.2, 23.2]
+                : (rel > 0 ? [-23.2] : [23.2]);
+              for (const sideX of sidesToFire) {
+                const [pivX, pivY] = toWB(sideX, 2.0, 7.8);
+                const bx = pivX + Math.cos(aimA) * 22;
+                const by = pivY + Math.sin(aimA) * 22;
+                spaceBeamSweeps.push({
+                  sourceShip: wb, isFriendly: false, side: 'efsf',
+                  x0: bx, y0: by, x1: bx + Math.cos(aimA) * 1180, y1: by + Math.sin(aimA) * 1180,
+                  ang: aimA, halfWidth: 11,
+                  age: 0, warnDur: 1.75, fireDur: 1.0, fadeDur: 0.55, tickCd: 0,
+                });
+              }
             }
-            if (!wb.isFriendly) sfx.playBossWarning();
+            sfx.playBossWarning();
           }
 
-          // C. Port & Starboard Sweeping Anti-Aircraft Vulcan Curtain!
+          // C. Port & Starboard Sweeping Anti-Aircraft Vulcan Curtain (Both White Base & Char's Chibe!)
           if (wb.vulcanBurst > 0) {
             wb.vulcanBurst -= dt;
             wb.vulcanCd -= dt;
             if (wb.vulcanCd <= 0) {
               wb.vulcanCd = 0.14;
               const sweep = Math.sin(state.time * 6.5) * 0.62;
-              const mounts = [[18.2, 21.5, 2.8], [5.3, 19.3, 6.45], [18.0, 32.5, 2.0]];
+              const mounts = wb.shipId === 'ship_chibe'
+                ? [[11.5, 16.0, 5.5], [14.5, -4.0, 6.0], [9.5, 28.0, 4.5]]
+                : [[18.2, 21.5, 2.8], [5.3, 19.3, 6.45], [18.0, 32.5, 2.0]];
               const m = mounts[wb.vulcanStep % mounts.length];
               wb.vulcanStep++;
               const [rx, ry, rz] = toWB( m[0], m[1], m[2]);
@@ -5642,11 +5685,11 @@ function update(dt) {
               const rA = wb.yaw - Math.PI * 0.5 + sweep;
               const lA = wb.yaw + Math.PI * 0.5 - sweep;
               projectiles.push({
-                type: 'enemy_bolt', friendly: wb.isFriendly, vulcan: true, damage: wb.isFriendly ? 18 : 9,
+                type: 'enemy_bolt', friendly: false, vulcan: true, damage: 9,
                 x: rx, y: ry, z: rz, vx: Math.cos(rA) * 320, vy: Math.sin(rA) * 320, vz: 0, age: 0, life: 0.95,
               });
               projectiles.push({
-                type: 'enemy_bolt', friendly: wb.isFriendly, vulcan: true, damage: wb.isFriendly ? 18 : 9,
+                type: 'enemy_bolt', friendly: false, vulcan: true, damage: 9,
                 x: lx, y: ly, z: lz, vx: Math.cos(lA) * 320, vy: Math.sin(lA) * 320, vz: 0, age: 0, life: 0.95,
               });
             }
@@ -6494,6 +6537,8 @@ function update(dt) {
       let gx = p.tx, gy = p.ty, gz = p.tz;
       if (p.friendly) {
         if (p.targetRef && p.targetRef.hp > 0) { gx = p.targetRef.x; gy = p.targetRef.y; gz = p.targetRef.z + p.targetRef.height * 0.45; }
+      } else if (p.targetPlayer === false && Number.isFinite(p.targetX)) {
+        gx = p.targetX; gy = p.targetY; gz = p.targetZ || 20;
       } else {
         gx = mech.x; gy = mech.y; gz = mech.z + 20;
       }
@@ -7426,7 +7471,7 @@ function buildRenderFrame() {
     if (whiteBaseEvent && whiteBaseEvent.hp > 0) {
       const wb = whiteBaseEvent;
       if (Math.abs(wb.x - camX) <= cullX + 360 && Math.abs(wb.y - camY) <= cullY + 360) {
-        pushSpaceModelDraws(voxelDraws, 'ship_whitebase', wb.x, wb.y, wb.z, wb.yaw, wb.scale, {
+        pushSpaceModelDraws(voxelDraws, wb.shipId || 'ship_whitebase', wb.x, wb.y, wb.z, wb.yaw, wb.scale, {
           hitFlash: wb.hitFlash || 0,
           wbMainDeploy: wb.wbMainDeploy || 0,
           wbMegaDeploy: wb.wbMegaDeploy || 0,
@@ -8340,31 +8385,31 @@ function drawHud(frame) {
     bossHudBottomY = 50 + livingBosses.length * (bh + bGap) + 4;
   }
 
-  // SCV-70 White Base Boss Event Objective Bar (ZEON: Repel for Bonus Buff | E.F.S.F.: Protect for Bonus Buff!)
+  // Mega-Boss Intruder Flagship Objective Bar (ZEON: Repel SCV-70 White Base | E.F.S.F.: Repel Char's Chibe Cruiser!)
   if (isSpaceMap() && whiteBaseEvent && whiteBaseEvent.hp > 0 && !whiteBaseEvent.retreating) {
     const wb = whiteBaseEvent;
-    const wbW = Math.min(390, hudW - 36);
+    const isChibe = wb.shipId === 'ship_chibe';
+    const wbW = Math.min(410, hudW - 36);
     const wbH = 38;
     const wbX = Math.round(hudW * 0.5 - wbW * 0.5);
     const wbY = bossHudBottomY;
-    const isAlly = wb.isFriendly;
-    drawPixelBox(ctx, wbX, wbY, wbW, wbH, isAlly ? '#0f1f2b' : '#26101b', isAlly ? '#38bdf8' : '#ff6b81');
-    const wbPort = getPixelPortrait('whitebase');
+    drawPixelBox(ctx, wbX, wbY, wbW, wbH, isChibe ? '#261012' : '#26101b', isChibe ? '#ff5a36' : '#ff6b81');
+    const wbPort = getPixelPortrait(wb.portraitKey || 'whitebase');
     if (wbPort) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(wbPort, wbX + 4, wbY + 4, 30, 30);
-      ctx.strokeStyle = isAlly ? '#7dd3fc' : '#fda4af';
+      ctx.strokeStyle = isChibe ? '#ff9a76' : '#fda4af';
       ctx.strokeRect(wbX + 4, wbY + 4, 30, 30);
     }
     const tx0 = wbX + 42;
     ctx.font = '700 11px Consolas, "Microsoft JhengHei", monospace';
-    ctx.fillStyle = isAlly ? '#7dd3fc' : '#fda4af';
-    ctx.fillText(isAlly ? '護衛目標 // SCV-70 白色基地 (額外BUFF)' : '擊退目標 // SCV-70 白色基地 (額外BUFF)', tx0, wbY + 14);
+    ctx.fillStyle = isChibe ? '#ffb088' : '#fda4af';
+    ctx.fillText(`擊退目標 // ${wb.label} (額外BUFF)`, tx0, wbY + 14);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffe599';
     ctx.fillText(`${Math.ceil(wb.hp)}/${wb.maxHp}`, wbX + wbW - 10, wbY + 14);
     ctx.textAlign = 'left';
-    drawPixelGauge(ctx, tx0, wbY + 20, wbW - (tx0 - wbX) - 10, 10, wb.hp / wb.maxHp, isAlly ? '#38bdf8' : '#ff4d94', 20);
+    drawPixelGauge(ctx, tx0, wbY + 20, wbW - (tx0 - wbX) - 10, 10, wb.hp / wb.maxHp, isChibe ? '#ff5a36' : '#ff4d94', 20);
     bossHudBottomY = wbY + wbH + 5;
   }
 
