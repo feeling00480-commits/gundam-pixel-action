@@ -1363,6 +1363,7 @@
       pointer-events: none;
       display: none;
       touch-action: none;
+      opacity: 0.85;
     }
     #touch-controls.active {
       display: block;
@@ -1446,9 +1447,10 @@
       transform: scale(0.94);
     }
     #touch-action-pad {
+      --pad-edge: max(9px, calc(env(safe-area-inset-right) * 0.5));
       position: fixed;
-      right: max(18px, env(safe-area-inset-right));
-      bottom: max(18px, env(safe-area-inset-bottom));
+      right: var(--pad-edge);
+      bottom: max(var(--pad-edge), env(safe-area-inset-bottom));
       display: flex;
       flex-direction: column;
       align-items: flex-end;

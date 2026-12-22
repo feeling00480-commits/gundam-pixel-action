@@ -9078,52 +9078,38 @@ function drawHud(frame) {
   const locUnitName = getLocalizedUnitName(unit.id);
   const wl = getLocalizedWeaponLabel(unit);
 
+  const HUD_ALPHA = 0.85;
   ctx.save();
   ctx.scale(cockpitScale, cockpitScale);
+  ctx.globalAlpha = HUD_ALPHA;
 
-  // 1. Top-Left Flush Unit Portrait + Name Chip ("機體名稱靠邊")
-  drawTopLeftUnitChip(ctx, unit, locUnitName, apRatio, mech.overheated);
-
-  // Mobile Touch Mode keeps top-right radar beside Pause + compact curved wing gauges (zero overlap with bottom-right buttons!)
-  if (touchHudMode) {
-    drawTopRightRadar(ctx, cw, true, cockpitScale);
-    const lowApWarn = apRatio < 0.28;
-    drawArmoredWingGauge(
-      ctx, 'left', cw, ch, apRatio,
-      'DURABILITY', String(Math.ceil(mech.ap)), `AP ${Math.round(apRatio * 100)}%`,
-      lowApWarn, true, cockpitScale
-    );
-    const thrSub = mech.overheated ? 'OVERHEAT' : (mech.isHovering ? 'HOVER' : (isSpaceMap() ? '0G AMBAC' : 'THRUST OK'));
-    drawArmoredWingGauge(
-      ctx, 'right', cw, ch, boostRatio,
-      'THRUSTER', `${Math.round(boostRatio * 100)}%`, thrSub,
-      mech.overheated, true, cockpitScale
-    );
+  // Top-Left Unit Portrait Chip removed on both PC & Mobile for maximum unobstructed battlefield!
+  // Mobile Touch Mode moves Wave/Kills into the bottom cockpit console, so top starts cleanly at y=8 for Boss bars.
+  let bossHudBottomY = 8;
+  if (!touchHudMode) {
+    const hw = 342;
+    const hh = 25;
+    const hx = Math.round(cw * 0.5 - hw * 0.5);
+    drawArmorPlate(ctx, [[hx - 12, 0], [hx + hw + 12, 0], [hx + hw, hh], [hx, hh]], 0, hh, '#2b323b', '#1b2027', '#11151b', '#6a7886', 1.4);
+    drawHudHazardStripes(ctx, hx - 52, 5, 34, 6, '#909ca8', 1);
+    drawHudHazardStripes(ctx, hx + hw + 18, 5, 34, 6, '#909ca8', -1);
+    drawHudLedSlit(ctx, hx + 14, hh - 2, 36, 1.8, '#b4c4d4');
+    drawHudLedSlit(ctx, hx + hw - 50, hh - 2, 36, 1.8, '#b4c4d4');
+    ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
+    ctx.fillStyle = '#edf3f8';
+    ctx.fillText(`WAVE ${state.wave}`, hx + 10, 17);
+    ctx.fillStyle = '#e8c870';
+    ctx.fillText(`${unit.tier} ${getDifficultyMult(state.wave).toFixed(1)}×`, hx + 72, 17);
+    ctx.fillStyle = '#c4cfd9';
+    ctx.fillText(t('hud.kills', { cur: state.waveKills, max: state.waveQuota }), hx + 134, 17);
+    ctx.fillStyle = '#edf3f8';
+    ctx.textAlign = 'right';
+    ctx.fillText(t('hud.total', { total: state.totalKills }), hx + hw - 10, 17);
+    ctx.textAlign = 'left';
+    bossHudBottomY = hh + 6;
   }
 
-  // 4. Top-Center Armored Wave Header + Boss & Intruder Flagship Target Bars
-  const hw = 342;
-  const hh = 25;
-  const hx = Math.round(cw * 0.5 - hw * 0.5);
-  drawArmorPlate(ctx, [[hx - 12, 0], [hx + hw + 12, 0], [hx + hw, hh], [hx, hh]], 0, hh, '#2b323b', '#1b2027', '#11151b', '#6a7886', 1.4);
-  drawHudHazardStripes(ctx, hx - 52, 5, 34, 6, '#909ca8', 1);
-  drawHudHazardStripes(ctx, hx + hw + 18, 5, 34, 6, '#909ca8', -1);
-  drawHudLedSlit(ctx, hx + 14, hh - 2, 36, 1.8, '#b4c4d4');
-  drawHudLedSlit(ctx, hx + hw - 50, hh - 2, 36, 1.8, '#b4c4d4');
-  ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
-  ctx.fillStyle = '#edf3f8';
-  ctx.fillText(`WAVE ${state.wave}`, hx + 10, 17);
-  ctx.fillStyle = '#e8c870';
-  ctx.fillText(`${unit.tier} ${getDifficultyMult(state.wave).toFixed(1)}×`, hx + 72, 17);
-  ctx.fillStyle = '#c4cfd9';
-  ctx.fillText(t('hud.kills', { cur: state.waveKills, max: state.waveQuota }), hx + 134, 17);
-  ctx.fillStyle = '#edf3f8';
-  ctx.textAlign = 'right';
-  ctx.fillText(t('hud.total', { total: state.totalKills }), hx + hw - 10, 17);
-  ctx.textAlign = 'left';
-
   const livingBosses = getLivingBosses();
-  let bossHudBottomY = hh + 6;
   if (livingBosses.length > 0) {
     const multi = livingBosses.length > 1;
     const bw = Math.min(multi ? 386 : 400, cw - 36);
@@ -9131,9 +9117,10 @@ function drawHud(frame) {
     const bGap = 4;
     const bxx = Math.round(cw * 0.5 - bw * 0.5);
     const pSz = bh - 8;
+    const bossStartY = bossHudBottomY;
     for (let bi = 0; bi < livingBosses.length; bi++) {
       const b = livingBosses[bi];
-      const byy = hh + 6 + bi * (bh + bGap);
+      const byy = bossStartY + bi * (bh + bGap);
       const bPts = [
         [bxx + 9, byy], [bxx + bw - 9, byy], [bxx + bw, byy + 9],
         [bxx + bw, byy + bh - 5], [bxx + bw - 5, byy + bh], [bxx + 5, byy + bh],
@@ -9182,7 +9169,7 @@ function drawHud(frame) {
         'rgba(42, 20, 26, 0.92)', 2.4
       );
     }
-    bossHudBottomY = hh + 6 + livingBosses.length * (bh + bGap) + 3;
+    bossHudBottomY = bossStartY + livingBosses.length * (bh + bGap) + 3;
   }
 
   // Mega-Boss Intruder Flagship Objective Bar (SCV-70 White Base / Char's Chibe Cruiser)
@@ -9227,7 +9214,7 @@ function drawHud(frame) {
   if (state.waveBannerTimer > 0 && state.countdownTimer <= 0) {
     const a = clamp(state.waveBannerTimer / 0.6, 0, 1);
     ctx.save();
-    ctx.globalAlpha = a;
+    ctx.globalAlpha = a * HUD_ALPHA;
     ctx.font = '700 12px Consolas, "Microsoft JhengHei", monospace';
     const tw = Math.ceil(ctx.measureText(state.waveBannerText).width) + 28;
     const bxx = Math.round(cw * 0.5 - tw * 0.5);
@@ -9242,7 +9229,7 @@ function drawHud(frame) {
   if (isSpaceMap() && spaceBeamSweeps.some((sw) => sw.age < sw.warnDur)) {
     const pulse = 0.58 + 0.42 * Math.abs(Math.sin(state.time * 12));
     ctx.save();
-    ctx.globalAlpha = pulse;
+    ctx.globalAlpha = pulse * HUD_ALPHA;
     ctx.font = '700 11.5px Consolas, "Microsoft JhengHei", monospace';
     const warnTxt = `${t('space.beam_warn')}  ·  ${t('space.ambac')}`;
     const tw = Math.ceil(ctx.measureText(warnTxt).width) + 28;
@@ -9293,8 +9280,28 @@ function drawHud(frame) {
     ctx.restore();
   }
 
-  // Mobile Touch Mode: keep ALL existing bottom-right touch buttons 100% UNCHANGED!
+  // Mobile Touch Mode: Unified Cockpit Dashboard (A-layout) with Wave & Kills in the bottom bay, zero overlap with thumbs!
   if (touchHudMode) {
+    const canvasRect = hudCanvas.getBoundingClientRect();
+    const padEl = document.getElementById('touch-action-pad');
+    const pRect = padEl ? padEl.getBoundingClientRect() : null;
+    const leftClearCss = Math.max(safeInsetLeft + 112, viewCssW * 0.16);
+    const rightClearCss = (pRect && pRect.width > 0) ? Math.max(leftClearCss + 180, pRect.left - canvasRect.left - 8) : (viewCssW * 0.72);
+    const availW = Math.max(320, (rightClearCss - leftClearCss) / cockpitScale);
+    const mobW = Math.min(availW, cw * 0.58, 860);
+    const mobCx = ((leftClearCss + rightClearCss) * 0.5) / cockpitScale;
+    drawCockpit(ctx, cw, ch, mech.ap, apRatio, boostRatio, mech.overheated, state.time,
+      null, HUD_WEAPON_IMGS, drawCockpitContacts, {
+        width: mobW,
+        centerX: mobCx,
+        alpha: HUD_ALPHA,
+        waveInfo: {
+          waveText: `WAVE ${state.wave}`,
+          tierText: `${unit.tier} ${getDifficultyMult(state.wave).toFixed(1)}×`,
+          killsText: t('hud.kills', { cur: state.waveKills, max: state.waveQuota }),
+          totalText: t('hud.total', { total: state.totalKills }),
+        },
+      });
     ctx.restore();
     updateTouchButtonsUi();
     ctx.restore();
@@ -9430,7 +9437,7 @@ function drawHud(frame) {
   };
 
   drawCockpit(ctx, cw, ch, mech.ap, apRatio, boostRatio, mech.overheated, state.time,
-    [slot1, slot2, slot3, slot4], HUD_WEAPON_IMGS, drawCockpitContacts);
+    [slot1, slot2, slot3, slot4], HUD_WEAPON_IMGS, drawCockpitContacts, { alpha: HUD_ALPHA });
 
   ctx.restore();
   updateTouchButtonsUi();

@@ -21,7 +21,7 @@ function label(ctx,value,x,y,size,color,width) {
   ctx.fillText(value,x,y,width);
 }
 
-function wing(ctx,right,ratio,value,warning,time) {
+function wing(ctx,right,ratio,value,warning,time,baseAlpha=1) {
   ctx.save();
   if (right) {
     ctx.translate(1000,0);
@@ -37,7 +37,7 @@ function wing(ctx,right,ratio,value,warning,time) {
     ctx.translate(1000,0);
     ctx.scale(-1,1);
   }
-  if (warning) ctx.globalAlpha = .68 + .32*Math.sin(time*12);
+  if (warning) ctx.globalAlpha = baseAlpha * (.68 + .32*Math.sin(time*12));
   ctx.drawImage(gauges,0,0,1000,190);
   ctx.restore();
 
@@ -111,7 +111,7 @@ function keycap(ctx,key,x,y,ink,active) {
   ctx.restore();
 }
 
-function weapon(ctx,slot,i,art) {
+function weapon(ctx,slot,i,art,baseAlpha=1) {
   const x=[267,427.5,572.5,733][i], y=i===0||i===3?130:124.5;
   const lit=slot.active||slot.autoLit;
   const ink=slot.warn?'#ff7867':slot.autoLit?'#ffcf70':lit?'#96ffff':'#aecad9';
@@ -139,14 +139,14 @@ function weapon(ctx,slot,i,art) {
   if(art?.naturalWidth){
     const scale=Math.min((end-start)/art.naturalWidth,39/art.naturalHeight);
     const w=art.naturalWidth*scale, h=art.naturalHeight*scale;
-    ctx.globalAlpha=slot.dim ? .24 : 1;
+    ctx.globalAlpha=baseAlpha * (slot.dim ? .24 : 1);
     ctx.drawImage(art,(start+end-w)/2,y-h/2,w,h);
     // Reinforce fine blueprint strokes at small display sizes.
     if(!slot.dim){
-      ctx.globalAlpha=lit ? .8 : .45;
+      ctx.globalAlpha=baseAlpha * (lit ? .8 : .45);
       ctx.drawImage(art,(start+end-w)/2,y-h/2,w,h);
     }
-    ctx.globalAlpha=1;
+    ctx.globalAlpha=baseAlpha;
   }
   label(ctx,val,right,y,val==='∞'?20:16,ink,width);
   ctx.fillStyle='#344c5e';
@@ -155,24 +155,81 @@ function weapon(ctx,slot,i,art) {
   ctx.fillRect(x-61,152,122*Math.max(0,Math.min(1,slot.ratio)),3.5);
 }
 
-export function drawCockpit(ctx,cw,ch,ap,apRatio,boost,hot,time,slots,images,contacts) {
+// Mobile Touch Mode: replaces the 4 weapon slots with a single wide recessed Wave & Kill Status Display!
+const waveBay = [
+  [cornerX + 5, topY(cornerX + 5)],
+  [355, topY(355)],
+  [363, 96.5],
+  [637, 96.5],
+  [645, topY(355)],
+  [1000 - (cornerX + 5), topY(cornerX + 5)],
+  [1000 - sideX(cornerY + 5), cornerY + 5],
+  [1000 - sideX(157), 157],
+  [1000 - (sideX(162) + 5), 162],
+  [sideX(162) + 5, 162],
+  [sideX(157), 157],
+  [sideX(cornerY + 5), cornerY + 5],
+];
+
+function drawWaveStatusBay(ctx, info) {
+  polygon(ctx, waveBay);
+  const g = ctx.createLinearGradient(0, 96, 0, 162);
+  g.addColorStop(0, '#1e3140');
+  g.addColorStop(1, '#0b1824');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = '#5a798f';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  const cy = 131;
+  ctx.font = '900 22px Consolas, "Microsoft JhengHei", monospace';
+  ctx.fillStyle = '#eef8ff';
+  ctx.fillText(info.waveText, 272, cy, 130);
+
+  ctx.font = '900 20px Consolas, "Microsoft JhengHei", monospace';
+  ctx.fillStyle = '#ffd470';
+  ctx.fillText(info.tierText, 405, cy, 108);
+
+  // Crisp vertical divider ticks
+  ctx.fillStyle = 'rgba(130, 168, 192, 0.42)';
+  ctx.fillRect(344, 114, 2, 34);
+  ctx.fillRect(466, 114, 2, 34);
+  ctx.fillRect(634, 114, 2, 34);
+
+  ctx.font = '900 21px Consolas, "Microsoft JhengHei", monospace';
+  ctx.fillStyle = '#d4e8f6';
+  ctx.fillText(info.killsText, 550, cy, 152);
+
+  ctx.fillStyle = '#92f0ff';
+  ctx.fillText(info.totalText, 718, cy, 148);
+}
+
+export function drawCockpit(ctx,cw,ch,ap,apRatio,boost,hot,time,slots,images,contacts,opts) {
   if(!frame.naturalWidth||!gauges.naturalWidth)return;
-  const w=.70*Math.min(cw,960,ch*1.4);
+  const w = opts?.width || .70*Math.min(cw,960,ch*1.4);
+  const cx = opts?.centerX ?? cw * 0.5;
+  const baseAlpha = opts?.alpha ?? ctx.globalAlpha ?? 1;
   ctx.save();
-  ctx.translate((cw-w)/2,ch-w*.175);
+  ctx.globalAlpha = baseAlpha;
+  ctx.translate(cx - w/2, ch - w*.175);
   ctx.scale(w/1000,w/1000);
   ctx.imageSmoothingEnabled=true;
   ctx.imageSmoothingQuality='high';
   ctx.textAlign='center';
   ctx.textBaseline='middle';
   ctx.drawImage(frame,0,0,1000,190);
-  ctx.globalAlpha=.16;
+  ctx.globalAlpha = baseAlpha * .16;
   ctx.drawImage(gauges,0,0,1000,190);
-  ctx.globalAlpha=1;
-  wing(ctx,false,apRatio,String(Math.ceil(ap)),apRatio<.28,time);
-  wing(ctx,true,boost,Math.round(boost*100)+'%',hot,time);
+  ctx.globalAlpha = baseAlpha;
+  wing(ctx,false,apRatio,String(Math.ceil(ap)),apRatio<.28,time,baseAlpha);
+  wing(ctx,true,boost,Math.round(boost*100)+'%',hot,time,baseAlpha);
   radar(ctx,time,contacts,apRatio<.28||hot);
-  slots.forEach((slot,i)=>weapon(ctx,slot,i,images[slot.art]));
+  if (opts?.waveInfo) {
+    drawWaveStatusBay(ctx, opts.waveInfo);
+  } else if (slots) {
+    slots.forEach((slot,i)=>weapon(ctx,slot,i,images[slot.art],baseAlpha));
+  }
   ctx.restore();
 }
 
