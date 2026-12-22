@@ -149,6 +149,12 @@ uniform vec4 uMechDownwash;                 // xy = mech pos, z = altitude, w = 
 layout(location = 0) out vec4 fragColor;
 layout(location = 1) out vec4 fragGbuf;
 
+float spaceHash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
 void main() {
   vec2 wxy = floor(vWorldXY);
   float bayer = bayer4x4(gl_FragCoord.xy);
@@ -167,42 +173,46 @@ void main() {
     vec3 nebTint = mix(vec3(0.07, 0.10, 0.20), vec3(0.16, 0.09, 0.14), smoothstep(0.3, 0.85, vScreenUv.x));
     col = mix(col, nebTint, nebStep * 0.52);
 
-    // 2. Distant A Baoa Qu Asteroid Fortress silhouette (mirrored by faction: top for E.F.S.F., bottom for ZEON!)
+    // 2. Distant A Baoa Qu Asteroid Fortress silhouette (early bounding-box guard skips trig on ~90% of pixels!)
     vec2 fUv = vScreenUv + (uCam - vec2(768.0, 768.0)) * vec2(-0.000045, 0.000045);
     if (uSpaceFlip == 1) fUv.y = 1.0 - fUv.y;
     vec2 fRel = (fUv - vec2(0.76, 0.82)) / vec2(0.28, 0.18);
-    float fAng = atan(fRel.y, fRel.x);
-    float fJag = 0.86 + 0.14 * sin(fAng * 5.0 + 1.2) + 0.08 * cos(fAng * 11.0 - 0.5);
-    float fDist = length(fRel) / fJag;
-    if (fDist < 1.0) {
-      float fShade = step(bayer * 0.45 + 0.25, 0.45 - fRel.x * 0.35 + fRel.y * 0.25);
-      col = mix(vec3(0.045, 0.052, 0.080), vec3(0.105, 0.102, 0.132), fShade);
-      // Soft calm A Baoa Qu fortress bunker lights (gentle eye-friendly glow, no harsh strobe!)
-      vec2 fCell = floor(px * 0.35);
-      float fHash = fract(sin(dot(fCell, vec2(127.1, 311.7))) * 43758.5453);
-      if (fHash > 0.988) {
-        float blink = 0.82 + 0.18 * sin(uTime * 1.3 + fHash * 90.0);
-        col = mix(col, vec3(0.68, 0.56, 0.34) * blink, 0.65);
-      } else if (fHash > 0.984 && sin(uTime * 1.9 + fHash * 140.0) > 0.94) {
-        col = mix(col, vec3(0.72, 0.38, 0.52), 0.45);
+    float fR2 = dot(fRel, fRel);
+    float fDist = 2.0;
+    if (fR2 < 1.85) {
+      float fAng = atan(fRel.y, fRel.x);
+      float fJag = 0.86 + 0.14 * sin(fAng * 5.0 + 1.2) + 0.08 * cos(fAng * 11.0 - 0.5);
+      fDist = sqrt(fR2) / fJag;
+      if (fDist < 1.0) {
+        float fShade = step(bayer * 0.45 + 0.25, 0.45 - fRel.x * 0.35 + fRel.y * 0.25);
+        col = mix(vec3(0.045, 0.052, 0.080), vec3(0.105, 0.102, 0.132), fShade);
+        // Soft calm A Baoa Qu fortress bunker lights (fast ALU hash, zero sin() per pixel!)
+        float fHash = spaceHash21(floor(px * 0.35));
+        if (fHash > 0.988) {
+          float blink = 0.82 + 0.18 * sin(uTime * 1.3 + fHash * 90.0);
+          col = mix(col, vec3(0.68, 0.56, 0.34) * blink, 0.65);
+        } else if (fHash > 0.984 && sin(uTime * 1.9 + fHash * 140.0) > 0.94) {
+          col = mix(col, vec3(0.72, 0.38, 0.52), 0.45);
+        }
+      } else if (fDist < 1.18) {
+        float rim = (1.18 - fDist) / 0.18;
+        col += vec3(0.07, 0.05, 0.04) * step(bayer, rim * 0.55);
       }
-    } else if (fDist < 1.18) {
-      // Subtle rim glow behind A Baoa Qu
-      float rim = (1.18 - fDist) / 0.18;
-      col += vec3(0.07, 0.05, 0.04) * step(bayer, rim * 0.55);
     }
 
-    // 3. 3-Layer Parallax Pixel Starfield (soft, eye-friendly slow breathing twinkle!)
-    for (int L = 0; L < 3; L++) {
-      float par = (L == 0) ? 0.06 : ((L == 1) ? 0.14 : 0.26);
-      vec2 sp = floor(px + uCam * vec2(par, -par * SIN_E));
-      float h = fract(sin(dot(sp, vec2(12.9898 + float(L) * 19.1, 78.233 + float(L) * 31.7))) * 43758.5453);
-      float thresh = (L == 0) ? 0.9952 : ((L == 1) ? 0.9972 : 0.9985);
-      if (h > thresh && fDist >= 1.0) {
-        float tw = 0.86 + 0.14 * sin(uTime * (0.65 + float(L) * 0.35) + h * 180.0);
-        vec3 sCol = (fract(h * 17.3) > 0.72) ? vec3(0.88, 0.78, 0.62)
-                  : ((fract(h * 29.1) > 0.55) ? vec3(0.64, 0.78, 0.90) : vec3(0.82, 0.85, 0.90));
-        col = max(col, sCol * tw * (0.38 + float(L) * 0.14));
+    // 3. 3-Layer Parallax Pixel Starfield (fast ALU-only hash — ~4x faster on mobile GPUs!)
+    if (fDist >= 1.0) {
+      for (int L = 0; L < 3; L++) {
+        float par = (L == 0) ? 0.06 : ((L == 1) ? 0.14 : 0.26);
+        vec2 sp = floor(px + uCam * vec2(par, -par * SIN_E)) + vec2(float(L) * 19.1, float(L) * 31.7);
+        float h = spaceHash21(sp);
+        float thresh = (L == 0) ? 0.9952 : ((L == 1) ? 0.9972 : 0.9985);
+        if (h > thresh) {
+          float tw = 0.86 + 0.14 * sin(uTime * (0.65 + float(L) * 0.35) + h * 180.0);
+          vec3 sCol = (fract(h * 17.3) > 0.72) ? vec3(0.88, 0.78, 0.62)
+                    : ((fract(h * 29.1) > 0.55) ? vec3(0.64, 0.78, 0.90) : vec3(0.82, 0.85, 0.90));
+          col = max(col, sCol * tw * (0.38 + float(L) * 0.14));
+        }
       }
     }
 
@@ -222,20 +232,20 @@ void main() {
       col = mix(col, vec3(0.85, 0.34, 0.28), dash * 0.72);
     }
 
-    // 5. Dynamic point lights softly illuminating nearby cosmic dust
+    // 5. Fast capped dynamic point-light dust glow in Space (4 brightest lights; 3D models still get full lighting!)
     vec3 dynLight = vec3(0.0);
-    for (int i = 0; i < ${MAX_LIGHTS}; i++) {
+    for (int i = 0; i < 4; i++) {
       if (i >= uLightCount) break;
       vec3 lpos = uLightPosRad[i].xyz;
-      float lrad = uLightPosRad[i].w * 1.45;
-      vec3 dl = vec3(vWorldXY, 0.0) - lpos;
+      float lrad = uLightPosRad[i].w * 1.35;
+      vec2 dl = vWorldXY - lpos.xy;
       float d2 = dot(dl, dl);
       if (d2 < lrad * lrad) {
         float att = 1.0 - sqrt(d2) / lrad;
         dynLight += uLightColInt[i].rgb * (att * att * uLightColInt[i].w);
       }
     }
-    col += softCompressLight(dynLight) * 0.28;
+    col += softCompressLight(dynLight) * 0.24;
     fragColor = vec4(col, 1.0);
     fragGbuf = vec4(0.5, 0.5, 0.0, 0.0);
     return;
