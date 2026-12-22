@@ -3198,7 +3198,8 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
       }
       addWindShockwave(t.x, t.y, 200, 2.4, 320);
       state.shake = Math.min(13, state.shake + 8);
-      pickups.push({ x: t.x, y: t.y, z: t.z, age: 0 });
+      // Drop supply crate safely inside the playable arena (never stranded past the top warship border!)
+      pickups.push({ x: clamp(t.x, 215, WORLD_W - 215), y: clamp(t.y + (t.y < 240 ? 95 : 0), 220, WORLD_H - 220), z: Math.max(0, t.z), age: 0 });
       if (t.isWhiteBase) {
         whiteBaseEvent = null;
         state.waveBannerTimer = 3.4;
@@ -3221,7 +3222,7 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
           fn: () => spawnMetalSlugExplosion(t.x + (Math.random() - 0.5) * 28, t.y + (Math.random() - 0.5) * 28, t.z + 12 + b * 4, true),
         });
       }
-      pickups.push({ x: t.x, y: t.y, z: 0, age: 0 });
+      pickups.push({ x: clamp(t.x, 215, WORLD_W - 215), y: clamp(t.y, 220, WORLD_H - 220), z: 0, age: 0 });
       state.waveBannerTimer = 2.8;
       state.waveBannerText = t.isMegaBoss
         ? t('banner.megaboss_out', { boss: t.label })
@@ -3245,7 +3246,7 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
       state.totalKills++;
       state.waveKills += t.isBoss ? 2 : 1;
       if (!t.isBoss && Math.random() < (t.isMs ? 0.40 : 0.28)) {
-        pickups.push({ x: t.x, y: t.y, z: Math.max(0, t.z), age: 0 });
+        pickups.push({ x: clamp(t.x, 215, WORLD_W - 215), y: clamp(t.y, 220, WORLD_H - 220), z: Math.max(0, t.z), age: 0 });
       }
       // Wait for ALL Bosses on this wave to be defeated before advancing!
       const bossAlive = getLivingBosses().length > 0;
@@ -5815,12 +5816,21 @@ function update(dt) {
   for (let i = pickups.length - 1; i >= 0; i--) {
     const pk = pickups[i];
     pk.age += dt;
-    if (Math.hypot(mech.x - pk.x, mech.y - pk.y) < 22) {
+    const dxPk = mech.x - pk.x, dyPk = mech.y - pk.y;
+    const distPk = Math.hypot(dxPk, dyPk);
+    // Magnetic Tractor Pull within 145 units (smoothly pulls supply crate into MS even during Zero-G drift!)
+    if (distPk < 145 && distPk > 1) {
+      const pullSpd = lerp(195, 480, clamp(1 - distPk / 145, 0, 1));
+      pk.x += (dxPk / distPk) * Math.min(distPk, pullSpd * dt);
+      pk.y += (dyPk / distPk) * Math.min(distPk, pullSpd * dt);
+      pk.z = lerp(pk.z || 0, mech.z + 10, Math.min(1, dt * 8));
+    }
+    if (distPk < 38) {
       mech.ap = Math.min(mech.maxAp, mech.ap + 240);
       mech.boost = mech.maxBoost;
       mech.overheated = false;
       sfx.playQuickBoost();
-      addFlashLight(pk.x, pk.y, 12, 0.35, 1.0, 0.6, 75, 2.2, 0.25);
+      addFlashLight(mech.x, mech.y, mech.z + 14, 0.35, 1.0, 0.6, 85, 2.4, 0.28);
       pickups.splice(i, 1);
     } else if (pk.age > 24) pickups.splice(i, 1);
   }
