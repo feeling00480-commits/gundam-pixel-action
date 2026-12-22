@@ -1,4 +1,4 @@
-import { drawCockpit } from './cockpit.js?v=1.8.8';
+import { drawPixelHud, loadPixelHud } from './pixel-hud.js';
 import { drawMotion, pose, combatPose, strikes } from './motion.js?v=1.5.6';
 // UC 0079 // 廢墟都市戰線 — Dual-Faction FHD 1920x1080 2D Pixel Action Roguelite
 // - Title Menu -> [Play: ZEON MS-06J Zaku II vs EFSF RGM-79[G] Ground GM] & [Live 3D Pixel Mecha Hangar]
@@ -458,6 +458,8 @@ function normalize3(v) {
 const stageEl = document.getElementById('stage');
 const glCanvas = document.getElementById('gl-canvas');
 const hudCanvas = document.getElementById('hud-canvas');
+const cockpitCanvas = document.getElementById('cockpit-canvas');
+const cockpitCtx = cockpitCanvas.getContext('2d');
 const hudCtx = hudCanvas.getContext('2d');
 const perfEl = document.getElementById('perf');
 
@@ -590,6 +592,10 @@ for (const wk of HUD_WEAPON_KEYS) {
   img.src = `./assets/ui/hud_weapons/${wk}.png`;
   HUD_WEAPON_IMGS[wk] = img;
 }
+let pixelHud = null;
+const pixelHudReady = loadPixelHud().then(kit => { pixelHud = kit; }).catch(error => {
+  console.error('[Cockpit]', error);
+});
 
 const renderer = new PixelRenderer(glCanvas);
 const sfx = new SoundEngine();
@@ -599,6 +605,11 @@ let viewCssH = 720;
 let viewDpr = 1;
 let uiScale = 0.65;
 let rawViewScale = 1.0;
+let cockpitWidth = 1280;
+let cockpitHeight = 96;
+let desktopCoreWidth = 672;
+let touchCoreWidth = 460;
+const COCKPIT_ASPECT = 304 / 2200;
 let safeInsetLeft = 0;
 let safeInsetRight = 0;
 let _stateRef = null;
@@ -680,6 +691,15 @@ function resizeViewports() {
   hudCanvas.height = Math.round(viewCssH * viewDpr);
   hudCanvas.style.width = `${viewCssW}px`;
   hudCanvas.style.height = `${viewCssH}px`;
+  desktopCoreWidth = .70 * Math.min(viewCssW, 960 * rawViewScale, viewCssH * 1.4);
+  touchCoreWidth = Math.min(vw * .60, vh * 1.25, 530);
+  cockpitWidth = vw;
+  cockpitHeight = Math.ceil(Math.max(desktopCoreWidth, touchCoreWidth) * COCKPIT_ASPECT);
+  cockpitCanvas.width = Math.round(cockpitWidth * viewDpr);
+  cockpitCanvas.height = Math.round(cockpitHeight * viewDpr);
+  cockpitCanvas.style.width = `${cockpitWidth}px`;
+  cockpitCanvas.style.height = `${cockpitHeight}px`;
+  document.documentElement.style.setProperty('--touch-hud-height', `${Math.ceil(touchCoreWidth * COCKPIT_ASPECT)}px`);
   scheduleFitOverlays();
 }
 
@@ -1054,7 +1074,7 @@ const titleLogoReady = new Promise((resolve) => {
   img.addEventListener('error', done, { once: true });
 });
 
-Promise.allSettled([loadScultaCadUnits(), loadHeroGlbUnits(), titleLogoReady]).then(() => {
+Promise.allSettled([loadScultaCadUnits(), loadHeroGlbUnits(), titleLogoReady, pixelHudReady]).then(() => {
   finishBootLoader();
 });
 
@@ -8548,7 +8568,7 @@ function drawV5WeaponConsole(ctx, xCenter, yBottom, slots) {
 }
 
 function drawCockpitContacts(ctx,cx,radCy,rxR,ryR) {
-  const s = v => v * 1.45;
+  const s = v => v * 3;
   // Live Radar Blips (Warships, Intruder Ship, Pickups, Enemy MS/Tanks/Bosses)
   const range = isSpaceMap() ? 680 : 540;
   if (isSpaceMap() && spaceFleet.length > 0) {
@@ -8593,8 +8613,38 @@ function drawCockpitContacts(ctx,cx,radCy,rxR,ryR) {
   }
 }
 
+const cockpitReferenceArt = ['beam_rifle', 'beam_saber', 'bazooka', 'vulcan'];
+function drawBattleCockpit(coreWidth, slots, waveInfo) {
+  if (!pixelHud) return;
+  drawPixelHud(cockpitCtx, pixelHud, {
+    width: cockpitWidth,
+    bottom: cockpitHeight,
+    coreWidth,
+    ap: mech.ap,
+    maxAp: mech.maxAp,
+    boost: clamp(mech.boost / mech.maxBoost, 0, 1),
+    overheated: mech.overheated,
+    time: state.time,
+    contacts: drawCockpitContacts,
+    waveInfo,
+    slots: slots?.map((slot,i) => ({
+      key: slot.id,
+      value: slot.valMain,
+      progress: slot.ratio,
+      warn: slot.warn,
+      active: slot.active,
+      auto: slot.autoLit,
+      disabled: slot.dim,
+      unavailable: slot.art !== cockpitReferenceArt[i],
+      icon: slot.art === cockpitReferenceArt[i] ? null : HUD_WEAPON_IMGS[slot.art],
+    })),
+  });
+}
+
 function drawHud(frame) {
   const ctx = hudCtx;
+  cockpitCtx.setTransform(cockpitCanvas.width/cockpitWidth, 0, 0, cockpitCanvas.height/cockpitHeight, 0, 0);
+  cockpitCtx.clearRect(0, 0, cockpitWidth, cockpitHeight);
   ctx.save();
   ctx.setTransform(viewDpr, 0, 0, viewDpr, 0, 0);
   ctx.clearRect(0, 0, viewCssW, viewCssH);
@@ -9074,9 +9124,6 @@ function drawHud(frame) {
   const cockpitScale = rawViewScale;
   const cw = viewCssW / cockpitScale;
   const ch = viewCssH / cockpitScale;
-  const apRatio = clamp(mech.ap / mech.maxAp, 0, 1);
-  const boostRatio = clamp(mech.boost / mech.maxBoost, 0, 1);
-  const locUnitName = getLocalizedUnitName(unit.id);
   const wl = getLocalizedWeaponLabel(unit);
 
   const HUD_ALPHA = 0.85;
@@ -9281,29 +9328,14 @@ function drawHud(frame) {
     ctx.restore();
   }
 
-  // Mobile Touch Mode: Unified Cockpit Dashboard (A-layout) with Wave & Kills in the bottom bay, zero overlap with thumbs!
+  // Touch buttons sit above the compact cockpit. Keep wave info in the bottom row.
   if (touchHudMode) {
-    const canvasRect = hudCanvas.getBoundingClientRect();
-    const padEl = document.getElementById('touch-action-pad');
-    const pRect = padEl ? padEl.getBoundingClientRect() : null;
-    const leftClearCss = Math.max(safeInsetLeft + 112, viewCssW * 0.16);
-    const rightClearCss = (pRect && pRect.width > 0) ? Math.max(leftClearCss + 180, pRect.left - canvasRect.left - 8) : (viewCssW * 0.72);
-    const availW = Math.max(240, (rightClearCss - leftClearCss) / cockpitScale);
-    const mobW = Math.min(availW, cw * 0.58, 860) * 0.70;
-    const rightLimit = rightClearCss / cockpitScale;
-    const mobCx = Math.min(cw * 0.5, rightLimit - mobW * 0.5);
-    drawCockpit(ctx, cw, ch, mech.ap, apRatio, boostRatio, mech.overheated, state.time,
-      null, HUD_WEAPON_IMGS, drawCockpitContacts, {
-        width: mobW,
-        centerX: mobCx,
-        alpha: HUD_ALPHA,
-        waveInfo: {
-          waveText: `WAVE ${state.wave}`,
-          tierText: `${unit.tier} ${getDifficultyMult(state.wave).toFixed(1)}×`,
-          killsText: t('hud.kills', { cur: state.waveKills, max: state.waveQuota }),
-          totalText: t('hud.total', { total: state.totalKills }),
-        },
-      });
+    drawBattleCockpit(touchCoreWidth, null, [
+      `WAVE ${state.wave}`,
+      `${unit.tier} ${getDifficultyMult(state.wave).toFixed(1)}×`,
+      t('hud.kills', {cur:state.waveKills, max:state.waveQuota}),
+      t('hud.total', {total:state.totalKills}),
+    ]);
     ctx.restore();
     updateTouchButtonsUi();
     ctx.restore();
@@ -9438,8 +9470,7 @@ function drawHud(frame) {
     autoLit: burstActive,
   };
 
-  drawCockpit(ctx, cw, ch, mech.ap, apRatio, boostRatio, mech.overheated, state.time,
-    [slot1, slot2, slot3, slot4], HUD_WEAPON_IMGS, drawCockpitContacts, { alpha: HUD_ALPHA });
+  drawBattleCockpit(desktopCoreWidth, [slot1, slot2, slot3, slot4]);
 
   ctx.restore();
   updateTouchButtonsUi();

@@ -55,6 +55,13 @@
       position: absolute;
       pointer-events: none;
     }
+    #cockpit-canvas {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      pointer-events: none;
+      opacity: 0.85;
+    }
 
     /* Authentic Stepped Retro-Military Pixel-Art Panels */
     .pixel-panel {
@@ -1373,7 +1380,7 @@
       left: 0;
       top: 0;
       width: 52vw;
-      height: 100vh;
+      bottom: calc(var(--touch-hud-height, 0px) + max(10px, env(safe-area-inset-bottom)));
       pointer-events: auto;
       touch-action: none;
     }
@@ -1450,7 +1457,7 @@
       --pad-edge: max(9px, calc(env(safe-area-inset-right) * 0.5));
       position: fixed;
       right: var(--pad-edge);
-      bottom: max(var(--pad-edge), env(safe-area-inset-bottom));
+      bottom: calc(var(--touch-hud-height, 0px) + max(var(--pad-edge), env(safe-area-inset-bottom)));
       display: flex;
       flex-direction: column;
       align-items: flex-end;
@@ -2573,6 +2580,7 @@
   <div id="stage">
     <canvas id="gl-canvas"></canvas>
     <canvas id="hud-canvas"></canvas>
+    <canvas id="cockpit-canvas" aria-hidden="true"></canvas>
   </div>
 
   <!-- MOBILE / TABLET TOUCH CONTROLS OVERLAY (Translucent Floating Left Joystick + Fixed Right 3+2 Icon Pad) -->
@@ -2743,7 +2751,7 @@
         <button id="btn-open-hangar" class="title-menu-item" data-i18n="menu.hangar">機體展示庫</button>
       </div>
     </div>
-    <div id="title-version-stamp">V1.8.8 · 2026-12-22</div>
+    <div id="title-version-stamp">V1.8.9 · 2026-12-22</div>
   </div>
 
   <!-- 2.0 MAP / THEATER SELECT OVERLAY (Clean Map Names Only) -->
@@ -3012,6 +3020,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=1.8.8"></script>
+  <script type="module" src="./src/game.js?v=1.8.9"></script>
 </body>
 </html>
