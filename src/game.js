@@ -1488,6 +1488,8 @@ function isTouchUiEnabled() {
   return state.isTouchDevice && !state.gamepadActive;
 }
 
+let _resetJoyTracking = null;
+
 function clearTouchInputs() {
   state.touchMoveX = 0;
   state.touchMoveY = 0;
@@ -1496,6 +1498,7 @@ function clearTouchInputs() {
   state.touchFire3 = false;
   state.touchSubHeld = false;
   state.touchJumpHeld = false;
+  if (_resetJoyTracking) _resetJoyTracking();
   if (touchJoyBase) touchJoyBase.classList.remove('visible');
   if (touchJoyKnob) touchJoyKnob.style.transform = 'translate(0px, 0px)';
   [tbtnW1, tbtnW2, tbtnW3, tbtnSub, tbtnJump, tbtnDash].forEach((b) => b && b.classList.remove('pressed'));
@@ -3963,61 +3966,130 @@ if (touchBtnPause) {
   });
 }
 
-// Left Floating Transparent Joystick (spawns wherever thumb touches on left half)
+// Left Floating Transparent Joystick (spawns wherever thumb touches on left half — rock-solid iOS/Android multi-touch!)
+let joyTouchId = null;
 let joyPointerId = null;
 let joyOriginX = 0;
 let joyOriginY = 0;
 const JOY_MAX_R = 46;
+const JOY_FOLLOW_R = JOY_MAX_R * 1.35;
 
 if (touchJoyZone && touchJoyBase && touchJoyKnob) {
-  touchJoyZone.addEventListener('pointerdown', (e) => {
-    if (joyPointerId !== null) return;
-    if (state.mode !== 'playing' || state.paused || state.gameOver) return;
-    e.preventDefault();
-    sfx.unlock();
-    joyPointerId = e.pointerId;
-    joyOriginX = e.clientX;
-    joyOriginY = e.clientY;
-    touchJoyZone.setPointerCapture(e.pointerId);
+  const startJoy = (cx, cy) => {
+    joyOriginX = cx;
+    joyOriginY = cy;
     touchJoyBase.style.left = `${joyOriginX}px`;
     touchJoyBase.style.top = `${joyOriginY}px`;
     touchJoyKnob.style.transform = 'translate(0px, 0px)';
     touchJoyBase.classList.add('visible');
     state.touchMoveX = 0;
     state.touchMoveY = 0;
-  });
+  };
 
-  touchJoyZone.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== joyPointerId) return;
-    e.preventDefault();
-    let dx = e.clientX - joyOriginX;
-    let dy = e.clientY - joyOriginY;
-    const dist = Math.hypot(dx, dy);
+  const moveJoy = (cx, cy) => {
+    let dx = cx - joyOriginX;
+    let dy = cy - joyOriginY;
+    let dist = Math.hypot(dx, dy);
+    // Soft dynamic follow if thumb pulls far beyond outer ring so reverse-direction steering stays instant
+    if (dist > JOY_FOLLOW_R) {
+      const pull = dist - JOY_FOLLOW_R;
+      const vw = window.innerWidth || 844;
+      const vh = window.innerHeight || 390;
+      joyOriginX = clamp(joyOriginX + (dx / dist) * pull, 34, vw * 0.48);
+      joyOriginY = clamp(joyOriginY + (dy / dist) * pull, 40, vh - 34);
+      touchJoyBase.style.left = `${joyOriginX.toFixed(1)}px`;
+      touchJoyBase.style.top = `${joyOriginY.toFixed(1)}px`;
+      dx = cx - joyOriginX;
+      dy = cy - joyOriginY;
+      dist = Math.hypot(dx, dy);
+    }
     if (dist > JOY_MAX_R) {
       dx = (dx / dist) * JOY_MAX_R;
       dy = (dy / dist) * JOY_MAX_R;
     }
     touchJoyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
     const norm = Math.min(1, dist / JOY_MAX_R);
-    if (norm < 0.14) {
+    if (norm < 0.12) {
       state.touchMoveX = 0;
       state.touchMoveY = 0;
     } else {
       state.touchMoveX = dx / JOY_MAX_R;
       state.touchMoveY = dy / JOY_MAX_R;
     }
-  });
+  };
 
-  const endJoy = (e) => {
-    if (e.pointerId !== joyPointerId) return;
+  const resetJoy = () => {
+    joyTouchId = null;
     joyPointerId = null;
     state.touchMoveX = 0;
     state.touchMoveY = 0;
     touchJoyBase.classList.remove('visible');
     touchJoyKnob.style.transform = 'translate(0px, 0px)';
   };
-  touchJoyZone.addEventListener('pointerup', endJoy);
-  touchJoyZone.addEventListener('pointercancel', endJoy);
+  _resetJoyTracking = resetJoy;
+
+  // Primary: Native Touch Events tracked on window so multi-touch & iOS Safari edge slides NEVER drop!
+  touchJoyZone.addEventListener('touchstart', (e) => {
+    if (state.mode !== 'playing' || state.paused || state.gameOver) return;
+    e.preventDefault();
+    sfx.unlock();
+    if (joyTouchId !== null) return;
+    const t0 = e.changedTouches[0];
+    if (!t0) return;
+    joyTouchId = t0.identifier;
+    joyPointerId = null;
+    startJoy(t0.clientX, t0.clientY);
+  }, { passive: false });
+
+  window.addEventListener('touchmove', (e) => {
+    if (joyTouchId === null) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const ti = e.changedTouches[i];
+      if (ti.identifier === joyTouchId) {
+        if (e.cancelable) e.preventDefault();
+        moveJoy(ti.clientX, ti.clientY);
+        break;
+      }
+    }
+  }, { passive: false });
+
+  const endTouchJoy = (e) => {
+    if (joyTouchId === null) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === joyTouchId) {
+        resetJoy();
+        break;
+      }
+    }
+  };
+  window.addEventListener('touchend', endTouchJoy, { passive: true });
+  window.addEventListener('touchcancel', endTouchJoy, { passive: true });
+
+  // Secondary: Mouse/Pen Pointer fallback (desktop touch-mode testing)
+  touchJoyZone.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') return; // handled cleanly by native touch events above!
+    if (joyPointerId !== null) return;
+    if (state.mode !== 'playing' || state.paused || state.gameOver) return;
+    e.preventDefault();
+    sfx.unlock();
+    joyPointerId = e.pointerId;
+    try { touchJoyZone.setPointerCapture(e.pointerId); } catch {}
+    startJoy(e.clientX, e.clientY);
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' || e.pointerId !== joyPointerId) return;
+    e.preventDefault();
+    moveJoy(e.clientX, e.clientY);
+  });
+
+  const endPointerJoy = (e) => {
+    if (e.pointerType === 'touch' || e.pointerId !== joyPointerId) return;
+    resetJoy();
+  };
+  window.addEventListener('pointerup', endPointerJoy);
+  window.addEventListener('pointercancel', endPointerJoy);
+  touchJoyZone.addEventListener('lostpointercapture', endPointerJoy);
 }
 
 // Right Fixed 5-Button Action Pad (Upper 3: WPN 1/2/3, Lower 2: SUB / JUMP)
@@ -9129,7 +9201,7 @@ function drawHud(frame) {
   const ch = viewCssH / cockpitScale;
   const wl = getLocalizedWeaponLabel(unit);
 
-  const HUD_ALPHA = 0.85;
+  const HUD_ALPHA = 0.95;
   ctx.save();
   ctx.scale(cockpitScale, cockpitScale);
   ctx.globalAlpha = HUD_ALPHA;
