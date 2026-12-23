@@ -26,8 +26,15 @@ import {
   generateRuinedCityMap, buildGrassFieldData, buildRuinedStructures,
 } from './assets_city.js';
 import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './portraits.js?v=1.8';
-import { loadScultaGlb } from './glb_loader.js';
-import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.5.2';
+import { createModelLoader } from './model_loader.js';
+import {
+  swapRemoveAt, createPool,
+  createParticleSlot, resetParticle,
+  createRippleSlot, resetRipple,
+  createWindWaveSlot, resetWindWave,
+  createFlashLightSlot, resetFlashLight,
+  createScorchSlot, resetScorch,
+} from './pool.js';
 import { SoundEngine } from './audio.js?v=1.6';
 import { t, getLang, setLang } from './i18n.js?v=1.8.4';
 import {
@@ -228,7 +235,7 @@ for (const wk of HUD_WEAPON_KEYS) {
 let pixelHud = null;
 const pixelHudReady = loadPixelHud().then(kit => { pixelHud = kit; }).catch(error => {
   console.error('[Cockpit]', error);
-});
+}).finally(() => tickBootAsset('HUD'));
 
 const renderer = new PixelRenderer(glCanvas);
 const sfx = new SoundEngine();
@@ -579,7 +586,7 @@ const bootPctEl = document.getElementById('boot-pct');
 const bootStatusEl = document.getElementById('boot-status');
 let _bootDone = false;
 let _bootCompletedItems = 0;
-const _bootTotalItems = 31; // 6 Sculta CAD + 7 Space Models + 11 Hero Rigs + 6 Heavy Gear + 1 Title Logo
+const _bootTotalItems = 2; // Title Logo + Pixel HUD (GLBs load lazily on demand!)
 
 function setBootProgress(pct, label) {
   if (_bootDone) return;
@@ -628,150 +635,32 @@ const spaceModels = {
   ship_chibe: null,
 };
 
-function uploadGroupedGlb(parsed, dynamicGroups = null) {
-  const parts = {};
-  const list = [];
-  const dynSet = dynamicGroups ? new Set(dynamicGroups) : null;
-  const staticChunks = [];
-  let staticFloats = 0, staticVerts = 0, staticTris = 0;
-  for (const [k, part] of Object.entries(parsed)) {
-    if (!part || !part.triCount || !part.data) continue;
-    if (dynSet && !dynSet.has(k)) {
-      staticChunks.push(part.data);
-      staticFloats += part.data.length;
-      staticVerts += part.vertexCount || Math.round(part.data.length / 11);
-      staticTris += part.triCount;
-    } else {
-      const mesh = renderer.uploadTriMesh(part, 1.0);
-      parts[k] = mesh;
-      list.push({ group: k, mesh });
-    }
-  }
-  if (staticFloats > 0) {
-    const merged = new Float32Array(staticFloats);
-    let off = 0;
-    for (let i = 0; i < staticChunks.length; i++) {
-      merged.set(staticChunks[i], off);
-      off += staticChunks[i].length;
-    }
-    const hullMesh = renderer.uploadTriMesh({ data: merged, vertexCount: staticVerts, triCount: staticTris }, 1.0);
-    parts.hull = hullMesh;
-    list.unshift({ group: 'hull', mesh: hullMesh });
-  }
-  return { parts, list };
-}
-
-// Upgrade all 6 Mobile Suits, Armored Tanks & 7 UC Space Pods/Warships with smooth Sculta CAD .glb meshes!
-async function loadScultaCadUnits() {
-  const applyRig = (targetRig, parsed, partNames) => {
-    let tris = 0;
-    for (const k of partNames) {
-      if (parsed[k]) {
-        targetRig[k] = renderer.uploadTriMesh(parsed[k], 1.0);
-        tris += parsed[k].triCount;
-      }
-    }
-    targetRig.isScultaCad = true;
-    targetRig.totalTris = tris;
-  };
-  const trackedGlb = (url, scale, tag) => loadScultaGlb(url, scale).finally(() => tickBootAsset(tag));
-  try {
-    const [zakuP, gmP, goufP, gundamP, magP, t61P, ballP, oggoP, wbP, salP, maglP, musP, chiP] = await Promise.all([
-      trackedGlb('./assets/models/zaku.glb', zakuRig.scale, 'MS-06J'),
-      trackedGlb('./assets/models/gm.glb', gmRig.scale, 'RGM-79[G]'),
-      trackedGlb('./assets/models/gouf.glb', goufRig.scale, 'MS-07B-3'),
-      trackedGlb('./assets/models/gundam.glb', gundamRig.scale, 'RX-79[G]'),
-      trackedGlb('./assets/models/magella.glb', magellaMeshes.scale, 'MAGELLA'),
-      trackedGlb('./assets/models/type61.glb', tankMeshes.scale, 'TYPE-61'),
-      trackedGlb('./assets/models/ball.glb', 1.0, 'RB-79 BALL'),
-      trackedGlb('./assets/models/oggo.glb', 1.0, 'MP-02A OGGO'),
-      trackedGlb('./assets/models/ship_whitebase.glb', 1.0, 'WHITE BASE'),
-      trackedGlb('./assets/models/ship_salamis.glb', 1.0, 'SALAMIS'),
-      trackedGlb('./assets/models/ship_magellan.glb', 1.0, 'MAGELLAN'),
-      trackedGlb('./assets/models/ship_musai.glb', 1.0, 'MUSAI'),
-      trackedGlb('./assets/models/ship_chibe.glb', 1.0, 'CHIBE'),
-    ]);
-    const playableKeys = [
-      'pelvis', 'legR', 'legL', 'torso', 'backpack',
-      'armR_rifle', 'armL_rifle', 'armR_melee', 'armL_melee',
-      'armR_heavyA', 'armL_heavyA', 'armR_heavyB', 'armL_heavyB',
-      'stowedMelee', 'stowedRifle',
-    ];
-    applyRig(zakuRig, zakuP, playableKeys);
-    applyRig(gmRig, gmP, playableKeys);
-    applyRig(goufRig, goufP, ['pelvis', 'legR', 'legL', 'torso', 'backpack', 'armR_sword', 'armL_gatling']);
-    applyRig(gundamRig, gundamP, ['pelvis', 'legR', 'legL', 'upper']);
-    applyRig(magellaMeshes, magP, ['hull', 'turret']);
-    applyRig(tankMeshes, t61P, ['hull', 'hullSkirt', 'turret']);
-    // Merge all static warship/pod sub-parts into 1 VBO per ship (preserves 100% of baked PartID 1px ink lines, cuts draw calls by ~75%!)
-    spaceModels.ball = uploadGroupedGlb(ballP, ['turret']);
-    spaceModels.oggo = uploadGroupedGlb(oggoP, ['turret']);
-    spaceModels.ship_whitebase = uploadGroupedGlb(wbP, ['hatch_main_l', 'hatch_main_r', 'cannon_main', 'shield_l_u', 'shield_l_d', 'shield_r_u', 'shield_r_d', 'mega_l', 'mega_r']);
-    spaceModels.ship_salamis = uploadGroupedGlb(salP, []);
-    spaceModels.ship_magellan = uploadGroupedGlb(maglP, []);
-    spaceModels.ship_musai = uploadGroupedGlb(musP, []);
-    spaceModels.ship_chibe = uploadGroupedGlb(chiP, []);
-  } catch (err) {
-    console.error('Sculta GLB load failed, using voxel fallback:', err);
-  }
-}
 // High-Detail Hero GLB Mobile Suits (GPU-Skinned & Auto-Articulated Multi-Limb) + Rigged Showcase Units
+// Loaded lazily on demand via modelLoader (zero upfront GLB downloads blocking the title screen!)
 const heroModels = {
-  heavy:buildHeavyGear(renderer),
+  heavy: buildHeavyGear(renderer),
   zaku: null,
   gouf: null,
   gm: null,
-
   gundam: null,
   ref_gm79: null,
   ref_rx78: null,
   refRx78Saber: null,
 };
 
-async function loadHeroGlbUnits() {
-  const gl = renderer.gl;
-  const tasks = [
-    ...Object.entries({char:[null,.72],zaku:['zakuOlive',.72],gouf:['goufSteel',0],dom:[null,.55],kampfer:[null,.55],gm:['gmDesert',.92],gundam:['gundamClean',0],guncannon:[null,.55]})
-      .map(([id,[gradeMode,detailLevel]])=>[id,()=>loadCombatRig(gl,'./assets/models/hero_'+id+'.glb',{bindId:id,gradeMode,detailLevel})]),
-    ['ref_gm79', () => loadSkinnedGlb(gl,'./assets/models/ref_gm79.glb',{bindId:'ref_gm79',detailLevel:.75})],
-    ['ref_rx78', () => loadCombatRig(gl,'./assets/models/ref_rx78_rifle.glb',{bindId:'ref_rx78',gradeMode:'rxArmor',detailLevel:.75})],
-    ['refRx78Saber', () => loadSkinnedGlb(gl, './assets/models/ref_rx78_saber.glb', { bindId: 'saber', targetHeight: 43.5, detailLevel: 0.75 })],
-  ];
-  const trackedGear = (url, tag) => loadScultaGlb(url, 1.0).finally(() => tickBootAsset(tag));
-  const blenderTask = (async () => {
-    try {
-      const [canP, efsfBazP, podsP, zBazP, zAsrP, charPodP] = await Promise.all([
-        trackedGear('./assets/models/cannon_180mm.glb', '180MM'),
-        trackedGear('./assets/models/efsf_bazooka.glb', 'EFSF-BAZ'),
-        trackedGear('./assets/models/zaku_leg_pods.glb', 'LEG-PODS'),
-        trackedGear('./assets/models/zaku_bazooka.glb', 'ZAKU-BAZ'),
-        trackedGear('./assets/models/zaku_asr.glb', 'ASR-78'),
-        trackedGear('./assets/models/char_shield_pod.glb', 'SHIELD-POD'),
-      ]);
-      if (canP.cannon) heroModels.heavy.cannon = renderer.uploadTriMesh(canP.cannon, 1.0);
-      if (efsfBazP.bazooka) heroModels.heavy.efsfBazooka = renderer.uploadTriMesh(efsfBazP.bazooka, 1.0);
-      if (podsP.podL) heroModels.heavy.zakuPodL = renderer.uploadTriMesh(podsP.podL, 1.0);
-      if (podsP.podR) heroModels.heavy.zakuPodR = renderer.uploadTriMesh(podsP.podR, 1.0);
-      if (zBazP.bazooka) heroModels.heavy.bazooka = renderer.uploadTriMesh(zBazP.bazooka, 1.0);
-      if (zAsrP.asr) heroModels.heavy.asr = renderer.uploadTriMesh(zAsrP.asr, 1.0);
-      if (charPodP.pod) heroModels.heavy.charShieldPod = renderer.uploadTriMesh(charPodP.pod, 1.0);
-    } catch (err) {
-      console.error('Blender heavy/pod GLB load failed:', err);
-    }
-  })();
-  await Promise.allSettled([
-    blenderTask,
-    ...tasks.map(async ([key, fn]) => {
-      try {
-        heroModels[key] = await fn();
-      } catch (err) {
-        console.error(`Hero GLB load failed (${key}):`, err);
-      } finally {
-        tickBootAsset(key.toUpperCase());
-      }
-    }),
-  ]);
-}
+const modelLoader = createModelLoader({
+  renderer,
+  heroModels,
+  spaceModels,
+  rigs: {
+    zaku: zakuRig,
+    gm: gmRig,
+    gouf: goufRig,
+    gundam: gundamRig,
+    magella: magellaMeshes,
+    type61: tankMeshes,
+  },
+});
 
 const titleLogoReady = new Promise((resolve) => {
   const img = document.querySelector('.title-logo-img');
@@ -781,7 +670,7 @@ const titleLogoReady = new Promise((resolve) => {
   img.addEventListener('error', done, { once: true });
 });
 
-Promise.allSettled([loadScultaCadUnits(), loadHeroGlbUnits(), titleLogoReady, pixelHudReady]).then(() => {
+Promise.allSettled([titleLogoReady, pixelHudReady]).then(() => {
   finishBootLoader();
 });
 
@@ -1221,6 +1110,7 @@ function showMapSelect() {
 
 function showFactionSelect() {
   sfx.stopBgm();
+  modelLoader.ensureTheaterAssets(state.mapId);
   state.mode = 'faction';
   state.paused = true;
   setHudVisible(false);
@@ -1425,6 +1315,7 @@ function selectHangarUnit(idx) {
   hangarBeamSfxPlayed = false;
   hangarMuzzlePos.valid = false;
   const item = HANGAR_CATALOG[idx];
+  modelLoader.ensureHangarUnit(item.id);
   const weapons = HANGAR_WEAPONS[item.id];
   state.hangarWeapon = weapons ? weapons[0].key : 'rifle';
   state.hangarAction = 'idle';
@@ -1487,6 +1378,7 @@ function startGameWithFaction(factionId, unitId = null) {
   state.faction = unit.faction;
   state.unitId = unit.id;
   state.mode = 'playing';
+  modelLoader.ensureBattleAssets({ unitId: unit.id, faction: state.faction, isSpace: isSpaceMap() });
   state.targetZoom = getPreferredBattleZoom();
   state.zoom = state.targetZoom;
   try { screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch {}
@@ -1912,6 +1804,7 @@ function spawnFactionBoss(wave) {
       else { sx = WORLD_W - 280; sy = 340; }
     }
     const boss = createBossUnit(spawnList[i], wave, sx, sy, bScale, state.megaBossEncounters, enc);
+    modelLoader.ensureHero(spawnList[i].replace(/^boss_/, ''));
     destructibles.push(boss);
     state.activeBosses.push(boss);
     spawned.push(boss);
@@ -2055,12 +1948,18 @@ function resetRun() {
 
   projectiles = [];
   activeWhips = [];
-  particles = [];
+  particlePool.clearArray(particles);
+  ripplePool.clearArray(ripples);
+  windWavePool.clearArray(windWaves);
+  flashLightPool.clearArray(flashLights);
+  scorchPool.clearArray(scorches);
+  particleOverwriteCursor = 0;
+  rippleOverwriteCursor = 0;
+  windWaveOverwriteCursor = 0;
+  flashLightOverwriteCursor = 0;
+  scorchOverwriteCursor = 0;
   pickups = [];
-  scorches = [];
   delayedBlasts = [];
-  flashLights = [];
-  windWaves = [];
 
   const msType = state.faction === 'zeon' ? (isSpaceMap() ? 'ref_gm79' : 'gm') : 'zaku';
   const tankType = getActiveMap().enemySupport[state.faction] || (state.faction === 'zeon' ? 'type61' : 'magella');
@@ -2069,6 +1968,7 @@ function resetRun() {
   spaceFleet = [];
   whiteBaseEvent = null;
   if (inSpace) {
+    modelLoader.ensureTheaterAssets('abaoaqu');
     const playerSide = state.faction;
     const enemySide = playerSide === 'efsf' ? 'zeon' : 'efsf';
     const mkShip = (side, shipClass, homeX, homeY, yaw, phase) => {
@@ -2296,6 +2196,7 @@ function spawnWhiteBaseBossEvent(wave) {
     megaAimYawR: isZeonPlayer ? 0 : Math.PI,
     retreating: false,
   };
+  modelLoader.ensureSpace(wb.shipId);
   whiteBaseEvent = wb;
   destructibles.push(wb);
   state.waveBannerTimer = 3.8;
@@ -2529,15 +2430,28 @@ function chooseUpgrade(index) {
 }
 
 // ======================== VFX & METAL SLUG EXPLOSIONS ========================
+const particlePool = createPool(createParticleSlot, 1600);
+const ripplePool = createPool(createRippleSlot, 32);
+const windWavePool = createPool(createWindWaveSlot, 40);
+const flashLightPool = createPool(createFlashLightSlot, 64);
+const scorchPool = createPool(createScorchSlot, 48);
 let particleOverwriteCursor = 0;
-function addParticle(p) {
+let rippleOverwriteCursor = 0;
+let windWaveOverwriteCursor = 0;
+let flashLightOverwriteCursor = 0;
+let scorchOverwriteCursor = 0;
+
+function addParticle(spec) {
   const cap = getActiveMaxParticles();
   if (particles.length >= cap) {
-    particles[particleOverwriteCursor % cap] = p;
+    const idx = particleOverwriteCursor % cap;
+    resetParticle(particles[idx], spec);
     particleOverwriteCursor = (particleOverwriteCursor + 1) % cap;
     return;
   }
-  particles.push(p);
+  const obj = particlePool.acquire();
+  resetParticle(obj, spec);
+  particles.push(obj);
 }
 function beamSparks(p) {
   const rifle=!!p.beam.range;
@@ -2560,21 +2474,49 @@ function beamSparks(p) {
     sprite:16,rot:angle,age:0,life:.105,r:1,g:.7,b:.94,alpha:1,emissive:true});
 }
 function addRipple(x, y, maxRadius = 38) {
-  if (ripples.length >= 24) ripples.shift();
-  ripples.push({ x, y, age: 0, maxRadius, speed: 1.45 });
+  if (ripples.length >= 24) {
+    const idx = rippleOverwriteCursor % 24;
+    resetRipple(ripples[idx], x, y, maxRadius, 1.45);
+    rippleOverwriteCursor = (rippleOverwriteCursor + 1) % 24;
+    return;
+  }
+  const obj = ripplePool.acquire();
+  resetRipple(obj, x, y, maxRadius, 1.45);
+  ripples.push(obj);
 }
 function addWindShockwave(x, y, maxRadius = 100, strength = 1.65, speed = 260) {
-  if (windWaves.length >= 32) windWaves.shift();
-  windWaves.push({ x, y, radius: maxRadius, ringRadius: 4, strength, speed, maxLife: maxRadius / Math.max(1, speed), age: 0 });
+  if (windWaves.length >= 32) {
+    const idx = windWaveOverwriteCursor % 32;
+    resetWindWave(windWaves[idx], x, y, maxRadius, strength, speed);
+    windWaveOverwriteCursor = (windWaveOverwriteCursor + 1) % 32;
+    return;
+  }
+  const obj = windWavePool.acquire();
+  resetWindWave(obj, x, y, maxRadius, strength, speed);
+  windWaves.push(obj);
 }
 function addFlashLight(x, y, z, r, g, b, radius, intensity, life) {
-  if (flashLights.length >= 48) flashLights.shift();
-  flashLights.push({ x, y, z, r, g, b, radius, intensity, maxLife: life, life });
+  if (flashLights.length >= 48) {
+    const idx = flashLightOverwriteCursor % 48;
+    resetFlashLight(flashLights[idx], x, y, z, r, g, b, radius, intensity, life);
+    flashLightOverwriteCursor = (flashLightOverwriteCursor + 1) % 48;
+    return;
+  }
+  const obj = flashLightPool.acquire();
+  resetFlashLight(obj, x, y, z, r, g, b, radius, intensity, life);
+  flashLights.push(obj);
 }
 function addScorch(x, y, radius, strength = 0.85) {
   if (cityMap.isWater(x, y)) return;
-  if (scorches.length >= 36) scorches.shift();
-  scorches.push({ x, y, radius, strength });
+  if (scorches.length >= 36) {
+    const idx = scorchOverwriteCursor % 36;
+    resetScorch(scorches[idx], x, y, radius, strength);
+    scorchOverwriteCursor = (scorchOverwriteCursor + 1) % 36;
+    return;
+  }
+  const obj = scorchPool.acquire();
+  resetScorch(obj, x, y, radius, strength);
+  scorches.push(obj);
 }
 
 function triggerMsFootstep(ent, isPlayer, sideSign, heavyLanding = false) {
@@ -2834,7 +2776,7 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
         state.upgradeTimer = t.isMegaBoss ? 2.2 : 1.35;
         // Clear remaining enemy projectiles during wave-clear slow-mo so the player never takes a cheap hit!
         for (let pi = projectiles.length - 1; pi >= 0; pi--) {
-          if (projectiles[pi].enemy) projectiles.splice(pi, 1);
+          if (projectiles[pi].enemy) swapRemoveAt(projectiles, pi);
         }
         state.waveBannerTimer = 1.6;
         state.waveBannerText = t('banner.wave_clear', { wave: state.wave });
@@ -4495,7 +4437,7 @@ function executeMeleeStrikeHit() {
         x: ep.x, y: ep.y, z: ep.z, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 40, vz: 28,
         size: 11, growRate: 24, sprite: 20, age: 0, life: 0.14, r: 1.0, g: 0.92, b: 0.45, alpha: 0.95, emissive: true,
       });
-      projectiles.splice(pi, 1);
+      swapRemoveAt(projectiles, pi);
     }
   }
 
@@ -4748,7 +4690,7 @@ function update(dt) {
       const s = hangarShots[i];
       s.age += dt;
       s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
-      if (s.age >= s.life) hangarShots.splice(i, 1);
+      if (s.age >= s.life) swapRemoveAt(hangarShots, i);
     }
     // Frame the 3D MS or Giant Warship dead-center inside the narrower LEFT ~37.5% blueprint viewport at ANY zoom/aspect!
     const compact = window.innerWidth <= 920 || window.innerHeight <= 540;
@@ -4815,14 +4757,14 @@ function update(dt) {
   }
   for (let i = state.missileMarkers.length - 1; i >= 0; i--) {
     state.missileMarkers[i].life -= dt;
-    if (state.missileMarkers[i].life <= 0) state.missileMarkers.splice(i, 1);
+    if (state.missileMarkers[i].life <= 0) swapRemoveAt(state.missileMarkers, i);
   }
-  if (delayedBlasts.length > 96) delayedBlasts.splice(0, delayedBlasts.length - 96);
+  while (delayedBlasts.length > 96) swapRemoveAt(delayedBlasts, 0);
   for (let i = delayedBlasts.length - 1; i >= 0; i--) {
     delayedBlasts[i].delay -= dt;
     if (delayedBlasts[i].delay <= 0) {
       const fn = delayedBlasts[i].fn;
-      delayedBlasts.splice(i, 1);
+      swapRemoveAt(delayedBlasts, i);
       fn();
     }
   }
@@ -5415,7 +5357,7 @@ function update(dt) {
     for (let i = spaceBeamSweeps.length - 1; i >= 0; i--) {
       const sw = spaceBeamSweeps[i];
       if (sw.age < sw.warnDur && sw.sourceShip && sw.sourceShip.hp <= 0) {
-        spaceBeamSweeps.splice(i, 1);
+        swapRemoveAt(spaceBeamSweeps, i);
         continue;
       }
       sw.age += dt;
@@ -5461,7 +5403,7 @@ function update(dt) {
           }
         }
       } else if (sw.age >= totalDur) {
-        spaceBeamSweeps.splice(i, 1);
+        swapRemoveAt(spaceBeamSweeps, i);
       }
     }
   }
@@ -5484,8 +5426,8 @@ function update(dt) {
       mech.overheated = false;
       sfx.playQuickBoost();
       addFlashLight(mech.x, mech.y, mech.z + 14, 0.35, 1.0, 0.6, 85, 2.4, 0.28);
-      pickups.splice(i, 1);
-    } else if (pk.age > 24) pickups.splice(i, 1);
+      swapRemoveAt(pickups, i);
+    } else if (pk.age > 24) swapRemoveAt(pickups, i);
   }
 
   // 140° Waist Limit
@@ -5617,7 +5559,7 @@ function update(dt) {
   for (let idx = destructibles.length - 1; idx >= 0; idx--) {
     const t = destructibles[idx];
     if (t.hp <= 0) {
-      destructibles.splice(idx, 1);
+      swapRemoveAt(destructibles, idx);
       continue;
     }
     t.hitFlash = Math.max(0, t.hitFlash - dt * 7);
@@ -6154,7 +6096,7 @@ function update(dt) {
     w.phaseTime += dt;
     const c = w.caster;
     if (!c || (w.friendly ? state.gameOver : c.hp <= 0) || (c.hitstunTimer || 0) > 0 || (c.paralysisTimer || 0) > 0) {
-      activeWhips.splice(i, 1);
+      swapRemoveAt(activeWhips, i);
       continue;
     }
     const [ox, oy, oz] = getHeatRodOrigin(c, w.friendly);
@@ -6235,17 +6177,17 @@ function update(dt) {
       w.tipZ = lerp(w.retractStartZ, oz, u);
       if (u >= 1) {
         c.whipTime = 0;
-        activeWhips.splice(i, 1);
+        swapRemoveAt(activeWhips, i);
       }
     }
   }
 
   // Projectiles Update
-  if (projectiles.length > 260) projectiles.splice(0, projectiles.length - 260);
+  while (projectiles.length > 260) swapRemoveAt(projectiles, 0);
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
     p.age += dt;
-    if (p.age >= p.life) { projectiles.splice(i, 1); continue; }
+    if (p.age >= p.life) { swapRemoveAt(projectiles, i); continue; }
 
     let reachedGoal = false;
     if (p.type === 'missile') {
@@ -6301,7 +6243,7 @@ function update(dt) {
       // Only the leading edge collides. The tail keeps moving after impact.
       if(p.stopped) continue;
       const speed=Math.hypot(p.vx,p.vy,p.vz);
-      if(!Number.isFinite(speed) || speed < 1e-3){ projectiles.splice(i,1); continue; }
+      if(!Number.isFinite(speed) || speed < 1e-3){ swapRemoveAt(projectiles, i); continue; }
       const range=p.beam?.range;
       const remaining=range ? range/speed-(p.age-dt) : Infinity;
       const travel=Math.max(0, Math.min(dt,remaining));
@@ -6341,7 +6283,7 @@ function update(dt) {
       if(reachedGoal||p.z<=0||hitBuilding(p.x,p.y,p.z)){
         if(p.vulcan) addFlashLight(p.x,p.y,p.z,1,.8,.3,16,.7,.045);
         else beamSparks(p);
-        if(!range) projectiles.splice(i,1);
+        if(!range) swapRemoveAt(projectiles, i);
         else {
           p.stopped=true;
           p.impact=true;
@@ -6379,7 +6321,7 @@ function update(dt) {
           break;
         }
       }
-      if (blocked) projectiles.splice(i, 1);
+      if (blocked) swapRemoveAt(projectiles, i);
       continue;
     }
 
@@ -6494,7 +6436,7 @@ function update(dt) {
         });
       }
     }
-    if (hit) projectiles.splice(i, 1);
+    if (hit) swapRemoveAt(projectiles, i);
   }
 
   // Particles, Ripples, Winds, Lights
@@ -6513,10 +6455,8 @@ function update(dt) {
           age: 0, life: (spMode ? 0.55 : 0.85) + Math.random() * 0.35, r: 0.95, g: 0.92, b: 0.9, alpha: spMode ? 0.68 : 0.9,
         });
       }
-      // O(1) swap-and-pop removal (renderer sorts particles back-to-front anyway!)
-      const last = particles.length - 1;
-      if (i !== last) particles[i] = particles[last];
-      particles.pop();
+      particlePool.release(p);
+      swapRemoveAt(particles, i);
       continue;
     }
     if (p.drag) { const f = Math.exp(-p.drag * dt); p.vx *= f; p.vy *= f; p.vz *= f; }
@@ -6531,12 +6471,20 @@ function update(dt) {
     if (p.alignVel) p.rot = Math.atan2(-(p.vy || 0) * 0.6293 + (p.vz || 0) * 0.7771, p.vx || 0.001);
     if (p.animFrames) p.sprite = p.animStart + Math.min(p.animFrames - 1, Math.floor((p.age / p.life) * p.animFrames));
   }
-  for (let i = ripples.length - 1; i >= 0; i--) { ripples[i].age += dt * ripples[i].speed; if (ripples[i].age >= 1.0) ripples.splice(i, 1); }
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const rp = ripples[i];
+    rp.age += dt * rp.speed;
+    if (rp.age >= 1.0) { ripplePool.release(rp); swapRemoveAt(ripples, i); }
+  }
   for (let i = windWaves.length - 1; i >= 0; i--) {
     const w = windWaves[i]; w.age += dt; w.ringRadius += w.speed * dt; w.strength *= Math.pow(0.18, dt);
-    if (w.age >= w.maxLife || w.strength < 0.05) windWaves.splice(i, 1);
+    if (w.age >= w.maxLife || w.strength < 0.05) { windWavePool.release(w); swapRemoveAt(windWaves, i); }
   }
-  for (let i = flashLights.length - 1; i >= 0; i--) { flashLights[i].life -= dt; if (flashLights[i].life <= 0) flashLights.splice(i, 1); }
+  for (let i = flashLights.length - 1; i >= 0; i--) {
+    const fl = flashLights[i];
+    fl.life -= dt;
+    if (fl.life <= 0) { flashLightPool.release(fl); swapRemoveAt(flashLights, i); }
+  }
 
   const lookAheadX = clamp((aimTargetX - mech.x) * 0.13, -52, 52);
   const lookAheadY = clamp((aimTargetY - mech.y) * 0.13, -38, 38);
