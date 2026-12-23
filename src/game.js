@@ -30,6 +30,38 @@ import { loadScultaGlb } from './glb_loader.js';
 import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.5.2';
 import { SoundEngine } from './audio.js?v=1.6';
 import { t, getLang, setLang } from './i18n.js?v=1.8.4';
+import {
+  normalize3, MAP_CX, MAP_CY,
+  MAX_HOVER_ALTITUDE, MAX_WAIST_TWIST, BASE_MISSILE_CD, BASE_WHIP_CD,
+  BASE_RELOAD_DUR, MELEE_DASH_MAX_DIST, MELEE_HITSTUN_DUR,
+  MELEE_PROTECT_HITS, MELEE_PROTECT_DUR, MELEE_CHAIN_WINDOW,
+  WHIP_PARALYSIS_DUR, BASE_DASH_CD,
+  LIGHTING_PRESETS, SPACE_LIGHTING, MAP_CONFIGS, FACTIONS,
+  PLAYABLE_UNITS, HANGAR_CATALOG, HANGAR_WEAPONS, UPGRADE_POOL,
+  UPGRADE_VISUALS, BOSS_META, RIG_TINTS, PILOT_COMMS_URLS,
+  HUD_WEAPON_KEYS, getWeaponArtKey,
+} from './data/config.js';
+import {
+  GP_STORAGE_KEY, GP_DEFAULT_MAP, GP_ACTION_ORDER, GP_BTN_LABELS,
+  KM_STORAGE_KEY, KM_ACTION_ORDER, KM_DEFAULT_MAP,
+  KB_STORAGE_KEY, KB_DEFAULT_MAP,
+  saveSettings, loadSettings, loadRecords, applyRunRecords,
+  loadGamepadMap, saveGamepadMap as persistGamepadMap, getGamepadBtnLabel,
+  loadStringBindMap, saveStringBindMap, bindKeyInMap, getInputCodeLabel,
+} from './storage.js';
+import {
+  buildRuinsStaticBuildings, extractBuildingFootprints,
+  getFloorHeightAt as queryFloorHeightAt,
+  getCursorSurface as queryCursorSurface,
+  resolveBuildingCollisions as resolveBuildings,
+  hitBuilding as testHitBuilding,
+} from './world_layout.js';
+import { createMegaBossComms } from './comms.js';
+import {
+  drawPixelBox, drawTrail, drawHeatRodWire, drawStatusOverlay,
+  beamGlow, hudPoly, drawArmorPlate, drawHudHazardStripes,
+  drawHudLedSlit, drawHudSegBar,
+} from './hud_helpers.js';
 
 window.__bootAlive = true;
 (function () {
@@ -41,225 +73,12 @@ window.__bootAlive = true;
   if (s) s.textContent = 'BUILDING PIXEL RENDERER...';
 })();
 
-const MAX_HOVER_ALTITUDE = 42;
-const MAX_WAIST_TWIST = (70 * Math.PI) / 180; // ±70° (140° total waist twist!)
-const BASE_MISSILE_CD = 5.0;
-const BASE_WHIP_CD = 5.0;
-const BASE_RELOAD_DUR = 1.85;
-const MELEE_DASH_MAX_DIST = 68; // Matches Quick Boost distance (~68 world units)
-const MELEE_HITSTUN_DUR = 0.5;   // 0.5s stagger on every melee hit (global player + enemies)
-const MELEE_PROTECT_HITS = 6;    // 2 full 3-hit combos (6 hits) triggers stagger protection!
-const MELEE_PROTECT_DUR = 1.5;   // 1.5s white Super-Armor protection immunity!
-const MELEE_CHAIN_WINDOW = 2.4;  // Chain counter resets if unhit for 2.4s
-const WHIP_PARALYSIS_DUR = 2.0;  // 2.0s electric paralysis after Heat Rod pull!
-
-const LIGHTING_PRESETS = [
-  {
-    name: '暖金夕陽',
-    bg: [0.09, 0.11, 0.14],
-    sunDir: normalize3([-0.74, -0.36, 0.56]),
-    sunColor: [1.20, 0.82, 0.45],
-    ambColor: [0.36, 0.42, 0.51],
-    shadowTint: [0.74, 0.82, 0.96],
-    vignetteTint: [0.48, 0.52, 0.62],
-    exposure: 1.07,
-  },
-  {
-    name: '陰鬱鉛灰',
-    bg: [0.08, 0.10, 0.12],
-    sunDir: normalize3([-0.55, -0.40, 0.73]),
-    sunColor: [0.85, 0.87, 0.90],
-    ambColor: [0.39, 0.44, 0.49],
-    shadowTint: [0.70, 0.76, 0.86],
-    vignetteTint: [0.42, 0.48, 0.56],
-    exposure: 1.03,
-  },
-  {
-    name: '餘燼黃昏',
-    bg: [0.07, 0.07, 0.10],
-    sunDir: normalize3([-0.82, -0.28, 0.40]),
-    sunColor: [1.25, 0.57, 0.28],
-    ambColor: [0.25, 0.29, 0.39],
-    shadowTint: [0.62, 0.68, 0.88],
-    vignetteTint: [0.38, 0.36, 0.50],
-    exposure: 1.08,
-  },
-];
-
-// Orbital High-Contrast Space Lighting (A Baoa Qu Zero-G & Space Hangar!)
-const SPACE_LIGHTING = {
-  name: '阿・巴瓦・庫宇宙',
-  bg: [0.022, 0.032, 0.068],
-  sunDir: normalize3([-0.68, -0.42, 0.60]),
-  sunColor: [1.14, 1.08, 1.00],
-  ambColor: [0.34, 0.40, 0.54],
-  shadowTint: [0.62, 0.72, 0.94],
-  vignetteTint: [0.22, 0.30, 0.48],
-  exposure: 1.08,
-};
-
-// Multi-Theater Map Architecture (Ground Ruins 1.0G vs A Baoa Qu Zero-G Space!)
-const MAP_CONFIGS = {
-  ruins: {
-    id: 'ruins',
-    spaceMode: false,
-    gravity: 290,
-    hasBuildings: true,
-    hasGrass: true,
-    hasBeamSweep: false,
-    enemySupport: { zeon: 'type61', efsf: 'magella' },
-  },
-  abaoaqu: {
-    id: 'abaoaqu',
-    spaceMode: true,
-    gravity: 0,
-    hasBuildings: false,
-    hasGrass: false,
-    hasBeamSweep: true,
-    enemySupport: { zeon: 'ball', efsf: 'oggo' },
-  },
-};
-
 function getActiveMap() {
   return MAP_CONFIGS[state.mapId] || MAP_CONFIGS.ruins;
 }
 function isSpaceMap() {
   return !!getActiveMap().spaceMode;
 }
-
-// Faction Metadata & Loadout Tables
-const FACTIONS = {
-  zeon: {
-    id: 'zeon',
-    name: '吉翁公國軍',
-    unitName: 'MS-06J // 陸戰型薩克 II',
-    portraitKey: 'zaku',
-    accent: '#6ec288',
-    rifleLabel: '120mm MG',
-    meleeLabel: '電熱斧三連斬',
-    meleeColor: [0.24, 1, 0.42],
-    heavyA: { key: 'bazooka', name: '280mm 薩克巴祖卡', short: '280mm 巴祖卡', ammo: 6, desc: '替換 [3] 號補給武裝（6 發）：扛肩無後座火箭筒，超大範圍雙重高爆清場。' },
-    heavyB: { key: 'asr',     name: 'ASR-78 對艦步槍', short: 'ASR-78 對艦砲', ammo: 5, desc: '替換 [3] 號補給武裝（5 發）：超長槍管狙擊砲，極高速直線貫穿多台敵機。' },
-    enemyName: '聯邦部隊',
-    bossName: 'RX-79[G] 陸戰型鋼彈',
-    bossPortrait: 'gundam',
-  },
-  efsf: {
-    id: 'efsf',
-    name: '地球聯邦軍',
-    unitName: 'RGM-79[G] // 陸戰型吉姆',
-    portraitKey: 'gm',
-    accent: '#e0894a',
-    rifleLabel: '100mm MG',
-    meleeLabel: '光束劍三連斬',
-    meleeColor: [1.0, 0.38, 0.65],
-    heavyA: { key: 'bazooka', name: '聯邦火箭發射器', short: '聯邦火箭筒', ammo: 6, desc: '替換 [3] 號補給武裝（6 發）：扛肩聯邦重火箭筒，大範圍高爆破防清場。' },
-    heavyB: { key: 'asr',     name: '180mm 陸戰型加農砲', short: '180mm 加農砲', ammo: 5, desc: '替換 [3] 號補給武裝（5 發）：08MS 名物大口徑長砲，極高速直線貫穿敵軍！' },
-    enemyName: '吉翁部隊',
-    bossName: 'MS-07B-3 古夫特裝型',
-    bossPortrait: 'gouf',
-  },
-};
-
-// Player chassis stats are independent of enemy wave and boss scaling.
-const BASE_DASH_CD = .44;
-const standardChassis = {tier:'C',baseAp:900,speed:1,boost:100,regen:1,dashCd:1,armorPct:0,meleeMult:1.0};
-const PLAYABLE_UNITS = {
-  zaku: {
-    id: 'zaku', faction: 'zeon',
-    unitName: 'MS-06J // 陸戰型薩克 II',
-    titleColor: '#a2ebb6', accent: '#6ec288', portraitKey: 'zaku',
-    rifleLabel: '120mm MG', meleeLabel: '電熱斧三連斬',
-    meleeColor: [0.24, 1.0, 0.42],
-    hasSpecialWeapons: true,
-    ...standardChassis, baseAmmo: 90, baseDmg: 22, baseFireCd: 0.092,
-  },
-  char: {
-    id:'char',faction:'zeon',unitName:'MS-06R // 夏亞專用高機動薩克 II',
-    titleColor:'#ffada4',accent:'#ee554d',portraitKey:'char',
-    rifleLabel:'120mm MG',meleeLabel:'電熱斧三連斬',meleeColor:[.24,1,.42],
-    hasSpecialWeapons:false,
-    builtin3:{weapon:'bazooka',ammo:4,twin:false,dmg:400,cd:7.0,labelKey:'wpn.zaku_bazooka_short'},
-    baseAmmo:120,baseDmg:34,baseFireCd:.076,
-    tier:'A',baseAp:1460,speed:1.50,boost:172,regen:1.55,dashCd:.60,armorPct:12,meleeMult:1.45
-  },
-  gouf: {
-    id: 'gouf', faction: 'zeon',
-    unitName: 'MS-07B-3 // 古夫特裝型',
-    titleColor: '#8cc8ff', accent: '#66b8ff', portraitKey: 'gouf',
-    rifleLabel: '75mm 格林機砲', meleeLabel: '電熱軍刀三連斬',
-    meleeColor: [1.0, 0.56, 0.18],
-    hasSpecialWeapons: false, tripleGunSub: true,
-    tier:'B',baseAp:1080,speed:1.26,boost:134,regen:1.28,dashCd:.78,armorPct:4,meleeMult:1.45,
-    baseAmmo: 140, baseDmg: 23, baseFireCd: 0.064,
-  },
-  dom: {
-    id: 'dom', faction: 'zeon',
-    unitName: 'MS-09 // 德姆',
-    titleColor: '#d4bfff', accent: '#a78bfa', portraitKey: 'dom',
-    rifleLabel: '巨人火箭筒', meleeLabel: '電熱軍刀三連斬',
-    meleeColor: [1.0, 0.88, 0.24],
-    hasSpecialWeapons: false, hoverGlide: true, explosivePrimary: true, scatterBeamSub: true,
-    tier:'B', baseAp: 1220, speed: 1.18, boost: 122, regen: 1.18, dashCd: 0.88, armorPct: 6, meleeMult: 1.20,
-    baseAmmo: 12, baseDmg: 245, baseFireCd: 0.78,
-  },
-  kampfer: {
-    id: 'kampfer', faction: 'zeon',
-    unitName: 'MS-18E // 肯普法',
-    titleColor: '#9ce0ff', accent: '#38bdf8', portraitKey: 'kampfer',
-    rifleLabel: '霰彈槍', meleeLabel: '光束劍三連斬',
-    meleeColor: [1.0, 0.38, 0.65],
-    hasSpecialWeapons: false, hoverGlide: true, shotgunPellets: 10, shotgunShortRange: true,
-    builtin3:{weapon:'bazooka',ammo:3,twin:true,dmg:195,cd:8.0,speed:470,lat:10.2,zOff:0,labelKey:'wpn.twin_bazooka'},
-    sturmFaustSub: true,
-    tier:'B', baseAp: 820, speed: 1.42, boost: 156, regen: 1.46, dashCd: 0.66, armorPct: 0, meleeMult: 1.20,
-    baseAmmo: 14, baseDmg: 19, baseFireCd: 0.54,
-  },
-  gm: {
-    id: 'gm', faction: 'efsf',
-    unitName: 'RGM-79[G] // 陸戰型吉姆',
-    titleColor: '#ffd096', accent: '#e0894a', portraitKey: 'gm',
-    rifleLabel: '100mm MG', meleeLabel: '光束劍三連斬',
-    meleeColor: [1.0, 0.38, 0.65],
-    hasSpecialWeapons: true,
-    ...standardChassis, baseAmmo: 90, baseDmg: 22, baseFireCd: 0.092,
-  },
-  gundam: {
-    id: 'gundam', faction: 'efsf',
-    unitName: 'RX-79[G] // 陸戰型鋼彈',
-    titleColor: '#ffe082', accent: '#ffd56b', portraitKey: 'gundam',
-    rifleLabel: '100mm MG', meleeLabel: '光束劍三連斬',
-    meleeColor: [1.0, 0.38, 0.65],
-    hasSpecialWeapons: false,
-    builtin3:{weapon:'asr',ammo:3,twin:false,dmg:360,cd:7.5,labelKey:'wpn.efsf_cannon_short'},
-    tier:'B',baseAp:1340,speed:0.98,boost:102,regen:1.02,dashCd:1.04,armorPct:12,meleeMult:1.20,
-    baseAmmo: 100, baseDmg: 28, baseFireCd: 0.084,
-  },
-  ref_gm79: {
-    id:'ref_gm79', faction:'efsf', unitName:'RGM-79 // 吉姆', portraitKey:'gm79',
-    accent:'#7cdace',titleColor:'#a0ede0',rifleLabel:'光束噴槍',meleeLabel:'光束劍三連斬',
-    meleeColor:[1,.38,.65],hasSpecialWeapons:true,...standardChassis,baseAp:880,speed:1.04,boost:104,baseAmmo:24,
-    baseDmg:100,baseFireCd:.44,vulcan:true,bazookaOnly:true,beam:{length:19,speed:640,width:2.1}
-  },
-  ref_rx78: {
-    id:'ref_rx78', faction:'efsf', unitName:'RX-78-2 // 鋼彈', portraitKey:'rx78',
-    accent:'#ffd56b',titleColor:'#ffe082',rifleLabel:'光束步槍',meleeLabel:'光束劍三連斬',
-    meleeColor:[1,.38,.65],hasSpecialWeapons:false,
-    builtin3:{weapon:'bazooka',ammo:4,twin:false,dmg:400,cd:7.0,labelKey:'wpn.efsf_bazooka_short'},
-    baseAmmo:14,
-    tier:'A',baseAp:1600,speed:1.38,boost:158,regen:1.42,dashCd:.66,armorPct:16,meleeMult:1.45,
-    baseDmg:305,baseFireCd:.76,vulcan:true,beam:{length:135,range:760,speed:1350,width:2.1}
-  },
-  guncannon: {
-    id:'guncannon', faction:'efsf', unitName:'RX-77-2 // 鋼加農', portraitKey:'guncannon',
-    accent:'#f87171', titleColor:'#fca5a5', rifleLabel:'光束步槍', meleeLabel:'重拳三連擊',
-    meleeColor:[1.0, 0.72, 0.28], hasSpecialWeapons:false,
-    builtin3:{weapon:'bazooka',ammo:3,twin:true,dmg:215,cd:7.5,speed:580,lat:5.0,zOff:3,labelKey:'wpn.shoulder_cannon'},
-    vulcan:true, baseAmmo:12,
-    tier:'B', baseAp:1500, speed:0.90, boost:92, regen:0.94, dashCd:1.14, armorPct:16, meleeMult:1.0,
-    baseDmg:248, baseFireCd:.90, beam:{length:135,range:760,speed:1350,width:2.1}
-  },
-};
 
 function getActiveUnit() {
   return PLAYABLE_UNITS[state.unitId] || PLAYABLE_UNITS.zaku;
@@ -274,184 +93,6 @@ function getTierDiffRate(unit = getActiveUnit()) {
 function getDifficultyMult(wave = state.wave) {
   const rate = getTierDiffRate();
   return 1.0 + Math.max(0, wave - 1) * 0.16 * rate;
-}
-
-// 6-Unit Showcase Hangar Catalog
-const HANGAR_CATALOG = [
-  {
-    id: 'zaku', faction: 'PRINCIPALITY OF ZEON · 吉翁公國軍', color: '#8ce8a6',
-    name: 'MS-06J 陸戰型薩克 II', role: '可操控主力 MS · 頭頂高 17.5m', portrait: 'zaku',
-    desc: '吉翁陸戰主力機。配置雙手 120mm 圓盤彈鼓機槍、電熱斧、雙腳踝 3 聯裝飛彈艙，空投可替換 280mm 薩克巴祖卡與 ASR-78 對艦步槍。',
-    hasPoses: true,
-  },
-  {
-    id:'char',faction:'PRINCIPALITY OF ZEON · 赤色彗星',color:'#ff8579',
-    name:'MS-06R 夏亞專用高機動薩克 II',role:'可操控 · 高機動試作機',portrait:'char',
-    desc:'指揮官天線、大型雙噴嘴背包與小腿推進器。移速提升 45%，推進容量 165，衝刺冷卻縮短 35%。',
-    hasPoses:true,
-  },
-  {
-    id: 'gouf', faction: 'PRINCIPALITY OF ZEON · 吉翁王牌頭目', color: '#7cc0ff',
-    name: 'MS-07B-3 古夫特裝型', role: '聯邦路線 BOSS · 頭頂高 18.2m', portrait: 'gouf',
-    desc: '諾里斯・帕卡德座機。雙肩上揚彎角尖刺裝甲、左腕 6 管 75mm 格林機砲盾牌（含後置彈鼓與彈鏈）與右腕電熱軍刀，可切換警戒／掃射／斬擊姿態。',
-    hasPoses: true,
-  },
-  {
-    id: 'dom', faction: 'PRINCIPALITY OF ZEON · 重裝氣墊型', color: '#c4b5fd',
-    name: 'MS-09 德姆', role: '可操控氣墊 MS · 頭頂高 18.6m', portrait: 'dom',
-    desc: '耐久與速度均衡的氣墊重裝機，膝蓋微彎即可貼地滑行。搭載 360mm 巨人火箭筒、電熱軍刀與胸部 130° 擴散光束砲（致盲暈眩 2 秒）。',
-    hasPoses: true,
-  },
-  {
-    id: 'kampfer', faction: 'PRINCIPALITY OF ZEON · 強襲氣墊型', color: '#7dd3fc',
-    name: 'MS-18E 肯普法', role: '可操控強襲 MS · 頭頂高 17.7m', portrait: 'kampfer',
-    desc: '逼近赤色彗星等級的超高速紙裝甲強襲機。搭載高密度 10 彈片霰彈槍、光束軍刀、內建雙管火箭筒（2×3、8秒填充）與二連裝鐵拳榴彈砲。',
-    hasPoses: true,
-  },
-  {
-    id: 'magella', faction: 'PRINCIPALITY OF ZEON · 吉翁主力戰車', color: '#8cc984',
-    name: 'HT-01B 馬傑拉戰車', role: '聯邦路線裝甲敵軍 · 全長 12.5m', portrait: 'magella',
-    desc: '上下分離式設計：雙體履帶車身中央嵌有 3 連裝機關砲，上方為掠翼飛行砲臺搭載長管 175mm 無後座力砲。',
-    hasPoses: false,
-  },
-  {
-    id: 'gm', faction: 'EARTH FEDERATION · 地球聯邦軍', color: '#ffb678',
-    name: 'RGM-79[G] 陸戰型吉姆', role: '可操控主力 MS · 全高 18.0m', portrait: 'gm',
-    desc: '第 08MS 小隊主力陸戰機。沙黃裝甲配磚紅胸口與戰靴、內嵌青綠護目鏡、小腿雙光束軍刀匣，搭載 100mm 機槍＋陸戰短盾，空投可替換 180mm 加農砲與火箭發射器。',
-    hasPoses: true,
-  },
-  {
-    id: 'gundam', faction: 'EARTH FEDERATION · 聯邦王牌頭目', color: '#ffd56b',
-    name: 'RX-79[G] 陸戰型鋼彈', role: '吉翁路線 BOSS · 全高 18.0m', portrait: 'gundam',
-    desc: '利用剩餘鋼彈零件打造的陸戰精銳。深藍紅黃胸甲配胸部火神砲與多管發射器、背後武器貨櫃、180mm 長管加農砲與 08 號陸戰短盾。',
-    hasPoses: true,
-  },
-  {
-    id: 'type61', faction: 'EARTH FEDERATION · 聯邦主力戰車', color: '#c4be9b',
-    name: 'M61A5 61式戰車 (5+)', role: '吉翁路線裝甲敵軍 · 雙聯裝155mm', portrait: 'type61',
-    desc: '聯邦軍主力重戰車（含標準 7 輪版與裝備側裙版）。低矮寬闊車體搭配雙聯裝 155mm 滑膛砲、車頂機槍與雙天線。',
-    hasPoses: false,
-  },
-  {
-    id: 'ref_gm79', faction: 'EARTH FEDERATION · 地球聯邦軍', color: '#8cddd1',
-    name: 'RGM-79 吉姆', role: '可操控 · 量產型 MS', portrait: 'gm79',
-    desc: '頭部搭載無限彈藥的 60mm 火神炮。光束噴槍與步槍共用 00、02 射姿。01 持槍警戒可配合步行，光束劍可切換 03 左手拔刀或右手三連斬。',
-    hasPoses: true,
-  },
-  {
-    id: 'ref_rx78', faction: 'EARTH FEDERATION · 地球聯邦軍', color: '#ffe082',
-    name: 'RX-78-2 鋼彈', role: '可操控 · 試作型 MS', portrait: 'rx78',
-    desc: '光束步槍單發射出長條粒子光束，另配 60mm 火神炮、吉姆盾牌與雙光束劍。可切換吉姆的兩種射擊姿勢，或以光束劍演示三連斬。',
-    hasPoses: true,
-  },
-  {
-    id: 'guncannon', faction: 'EARTH FEDERATION · 中距離砲擊型', color: '#f87171',
-    name: 'RX-77-2 鋼加農', role: '可操控重裝砲擊 MS · 頭頂高 17.5m', portrait: 'guncannon',
-    desc: '厚重月神鈦裝甲的高耐久火力支援機。搭載同 RX-78-2 規格光束步槍、赤手重拳格鬥、雙肩 240mm 低後座力加農砲（2×3、8秒填充）與 60mm 頭部火神炮。',
-    hasPoses: true,
-  },
-  {
-    id: 'ball', faction: 'EARTH FEDERATION · 宇宙機動艙', color: '#90c8f8',
-    name: 'RB-79 鋼球', role: '宇宙機動艙 · 12.8m', portrait: 'ball',
-    desc: '聯邦宇宙量產支援艙，頂置 180mm 低後座力砲。',
-    hasPoses: true, isSpaceUnit: true, hideBasicPoses: true, hangarScale: 1.05, hangarZoom: 2.35,
-  },
-  {
-    id: 'oggo', faction: 'PRINCIPALITY OF ZEON · 宇宙機動艙', color: '#e0bc5c',
-    name: 'MP-02A 食人魔', role: '宇宙機動艙 · 13.0m', portrait: 'oggo',
-    desc: '吉翁末期宇宙決戰機，搭載薩克機槍與 6 連火箭莢艙。',
-    hasPoses: true, isSpaceUnit: true, hideBasicPoses: true, hangarScale: 0.95, hangarZoom: 2.35,
-  },
-  {
-    id: 'ship_whitebase', faction: 'EARTH FEDERATION · 強襲揚陸艦', color: '#ffd56b',
-    name: 'SCV-70 白色基地', role: '強襲揚陸艦 · 262m', portrait: 'whitebase',
-    desc: '聯邦飛馬級二號艦。隱藏式 880mm 主砲與雙側 MEGA 粒子砲。',
-    hasPoses: true, isSpaceUnit: true, isShip: true, hideBasicPoses: true, hangarScale: 0.62, hangarZoom: 1.55,
-  },
-  {
-    id: 'ship_salamis', faction: 'EARTH FEDERATION · 宇宙巡洋艦', color: '#8fa4e8',
-    name: '薩拉米斯級巡洋艦', role: '宇宙巡洋艦 · 228m', portrait: 'salamis',
-    desc: '聯邦宇宙艦隊中堅巡洋艦，配備單管主砲與艦首發射槽。',
-    hasPoses: true, isSpaceUnit: true, isShip: true, hideBasicPoses: true, hangarScale: 0.68, hangarZoom: 1.65,
-  },
-  {
-    id: 'ship_magellan', faction: 'EARTH FEDERATION · 主力戰艦', color: '#7c9ce0',
-    name: '麥哲倫級戰艦', role: '主力戰艦 · 327m', portrait: 'magellan',
-    desc: '聯邦艦隊旗艦級重戰艦，多座雙連裝主砲與四聯推進器。',
-    hasPoses: true, isSpaceUnit: true, isShip: true, hideBasicPoses: true, hangarScale: 0.62, hangarZoom: 1.55,
-  },
-  {
-    id: 'ship_musai', faction: 'PRINCIPALITY OF ZEON · 宇宙輕巡洋艦', color: '#7cd878',
-    name: '姆賽級輕巡洋艦', role: '宇宙輕巡洋艦 · 234m', portrait: 'musai',
-    desc: '吉翁主力艦，附艦首姆賽艇與三座階梯式雙連裝 MEGA 砲。',
-    hasPoses: true, isSpaceUnit: true, isShip: true, hideBasicPoses: true, hangarScale: 0.62, hangarZoom: 1.55,
-  },
-  {
-    id: 'ship_chibe', faction: 'PRINCIPALITY OF ZEON · 宇宙重巡洋艦', color: '#f06464',
-    name: '契貝級重巡洋艦', role: '宇宙重巡洋艦 · 235m', portrait: 'chibe',
-    desc: '吉翁深紅重巡洋艦，雙層艦首機庫與前後三連裝主砲。',
-    hasPoses: true, isSpaceUnit: true, isShip: true, hideBasicPoses: true, hangarScale: 0.62, hangarZoom: 1.55,
-  },
-];
-
-const UPGRADE_POOL = [
-  {
-    id: 'mg_power',
-    name: '主武裝強化',
-    desc: '主武裝傷害 +16%、射速 +8%（上限 +60%），換彈加速 10%。',
-    apply: (m) => {
-      m.mgDmgMult += 0.16;
-      m.mgRateMult = Math.min(1.60, m.mgRateMult + 0.08);
-      m.reloadMult = Math.max(0.45, m.reloadMult * 0.90);
-    },
-  },
-  {
-    id: 'axe_power',
-    name: '近戰武裝出力過載',
-    desc: '近戰連斬傷害 +35%、斬擊範圍 +14%、揮刀速度 +10%，強化破防連段。',
-    apply: (m) => {
-      m.axeDmgMult += 0.35;
-      m.axeRangeMult = Math.min(1.85, m.axeRangeMult + 0.14);
-      m.axeSpeedMult = Math.min(1.55, m.axeSpeedMult + 0.10);
-    },
-  },
-  {
-    id: 'missile_salvo',
-    name: '副武／重裝出力過載',
-    desc: '副武裝與 3 號重武裝傷害 +25%、冷卻縮短 15%（飛彈額外 +2 枚）。',
-    apply: (m) => {
-      m.specialDmgMult += 0.25;
-      m.missileCount = Math.min(12, m.missileCount + 2);
-      m.missileCdMult = Math.max(0.42, m.missileCdMult * 0.85);
-    },
-  },
-  {
-    id: 'thruster_boost',
-    name: '高出力陸戰推進器',
-    desc: '推進條上限 +22%、回復速度 +25%，制空與閃避更持久。',
-    apply: (m) => { m.maxBoost = Math.round(m.maxBoost * 1.22); m.boost = m.maxBoost; m.boostRegenMult += 0.25; },
-  },
-  {
-    id: 'armor_repair',
-    name: '超硬鋼裝甲補強',
-    desc: '最大 AP +18%，並立即緊急修復 35% 最大 AP。',
-    apply: (m) => {
-      const addAp = Math.round(m.maxAp * 0.18);
-      m.maxAp += addAp;
-      m.ap = Math.min(m.maxAp, m.ap + Math.round(m.maxAp * 0.35));
-    },
-  },
-  {
-    id: 'mobility_tune',
-    name: '關節驅動液壓強化',
-    desc: '移動與空中橫移速度 +12%，噴射閃避冷卻縮短 18%。',
-    apply: (m) => { m.speedMult = Math.min(2.15, m.speedMult + 0.12); m.qbCdMult = Math.max(0.42, m.qbCdMult * 0.82); },
-  },
-];
-
-function normalize3(v) {
-  const l = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / l, v[1] / l, v[2] / l];
 }
 
 // ======================== DOM ELEMENTS & VIEWPORT ========================
@@ -560,14 +201,6 @@ const bossCommsImgEl = document.getElementById('boss-comms-img');
 const bossCommsSigEl = document.getElementById('boss-comms-sig');
 
 // Preload all 6 Mega-Boss CRT pilot portraits so comms appear with zero pop-in
-const PILOT_COMMS_URLS = {
-  char_intro: './assets/portraits/pilot_char_intro.webp',
-  char_damaged: './assets/portraits/pilot_char_damaged.webp',
-  char_retreat: './assets/portraits/pilot_char_retreat.webp',
-  amuro_intro: './assets/portraits/pilot_amuro_intro.webp',
-  amuro_damaged: './assets/portraits/pilot_amuro_damaged.webp',
-  amuro_retreat: './assets/portraits/pilot_amuro_retreat.webp',
-};
 for (const url of [
   ...Object.values(PILOT_COMMS_URLS),
   './assets/portraits/gameover_crack_pixel.webp?v=1.5',
@@ -586,12 +219,6 @@ for (const url of [
 }
 
 // High-detail transparent titanium-silver weapon blueprint icons for V5 Cockpit HUD
-const HUD_WEAPON_KEYS = [
-  'beam_rifle', 'beam_saber', 'bazooka', 'vulcan',
-  'zaku_mg', 'heat_hawk', 'missile_pod', 'shotgun',
-  'efsf_mg', 'beam_spray', 'asr', 'heat_saber',
-  'whip', 'sturm_faust', 'scatter_beam', 'fist',
-];
 const HUD_WEAPON_IMGS = {};
 for (const wk of HUD_WEAPON_KEYS) {
   const img = new Image();
@@ -606,110 +233,44 @@ const pixelHudReady = loadPixelHud().then(kit => { pixelHud = kit; }).catch(erro
 const renderer = new PixelRenderer(glCanvas);
 const sfx = new SoundEngine();
 
-const SETTINGS_STORAGE_KEY = 'gundam_pixel_settings_v1';
-const RECORDS_STORAGE_KEY = 'gundam_pixel_records_v1';
-
 function savePersistedSettings() {
-  try {
-    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({
-      muted: !!sfx.muted,
-      lightPresetIdx: state.lightPresetIdx,
-      userZoomOverride: state.userZoomOverride,
-    }));
-  } catch {}
+  saveSettings({
+    muted: sfx.muted,
+    lightPresetIdx: state.lightPresetIdx,
+    userZoomOverride: state.userZoomOverride,
+  });
 }
 
 function loadPersistedSettings() {
-  try {
-    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (!raw) return;
-    const saved = JSON.parse(raw);
-    if (!saved || typeof saved !== 'object') return;
-    if (typeof saved.muted === 'boolean') {
-      sfx.muted = saved.muted;
-      if (sfx.bgmEl) sfx.bgmEl.muted = saved.muted;
-    }
-    if (Number.isInteger(saved.lightPresetIdx) && saved.lightPresetIdx >= 0 && saved.lightPresetIdx < LIGHTING_PRESETS.length) {
-      state.lightPresetIdx = saved.lightPresetIdx;
-      state.lightFrom = null;
-      state.lightBlend = 1.0;
-    }
-    if (saved.userZoomOverride === null) {
-      state.userZoomOverride = null;
-    } else if (typeof saved.userZoomOverride === 'number' && saved.userZoomOverride >= 0.5 && saved.userZoomOverride <= 2.0) {
-      state.userZoomOverride = saved.userZoomOverride;
-      state.targetZoom = saved.userZoomOverride;
-      state.zoom = saved.userZoomOverride;
-    }
-  } catch {}
-}
-
-function defaultRecords() {
-  return {
-    bestWave: 0,
-    bestKills: 0,
-    totalKills: 0,
-    runs: 0,
-    bestByMap: {
-      ruins: { wave: 0, kills: 0 },
-      abaoaqu: { wave: 0, kills: 0 },
-    },
-  };
-}
-
-function loadRecords() {
-  try {
-    const raw = window.localStorage.getItem(RECORDS_STORAGE_KEY);
-    if (!raw) return defaultRecords();
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return defaultRecords();
-    const base = defaultRecords();
-    base.bestWave = Math.max(0, Number(parsed.bestWave) || 0);
-    base.bestKills = Math.max(0, Number(parsed.bestKills) || 0);
-    base.totalKills = Math.max(0, Number(parsed.totalKills) || 0);
-    base.runs = Math.max(0, Number(parsed.runs) || 0);
-    if (parsed.bestByMap && typeof parsed.bestByMap === 'object') {
-      for (const mapKey of ['ruins', 'abaoaqu']) {
-        const m = parsed.bestByMap[mapKey];
-        if (m && typeof m === 'object') {
-          base.bestByMap[mapKey] = {
-            wave: Math.max(0, Number(m.wave) || 0),
-            kills: Math.max(0, Number(m.kills) || 0),
-          };
-        }
-      }
-    }
-    return base;
-  } catch {
-    return defaultRecords();
+  const saved = loadSettings();
+  if (!saved) return;
+  if (typeof saved.muted === 'boolean') {
+    sfx.muted = saved.muted;
+    if (sfx.bgmEl) sfx.bgmEl.muted = saved.muted;
   }
-}
-
-function saveRecords(rec) {
-  try {
-    window.localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(rec));
-  } catch {}
+  if (Number.isInteger(saved.lightPresetIdx) && saved.lightPresetIdx >= 0 && saved.lightPresetIdx < LIGHTING_PRESETS.length) {
+    state.lightPresetIdx = saved.lightPresetIdx;
+    state.lightFrom = null;
+    state.lightBlend = 1.0;
+  }
+  if (saved.userZoomOverride === null) {
+    state.userZoomOverride = null;
+  } else if (typeof saved.userZoomOverride === 'number' && saved.userZoomOverride >= 0.5 && saved.userZoomOverride <= 2.0) {
+    state.userZoomOverride = saved.userZoomOverride;
+    state.targetZoom = saved.userZoomOverride;
+    state.zoom = saved.userZoomOverride;
+  }
 }
 
 function recordRunProgress(isFinal = false) {
-  const rec = loadRecords();
-  const wave = Math.max(1, Number(state.wave) || 1);
-  const kills = Math.max(0, Number(state.totalKills) || 0);
-  const isNewBestWave = wave > rec.bestWave;
-  const isNewBestKills = kills > rec.bestKills;
-  if (isNewBestWave) rec.bestWave = wave;
-  if (isNewBestKills) rec.bestKills = kills;
-  const mapKey = state.mapId === 'abaoaqu' ? 'abaoaqu' : 'ruins';
-  if (!rec.bestByMap[mapKey]) rec.bestByMap[mapKey] = { wave: 0, kills: 0 };
-  if (wave > rec.bestByMap[mapKey].wave) rec.bestByMap[mapKey].wave = wave;
-  if (kills > rec.bestByMap[mapKey].kills) rec.bestByMap[mapKey].kills = kills;
-  if (isFinal) {
-    rec.runs += 1;
-    rec.totalKills += kills;
-  }
-  saveRecords(rec);
-  syncTitleBestRecordUi(rec);
-  return { rec, isNewBestWave, isNewBestKills };
+  const res = applyRunRecords({
+    wave: state.wave,
+    kills: state.totalKills,
+    mapId: state.mapId,
+    isFinal,
+  });
+  syncTitleBestRecordUi(res.rec);
+  return res;
 }
 
 function syncTitleBestRecordUi(rec = loadRecords()) {
@@ -1261,145 +822,12 @@ const cityMeshes = {
 };
 
 // ======================== EVENLY DISTRIBUTED 1536×1536 RUINED URBAN DISTRICT ========================
-const MAP_CX = WORLD_W * 0.5; // 768
-const MAP_CY = WORLD_H * 0.5; // 768
-
-function makeBoxStatic(mesh, x, y, yaw, halfX, halfY, zMax, shadowR) {
-  const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
-  const rx = halfX * c + halfY * s;
-  const ry = halfX * s + halfY * c;
-  return {
-    mesh, x, y, z: 0, rot: buildRot3(yaw),
-    colliders: [{ x0: x - rx, x1: x + rx, y0: y - ry, y1: y + ry, z0: 0, z1: zMax }],
-    shadow: { x, y, z: Math.max(10, zMax - 2), radius: shadowR },
-  };
-}
-function makeOverpassStatic(x, y) {
-  return {
-    mesh: cityMeshes.overpass, x, y, z: 0, rot: buildRot3(0),
-    colliders: [
-      { x0: x - 44, x1: x - 32, y0: y - 10, y1: y + 10, z0: 0, z1: 22 },
-      { x0: x + 32, x1: x + 44, y0: y - 10, y1: y + 10, z0: 0, z1: 22 },
-      { x0: x - 58, x1: x + 52, y0: y - 17, y1: y + 17, z0: 21, z1: 28 },
-    ],
-    shadow: { x, y, z: 26, radius: 54 },
-  };
-}
-function makeLRuinStatic(x, y, rotSteps) {
-  const yaw = rotSteps * Math.PI * 0.5;
-  const c = Math.cos(yaw), s = Math.sin(yaw);
-  const rotBox = (lx0, lx1, ly0, ly1) => {
-    const pts = [[lx0, ly0], [lx1, ly0], [lx0, ly1], [lx1, ly1]].map(([px, py]) => [x + px * c - py * s, y + px * s + py * c]);
-    return {
-      x0: Math.min(...pts.map((p) => p[0])), x1: Math.max(...pts.map((p) => p[0])),
-      y0: Math.min(...pts.map((p) => p[1])), y1: Math.max(...pts.map((p) => p[1])),
-      z0: 0, z1: 18,
-    };
-  };
-  return {
-    mesh: cityMeshes.lRuin, x, y, z: 0, rot: buildRot3(yaw),
-    colliders: [rotBox(-18, 16, -14, -9), rotBox(-18, -13, -14, 14)],
-    shadow: { x, y, z: 16, radius: 22 },
-  };
-}
-function makeLampStatic(x, y, yaw = 0) {
-  return {
-    mesh: cityMeshes.streetlamp, x, y, z: 0, rot: buildRot3(yaw), colliders: [],
-    lampLight: { x: x - Math.sin(yaw) * 10, y: y + Math.cos(yaw) * 10, z: 27 },
-  };
-}
-
-const staticBuildings = [
-  // 2 Jumpable Collapsed Highway Overpasses (North & South Grand Boulevard!)
-  makeOverpassStatic(768, 560),
-  makeOverpassStatic(768, 996),
-
-  // 8 Multi-Story Brutalist Corner Buildings evenly framing inner blocks & outer quadrants
-  makeBoxStatic(cityMeshes.ruinA, 540, 520, 0, 25, 21, 34, 36),
-  makeBoxStatic(cityMeshes.ruinB, 996, 518, Math.PI, 25, 21, 28, 34),
-  makeBoxStatic(cityMeshes.ruinB, 536, 1016, Math.PI * 0.5, 25, 21, 28, 34),
-  makeBoxStatic(cityMeshes.ruinA, 1002, 1018, -Math.PI * 0.5, 25, 21, 34, 36),
-  makeBoxStatic(cityMeshes.ruinB, 258, 252, 0, 25, 21, 28, 34),
-  makeBoxStatic(cityMeshes.ruinA, 1278, 256, Math.PI, 25, 21, 34, 36),
-  makeBoxStatic(cityMeshes.ruinA, 260, 1278, Math.PI * 0.5, 25, 21, 34, 36),
-  makeBoxStatic(cityMeshes.ruinB, 1276, 1280, -Math.PI * 0.5, 25, 21, 28, 34),
-
-  // 8 L-Shaped Bombed-Out Corner Ruin Walls evenly distributed across all 4 quadrants & flanks
-  makeLRuinStatic(610, 646, 0),
-  makeLRuinStatic(936, 892, 2),
-  makeLRuinStatic(988, 672, 1),
-  makeLRuinStatic(566, 904, 3),
-  makeLRuinStatic(430, 442, 0),
-  makeLRuinStatic(1106, 444, 1),
-  makeLRuinStatic(434, 1094, 3),
-  makeLRuinStatic(1102, 1096, 2),
-
-  // 4 Reinforced Concrete Military Pillbox Bunkers guarding the N/S/E/W tactical lanes
-  makeBoxStatic(cityMeshes.pillboxBunker, 628, 338, 0, 17, 13, 16, 22),
-  makeBoxStatic(cityMeshes.pillboxBunker, 908, 1198, Math.PI, 17, 13, 16, 22),
-  makeBoxStatic(cityMeshes.pillboxBunker, 342, 622, -Math.PI * 0.5, 17, 13, 16, 22),
-  makeBoxStatic(cityMeshes.pillboxBunker, 1194, 914, Math.PI * 0.5, 17, 13, 16, 22),
-
-  // 4 Twin Industrial Storage Silos anchoring the outer industrial districts
-  makeBoxStatic(cityMeshes.industrialSilo, 246, 510, 0.12, 18, 10, 24, 24),
-  makeBoxStatic(cityMeshes.industrialSilo, 1290, 520, -0.10, 18, 10, 24, 24),
-  makeBoxStatic(cityMeshes.industrialSilo, 248, 1028, -0.08, 18, 10, 24, 24),
-  makeBoxStatic(cityMeshes.industrialSilo, 1288, 1030, 0.14, 18, 10, 24, 24),
-
-  // 4 Bombed-Out Steel Radar / Guard Towers on the cardinal mid-outer sectors
-  makeBoxStatic(cityMeshes.watchTower, 914, 336, 0, 12, 12, 23, 18),
-  makeBoxStatic(cityMeshes.watchTower, 624, 1196, Math.PI, 12, 12, 23, 18),
-  makeBoxStatic(cityMeshes.watchTower, 340, 912, 0.2, 12, 12, 23, 18),
-  makeBoxStatic(cityMeshes.watchTower, 1196, 624, -0.2, 12, 12, 23, 18),
-
-  // 9 Industrial Shipping Containers (Red / Teal / Military Olive) evenly distributed across avenues
-  makeBoxStatic(cityMeshes.containerRed,   858, 678,  0.08, 18, 8, 15, 21),
-  makeBoxStatic(cityMeshes.containerTeal,  652, 868, -0.12, 18, 8, 15, 21),
-  makeBoxStatic(cityMeshes.containerOlive, 480, 742,  1.46, 18, 8, 15, 21),
-  makeBoxStatic(cityMeshes.containerRed,  1058, 792, -1.50, 18, 8, 15, 21),
-  makeBoxStatic(cityMeshes.containerTeal,  496, 260,  0.06, 18, 8, 15, 21),
-  makeBoxStatic(cityMeshes.containerOlive,1036, 268, -0.14, 18, 8, 15, 21),
-  makeBoxStatic(cityMeshes.containerOlive, 500, 1272, 0.10, 18, 8, 15, 21),
-  makeBoxStatic(cityMeshes.containerRed,  1040, 1268,-0.08, 18, 8, 15, 21),
-  makeBoxStatic(cityMeshes.containerTeal, 1256, 768,  1.54, 18, 8, 15, 21),
-
-  // 4 Collapsed Highway Concrete Slabs & 6 Crumbling Rubble Walls breaking up long sightlines
-  makeBoxStatic(cityMeshes.collapsedBridge, 690, 446,  0.22, 19, 9, 13, 21),
-  makeBoxStatic(cityMeshes.collapsedBridge, 852, 1106, -2.90, 19, 9, 13, 21),
-  makeBoxStatic(cityMeshes.collapsedBridge, 438, 826,  1.42, 19, 9, 13, 21),
-  makeBoxStatic(cityMeshes.collapsedBridge,1104, 712, -1.68, 19, 9, 13, 21),
-
-  makeBoxStatic(cityMeshes.rubbleWall, 540, 796,  1.52, 18, 4, 13, 18),
-  makeBoxStatic(cityMeshes.rubbleWall, 868, 924, -0.06, 18, 4, 13, 18),
-  makeBoxStatic(cityMeshes.rubbleWall, 768, 412,  0.04, 18, 4, 13, 18),
-  makeBoxStatic(cityMeshes.rubbleWall, 768, 1138,-0.05, 18, 4, 13, 18),
-  makeBoxStatic(cityMeshes.rubbleWall, 286, 768,  1.55, 18, 4, 13, 18),
-  makeBoxStatic(cityMeshes.rubbleWall, 1020, 610, 0.10, 18, 4, 13, 18),
-
-  // 12 Warm Streetlamps lining the central plaza & outer ring avenues
-  makeLampStatic(658, 650, 0),
-  makeLampStatic(878, 650, 0),
-  makeLampStatic(658, 886, Math.PI),
-  makeLampStatic(878, 886, Math.PI),
-  makeLampStatic(404, 650, 0),
-  makeLampStatic(1132, 650, 0),
-  makeLampStatic(404, 886, Math.PI),
-  makeLampStatic(1132, 886, Math.PI),
-  makeLampStatic(658, 398, 0),
-  makeLampStatic(878, 398, 0),
-  makeLampStatic(658, 1138, Math.PI),
-  makeLampStatic(878, 1138, Math.PI),
-];
+const staticBuildings = buildRuinsStaticBuildings(cityMeshes);
 
 const cityMap = generateRuinedCityMap();
 renderer.uploadCityTextures(cityMap.albedo, cityMap.masks, cityMap.width, cityMap.height);
 
-const buildingFootprints = [];
-for (const sb of staticBuildings) {
-  for (const c of sb.colliders) {
-    if (c.z0 < 3) buildingFootprints.push(c);
-  }
-}
+const buildingFootprints = extractBuildingFootprints(staticBuildings);
 const grassField = buildGrassFieldData(cityMap, buildingFootprints, IS_MOBILE_DEVICE ? 24000 : 64000);
 renderer.uploadGrassField(grassField.data, grassField.count);
 
@@ -1657,83 +1085,32 @@ function syncTouchUiVisibility() {
 }
 
 // ======================== MEGA-BOSS IN-BATTLE CRT COMMS ========================
-const commsState = {
-  active: false,
-  fullText: '',
-  shownChars: 0,
-  charAccum: 0,
-  holdTimer: 0,
-};
+const megaBossComms = createMegaBossComms({
+  el: bossCommsEl,
+  pilotEl: bossCommsPilotEl,
+  textEl: bossCommsTextEl,
+  imgEl: bossCommsImgEl,
+  sigEl: bossCommsSigEl,
+  pilotUrls: PILOT_COMMS_URLS,
+  t,
+  sfx,
+  isTouchUiEnabled,
+});
 
 function hideMegaBossComms() {
-  commsState.active = false;
-  commsState.fullText = '';
-  commsState.shownChars = 0;
-  commsState.charAccum = 0;
-  commsState.holdTimer = 0;
-  if (bossCommsEl) {
-    bossCommsEl.classList.remove('open', 'phase-intro', 'phase-damaged', 'phase-retreat', 'faction-zeon', 'faction-efsf');
-  }
+  megaBossComms.hide();
 }
 
 function triggerMegaBossComms(bossOrPilot, phase = 'intro', overrideTier = null) {
-  if (!bossCommsEl) return;
-  let pilotKey = 'char';
-  let tier = 1;
-  if (typeof bossOrPilot === 'string') {
-    pilotKey = bossOrPilot === 'amuro' ? 'amuro' : 'char';
-    tier = (overrideTier && overrideTier >= 2) ? 2 : 1;
-  } else if (bossOrPilot) {
-    if (!bossOrPilot.isMegaBoss) return;
-    pilotKey = bossOrPilot.type === 'boss_char' ? 'char' : 'amuro';
-    tier = (bossOrPilot.encounterNum || 1) >= 2 ? 2 : 1;
-  }
-
-  const line = t(`comms.${pilotKey}.${tier}.${phase}`);
-  const imgUrl = PILOT_COMMS_URLS[`${pilotKey}_${phase}`] || PILOT_COMMS_URLS[`${pilotKey}_intro`];
-
-  bossCommsEl.classList.toggle('touch-mode', isTouchUiEnabled());
-  bossCommsEl.classList.toggle('faction-zeon', pilotKey === 'char');
-  bossCommsEl.classList.toggle('faction-efsf', pilotKey === 'amuro');
-  bossCommsEl.classList.remove('phase-intro', 'phase-damaged', 'phase-retreat');
-  bossCommsEl.classList.add(`phase-${phase}`);
-  if (bossCommsPilotEl) bossCommsPilotEl.textContent = t(`comms.pilot.${pilotKey}`);
-  if (bossCommsSigEl) bossCommsSigEl.textContent = phase === 'retreat' ? 'SIGNAL ERR' : (phase === 'damaged' ? 'WARN ●' : 'REC ●');
-  if (bossCommsImgEl) bossCommsImgEl.src = imgUrl;
-  if (bossCommsTextEl) bossCommsTextEl.textContent = '';
-
-  commsState.active = true;
-  commsState.fullText = line;
-  commsState.shownChars = 0;
-  commsState.charAccum = 0;
-  commsState.holdTimer = 3.8;
-
-  bossCommsEl.classList.add('open');
-  sfx.playCommsBeep(phase !== 'intro');
+  megaBossComms.trigger(bossOrPilot, phase, overrideTier);
 }
 
 function tickMegaBossComms(dt) {
-  if (!commsState.active) return;
-  if (state.mode !== 'playing' || state.gameOver) {
-    hideMegaBossComms();
-    return;
-  }
-  if (state.pauseMenuOpen) return; // Hold current line while ESC pause menu is open
-
-  const full = commsState.fullText;
-  if (commsState.shownChars < full.length) {
-    commsState.charAccum += dt * 38;
-    const next = Math.min(full.length, Math.floor(commsState.charAccum));
-    if (next !== commsState.shownChars) {
-      commsState.shownChars = next;
-      if (bossCommsTextEl) bossCommsTextEl.textContent = full.slice(0, next);
-    }
-  } else {
-    commsState.holdTimer -= dt;
-    if (commsState.holdTimer <= 0) {
-      hideMegaBossComms();
-    }
-  }
+  megaBossComms.tick(dt, {
+    isPlaying: state.mode === 'playing',
+    gameOver: state.gameOver,
+    pauseMenuOpen: state.pauseMenuOpen,
+  });
 }
 
 function setHudVisible(vis) {
@@ -2416,16 +1793,6 @@ function createEnemyTank(tankType, x, y, wave = 1) {
   };
 }
 
-const BOSS_META = {
-  boss_gundam:    { labelKey: 'unit.gundam.name',    portraitKey: 'gundam',    hpMult: 1.00, spd: 86 },
-  boss_guncannon: { labelKey: 'unit.guncannon.name', portraitKey: 'guncannon', hpMult: 1.12, spd: 72 },
-  boss_gouf:      { labelKey: 'unit.gouf.name',      portraitKey: 'gouf',      hpMult: 1.00, spd: 90 },
-  boss_dom:       { labelKey: 'unit.dom.name',       portraitKey: 'dom',       hpMult: 1.05, spd: 102, hoverGlide: true },
-  boss_kampfer:   { labelKey: 'unit.kampfer.name',   portraitKey: 'kampfer',   hpMult: 0.78, spd: 116, hoverGlide: true },
-  boss_ref_rx78:  { labelKey: 'unit.rx78.name',      portraitKey: 'rx78',      hpMult: 1.00, spd: 106, isMegaBoss: true },
-  boss_char:      { labelKey: 'unit.char.name',      portraitKey: 'char',      hpMult: 1.00, spd: 120, isMegaBoss: true },
-};
-
 function getLivingBosses() {
   state.activeBosses = state.activeBosses.filter((b) => b && b.hp > 0);
   // Keep Mega-Boss first so primary boss reference & top HUD slot always highlight A-tier ace!
@@ -3052,16 +2419,6 @@ function openWaveUpgrade(isBonus = false) {
 
   const keyLabels = ['Z', 'X', 'V'];
   const cardBackUrl = state.faction === 'zeon' ? 'assets/ui/card_back_zeon.webp' : 'assets/ui/card_back_efsf.webp';
-  const UPGRADE_VISUALS = {
-    drop_a:         { icon: 'assets/ui/icon_bazooka.webp',  accent: '#ff7644', serial: 'DROP-03' },
-    drop_b:         { icon: 'assets/ui/icon_bazooka.webp',  accent: '#ff7644', serial: 'DROP-04' },
-    mg_power:       { icon: 'assets/ui/icon_rifle.webp',    accent: '#5cd6ff', serial: 'MOD-01' },
-    axe_power:      { icon: 'assets/ui/icon_saber.webp',    accent: '#ff72b2', serial: 'MOD-02' },
-    missile_salvo:  { icon: 'assets/ui/icon_missile.webp',  accent: '#ffba42', serial: 'MOD-03' },
-    thruster_boost: { icon: 'assets/ui/icon_thruster.webp', accent: '#68e0ff', serial: 'MOD-04' },
-    armor_repair:   { icon: 'assets/ui/icon_shield.webp',   accent: '#52e8a8', serial: 'MOD-05' },
-    mobility_tune:  { icon: 'assets/ui/icon_legs.webp',     accent: '#ffce4e', serial: 'MOD-06' },
-  };
   state.upgradeChoosing = false;
   upgCardsEl.innerHTML = '';
   const cardEls = [];
@@ -5182,63 +4539,19 @@ function executeMeleeStrikeHit() {
 
 // ======================== COLLISION HELPERS ========================
 function getFloorHeightAt(x, y, currentZ) {
-  if (!getActiveMap().hasBuildings) return 0;
-  let floorZ = 0;
-  for (const sb of staticBuildings) {
-    for (const c of sb.colliders) {
-      if (x >= c.x0 - 8 && x <= c.x1 + 8 && y >= c.y0 - 8 && y <= c.y1 + 8) {
-        if (currentZ >= c.z1 - 5) floorZ = Math.max(floorZ, c.z1);
-      }
-    }
-  }
-  return floorZ;
+  return queryFloorHeightAt(staticBuildings, getActiveMap().hasBuildings, x, y, currentZ);
 }
 
 function getCursorSurface(sx, sy) {
-  if (getActiveMap().hasBuildings) {
-    for (const zTest of [34, 28, 24, 16, 15]) {
-      const p = screenToWorld(sx, sy, state.camX, state.camY, state.zoom, zTest);
-      for (const sb of staticBuildings) {
-        for (const c of sb.colliders) {
-          if (Math.abs(c.z1 - zTest) <= 2 && p.x >= c.x0 && p.x <= c.x1 && p.y >= c.y0 && p.y <= c.y1) {
-            return { x: p.x, y: p.y, z: c.z1 };
-          }
-        }
-      }
-    }
-  }
-  const baseZ = isSpaceMap() ? 12 : 0;
-  const g = screenToWorld(sx, sy, state.camX, state.camY, state.zoom, baseZ);
-  return { x: g.x, y: g.y, z: baseZ };
+  return queryCursorSurface(staticBuildings, getActiveMap().hasBuildings, isSpaceMap(), sx, sy, state.camX, state.camY, state.zoom);
 }
 
 function resolveBuildingCollisions(ent, radius) {
-  if (!getActiveMap().hasBuildings) return;
-  for (const sb of staticBuildings) {
-    for (const c of sb.colliders) {
-      if (ent.z >= c.z1 - 4 || ent.z + 32 <= c.z0) continue;
-      const cx = clamp(ent.x, c.x0, c.x1);
-      const cy = clamp(ent.y, c.y0, c.y1);
-      const dx = ent.x - cx, dy = ent.y - cy;
-      const d2 = dx * dx + dy * dy;
-      if (d2 < radius * radius) {
-        const d = Math.sqrt(d2) || 0.001;
-        const push = radius - d;
-        ent.x += (dx / d) * push;
-        ent.y += (dy / d) * push;
-      }
-    }
-  }
+  resolveBuildings(staticBuildings, getActiveMap().hasBuildings, ent, radius);
 }
 
 function hitBuilding(x, y, z) {
-  if (!getActiveMap().hasBuildings) return false;
-  for (const sb of staticBuildings) {
-    for (const c of sb.colliders) {
-      if (x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1 && z >= c.z0 && z <= c.z1) return true;
-    }
-  }
-  return false;
+  return testHitBuilding(staticBuildings, getActiveMap().hasBuildings, x, y, z);
 }
 
 // ======================== SIMULATION UPDATE ========================
@@ -7249,22 +6562,6 @@ function mulRot3(a, b) {
   ]);
 }
 
-const RIG_TINTS = {
-  head:      [1.00, 0.82, 0.40, 0.72],
-  torso:     [0.30, 0.66, 0.87, 0.72],
-  backpack:  [0.65, 0.55, 0.98, 0.78],
-  pelvis:    [0.96, 0.64, 0.38, 0.72],
-  upperArmR: [0.98, 0.44, 0.52, 0.74],
-  forearmR:  [0.95, 0.25, 0.38, 0.74],
-  upperArmL: [0.22, 0.74, 0.97, 0.74],
-  forearmL:  [0.06, 0.56, 0.85, 0.74],
-  thighR:    [0.29, 0.87, 0.50, 0.72],
-  shinR:     [0.98, 0.80, 0.08, 0.72],
-  thighL:    [0.18, 0.78, 0.42, 0.72],
-  shinL:     [0.92, 0.72, 0.05, 0.72],
-  weapon:    [0.96, 0.45, 0.71, 0.80],
-};
-
 function pushPlayableMsDraws(voxelDraws, rig, x, y, z, legYaw, aimYaw, pitch, roll, stridePhase, grounded, speedXY, weapon, specialWeapon, recoilR, reloadTimer, meleeState, hitFlash, outMuzzle, weightState = null) {
   const s = rig.scale;
   const footImpact = weightState ? (weightState.footImpact || 0) : 0;
@@ -8070,735 +7367,6 @@ function buildRenderFrame() {
 }
 
 // ======================== RETRO PIXEL-ART HUD + BOSS BAR ========================
-function drawPixelBox(ctx, x, y, w, h, fill, border, inner = '#1d2733') {
-  ctx.fillStyle = '#090c10';
-  ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
-  ctx.fillStyle = border;
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = inner;
-  ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
-  ctx.fillStyle = fill;
-  ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
-}
-
-function drawPixelGauge(ctx, x, y, w, h, ratio, color, segments = 20) {
-  ctx.fillStyle = '#0c1016';
-  ctx.fillRect(x, y, w, h);
-  const segW = (w - (segments + 1)) / segments;
-  const lit = Math.round(clamp(ratio, 0, 1) * segments);
-  for (let i = 0; i < segments; i++) {
-    ctx.fillStyle = i < lit ? color : '#1d2630';
-    ctx.fillRect(Math.round(x + 1 + i * (segW + 1)), y + 1, Math.max(2, Math.floor(segW)), h - 2);
-  }
-}
-
-// Project both edges of the moving blade into the same camera as the voxel pass.
-function drawTrail(ctx,frame,{name,rays,alpha}){
-  const tint={axe:'#46ff7b',saber:'#ff459f',sword:'#c6d0dc'}[name];
-  const project=p=>worldToScreen(...p,frame.camX,frame.camY,frame.zoom);
-  const points=rays.map(([hilt,tip],i)=>{
-    const a=project(hilt), b=project(tip);
-    const u=i/(rays.length-1);
-    const width=Math.pow(u,.84)*Math.pow(1-u,.28)*1.86;
-    return (radius,weight)=>{
-      const f=radius+weight*width;
-      return [a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f];
-    };
-  });
-  function ribbon(radius,inner,outer,color,opacity){
-    ctx.beginPath();
-    for(const p of points)ctx.lineTo(...p(radius,outer));
-    for(let i=points.length-1;i>=0;i--)ctx.lineTo(...points[i](radius,inner));
-    ctx.closePath();
-    ctx.globalAlpha=opacity*alpha;
-    ctx.fillStyle=color;
-    ctx.fill();
-  }
-  ribbon(1,-.63,.1,tint,.12);
-  ribbon(1,-.43,.045,tint,.26);
-  ribbon(1,-.25,0,tint,.53);
-  ribbon(1,-.09,-.012,'#fffaff',.94);
-  ribbon(1.068,-.022,0,tint,.84);
-  ribbon(.8,-.016,0,'#fffaff',.65);
-  ribbon(.63,-.02,0,tint,.68);
-}
-function drawHeatRodWire(ctx, frame, x0, y0, z0, x1, y1, z1, time, taut = false) {
-  const segs = 20;
-  const pts = [];
-  const dx = x1 - x0, dy = y1 - y0;
-  const len = Math.hypot(dx, dy) || 1;
-  const px = -dy / len, py = dx / len;
-  const amp = taut ? 1.8 : 7.5;
-  for (let i = 0; i <= segs; i++) {
-    const u = i / segs;
-    const env = Math.sin(u * Math.PI);
-    const wave = Math.sin(u * 14.0 - time * 32.0) * amp * env;
-    const wx = lerp(x0, x1, u) + px * wave;
-    const wy = lerp(y0, y1, u) + py * wave;
-    const wz = lerp(z0, z1, u) + Math.cos(u * 10.0 - time * 24.0) * (taut ? 1.2 : 3.2) * env;
-    const sp = worldToScreen(wx, wy, wz, frame.camX, frame.camY, frame.zoom);
-    pts.push([sp.x, sp.y]);
-  }
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-  ctx.lineWidth = 4.2;
-  ctx.strokeStyle = '#090d12';
-  ctx.stroke();
-  ctx.lineWidth = 2.2;
-  ctx.strokeStyle = '#7f90a3';
-  ctx.stroke();
-  ctx.beginPath();
-  pts.forEach(([x, y], i) => {
-    const jx = (i > 0 && i < segs) ? (Math.sin(i * 19.3 + time * 65) * (taut ? 3.2 : 2.0)) : 0;
-    const jy = (i > 0 && i < segs) ? (Math.cos(i * 23.7 + time * 58) * (taut ? 3.2 : 2.0)) : 0;
-    if (i === 0) ctx.moveTo(x + jx, y + jy);
-    else ctx.lineTo(x + jx, y + jy);
-  });
-  ctx.lineWidth = taut ? 2.0 : 1.4;
-  ctx.strokeStyle = taut ? '#e6ffff' : '#6cf0ff';
-  ctx.stroke();
-  const [tx, ty] = pts[pts.length - 1];
-  ctx.fillStyle = '#090d12';
-  ctx.fillRect(tx - 4.5, ty - 4.5, 9, 9);
-  ctx.fillStyle = '#d8f9ff';
-  ctx.fillRect(tx - 3, ty - 3, 6, 6);
-  ctx.restore();
-}
-
-function drawStatusOverlay(ctx, frame, ent, sxScale, syScale) {
-  const hasImmune = (ent.stunImmuneTimer || 0) > 0;
-  const hasPara = (ent.paralysisTimer || 0) > 0;
-  const hasStun = (ent.hitstunTimer || 0) > 0;
-  if (!hasImmune && !hasPara && !hasStun) return;
-
-  const sp = worldToScreen(ent.x, ent.y, (ent.z || 0) + 20, frame.camX, frame.camY, frame.zoom);
-  const cx = sp.x * sxScale, cy = sp.y * syScale;
-
-  if (hasImmune) {
-    const pulse = 0.72 + 0.28 * Math.sin(state.time * 24);
-    ctx.save();
-    ctx.beginPath();
-    for (let i = 0; i <= 24; i++) {
-      const a = (i / 24) * Math.PI * 2;
-      const gp = worldToScreen(ent.x + Math.cos(a) * 18, ent.y + Math.sin(a) * 18, (ent.z || 0) + 2, frame.camX, frame.camY, frame.zoom);
-      if (i === 0) ctx.moveTo(gp.x * sxScale, gp.y * syScale);
-      else ctx.lineTo(gp.x * sxScale, gp.y * syScale);
-    }
-    ctx.closePath();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = `rgba(255, 255, 255, ${0.85 * pulse})`;
-    ctx.stroke();
-    ctx.font = '900 11px "Microsoft JhengHei", Consolas, monospace';
-    ctx.textAlign = 'center';
-    const protTxt = t('hud.status.protect', { sec: ent.stunImmuneTimer.toFixed(1) });
-    ctx.fillStyle = '#06090d';
-    ctx.fillText(protTxt, cx + 1, cy - 38);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(protTxt, cx, cy - 39);
-    ctx.restore();
-  } else if (hasPara) {
-    ctx.save();
-    for (let b = 0; b < 3; b++) {
-      ctx.beginPath();
-      const baseA = state.time * 9 + b * 2.1;
-      for (let k = 0; k <= 4; k++) {
-        const ang = baseA + k * 0.45;
-        const r = (14 + (k % 2 ? 7 : -3)) * frame.zoom;
-        const lx = cx + Math.cos(ang) * r;
-        const ly = cy + Math.sin(ang) * r * 0.75 + (k - 2) * 5;
-        if (k === 0) ctx.moveTo(lx, ly);
-        else ctx.lineTo(lx, ly);
-      }
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = b === 0 ? '#ffffff' : '#6cf0ff';
-      ctx.stroke();
-    }
-    ctx.font = '900 11px "Microsoft JhengHei", Consolas, monospace';
-    ctx.textAlign = 'center';
-    const paraTxt = t('hud.status.para', { sec: ent.paralysisTimer.toFixed(1) });
-    ctx.fillStyle = '#06090d';
-    ctx.fillText(paraTxt, cx + 1, cy - 38);
-    ctx.fillStyle = '#7bf2ff';
-    ctx.fillText(paraTxt, cx, cy - 39);
-    ctx.restore();
-  } else if (hasStun) {
-    ctx.save();
-    ctx.font = '900 11px "Microsoft JhengHei", Consolas, monospace';
-    ctx.textAlign = 'center';
-    const stunTxt = t('hud.status.stun');
-    ctx.fillStyle = '#06090d';
-    ctx.fillText(stunTxt, cx + 1, cy - 38);
-    ctx.fillStyle = '#ffe078';
-    ctx.fillText(stunTxt, cx, cy - 39);
-    ctx.restore();
-  }
-}
-
-function beamGlow(ctx,{x,y},radius){
-  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(radius) || radius <= 0.1) return;
-  const halo=ctx.createRadialGradient(x,y,0,x,y,radius);
-  halo.addColorStop(0,'#ffffff');
-  halo.addColorStop(.13,'#fff0ffef');
-  halo.addColorStop(.34,'#ff67d18a');
-  halo.addColorStop(1,'#ff239900');
-  ctx.fillStyle=halo;
-  ctx.fillRect(x-radius,y-radius,radius*2,radius*2);
-}
-
-// ======================== V5 STEEL-GRAY ARMORED COCKPIT HUD HELPERS ========================
-function hudPoly(ctx, pts) {
-  ctx.beginPath();
-  ctx.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-  ctx.closePath();
-}
-
-function drawArmorPlate(ctx, pts, y0, y1, topCol, midCol, botCol, strokeCol, lineWidth = 1.4) {
-  const g = ctx.createLinearGradient(0, y0, 0, y1);
-  g.addColorStop(0, topCol);
-  g.addColorStop(0.5, midCol);
-  g.addColorStop(1, botCol);
-  ctx.save();
-  hudPoly(ctx, pts);
-  ctx.fillStyle = g;
-  ctx.fill();
-  ctx.lineWidth = lineWidth;
-  ctx.strokeStyle = strokeCol;
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawHudHazardStripes(ctx, x, y, w, h, col = '#8a96a3', dir = 1) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.clip();
-  ctx.fillStyle = col;
-  const step = 8;
-  for (let sx = x - h; sx < x + w + h; sx += step) {
-    ctx.beginPath();
-    ctx.moveTo(sx, y + h);
-    ctx.lineTo(sx + 3.5, y + h);
-    ctx.lineTo(sx + 3.5 + dir * h * 0.7, y);
-    ctx.lineTo(sx + dir * h * 0.7, y);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawHudLedSlit(ctx, x, y, w, h, col = '#b8c8d8') {
-  ctx.fillStyle = col;
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = 'rgba(255,255,255,0.82)';
-  ctx.fillRect(x + 1, y + 0.4, Math.max(1, w - 2), Math.max(0.8, h * 0.42));
-}
-
-function drawHudSegBar(ctx, x, y, w, h, ratio, count, colOn, colOff = 'rgba(28, 34, 42, 0.90)', skew = 2) {
-  const gap = 1.8;
-  const sw = (w - gap * (count - 1)) / count;
-  const lit = Math.round(clamp(ratio, 0, 1) * count);
-  for (let i = 0; i < count; i++) {
-    const sx = x + i * (sw + gap);
-    hudPoly(ctx, [[sx + skew, y], [sx + sw + skew, y], [sx + sw, y + h], [sx, y + h]]);
-    ctx.fillStyle = i < lit ? colOn : colOff;
-    ctx.fill();
-    if (i < lit) {
-      ctx.fillStyle = 'rgba(255,255,255,0.22)';
-      ctx.fillRect(sx + skew, y, sw, 1.1);
-    }
-  }
-}
-
-function drawHudMicroIcon(ctx, kind, cx, cy, r, col) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.strokeStyle = col;
-  ctx.fillStyle = col;
-  ctx.lineWidth = Math.max(1.05, r * 0.22);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  if (kind === 'flame') {
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 1.15);
-    ctx.quadraticCurveTo(r * 0.72, -r * 0.45, r * 0.36, -r * 0.05);
-    ctx.quadraticCurveTo(r * 0.88, -r * 0.25, r * 0.76, r * 0.42);
-    ctx.quadraticCurveTo(r * 0.56, r * 1.05, 0, r * 1.05);
-    ctx.quadraticCurveTo(-r * 0.75, r * 1.0, -r * 0.76, r * 0.35);
-    ctx.quadraticCurveTo(-r * 0.72, -r * 0.35, 0, -r * 1.15);
-    ctx.fill();
-    ctx.fillStyle = '#14191f';
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 0.15);
-    ctx.quadraticCurveTo(r * 0.35, r * 0.35, 0, r * 0.78);
-    ctx.quadraticCurveTo(-r * 0.35, r * 0.35, 0, -r * 0.15);
-    ctx.fill();
-  } else if (kind === 'reticle') {
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-r * 1.08, 0); ctx.lineTo(-r * 0.42, 0);
-    ctx.moveTo(r * 0.42, 0); ctx.lineTo(r * 1.08, 0);
-    ctx.moveTo(0, -r * 1.08); ctx.lineTo(0, -r * 0.42);
-    ctx.moveTo(0, r * 0.42); ctx.lineTo(0, r * 1.08);
-    ctx.stroke();
-  } else if (kind === 'blast') {
-    ctx.beginPath();
-    const pts = [
-      [-0.95, 0.65], [-0.35, 0.18], [-0.88, -0.25], [-0.22, -0.12],
-      [-0.45, -0.88], [0.02, -0.28], [0.45, -0.92], [0.26, -0.15],
-      [0.95, -0.32], [0.38, 0.16], [0.92, 0.65], [0.2, 0.36],
-      [0, 0.68], [-0.2, 0.36],
-    ];
-    ctx.moveTo(pts[0][0] * r, pts[0][1] * r);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * r, pts[i][1] * r);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function getWeaponArtKey(unit, slotIdx) {
-  const uid = unit.id;
-  if (slotIdx === 1) {
-    if (uid === 'zaku' || uid === 'char') return 'zaku_mg';
-    if (uid === 'gouf') return 'vulcan';
-    if (uid === 'dom') return 'bazooka';
-    if (uid === 'kampfer') return 'shotgun';
-    if (uid === 'gm' || uid === 'gundam') return 'efsf_mg';
-    if (uid === 'ref_gm79') return 'beam_spray';
-    return 'beam_rifle';
-  }
-  if (slotIdx === 2) {
-    if (uid === 'zaku' || uid === 'char') return 'heat_hawk';
-    if (uid === 'gouf' || uid === 'dom') return 'heat_saber';
-    if (uid === 'guncannon') return 'fist';
-    return 'beam_saber';
-  }
-  if (slotIdx === 3) {
-    if (uid === 'gouf') return 'whip';
-    if (uid === 'guncannon' || uid === 'gundam') return 'asr';
-    if (unit.builtin3) return unit.builtin3.weapon === 'asr' ? 'asr' : 'bazooka';
-    if (mech.specialWeapon === 'asr') return 'asr';
-    if (mech.specialWeapon === 'bazooka') return 'bazooka';
-    return unit.hasSpecialWeapons ? 'bazooka' : 'asr';
-  }
-  // Slot 4 (Sub-weapon)
-  if (unit.vulcan || unit.tripleGunSub) return 'vulcan';
-  if (unit.scatterBeamSub) return 'scatter_beam';
-  if (unit.sturmFaustSub) return 'sturm_faust';
-  return 'missile_pod';
-}
-
-function drawArmoredWingGauge(ctx, side, cw, ch, ratio, labelTop, valText, subText, warn, compactMob, cockpitScale = 1) {
-  const isLeft = side === 'left';
-  const yCenter = compactMob ? (isLeft ? ch * 0.42 : ch * 0.34) : ch * 0.50;
-  const gH = compactMob ? (isLeft ? 228 : 196) : 264;
-  const yTop = Math.round(yCenter - gH * 0.5);
-  const yBot = yTop + gH;
-  const saiL = compactMob ? Math.round(safeInsetLeft / Math.max(0.35, cockpitScale)) : 0;
-  const saiR = compactMob ? Math.round(safeInsetRight / Math.max(0.35, cockpitScale)) : 0;
-  const xEdge = isLeft ? (8 + saiL) : (cw - 8 - saiR);
-  const dir = isLeft ? 1 : -1;
-  const bend = compactMob ? 10 : 12;
-  const thick = compactMob ? 21 : 24;
-
-  const outer = [
-    [xEdge, yTop + 7],
-    [xEdge + dir * (thick + 5), yTop - 5],
-    [xEdge + dir * (thick + 10), yTop + 7],
-    [xEdge + dir * (thick - bend + 8), yTop + Math.round(gH * 0.28)],
-    [xEdge + dir * (thick - bend + 8), yBot - Math.round(gH * 0.28)],
-    [xEdge + dir * (thick + 10), yBot - 7],
-    [xEdge + dir * (thick + 5), yBot + 5],
-    [xEdge, yBot - 7],
-  ];
-  drawArmorPlate(ctx, outer, yTop, yBot, '#2b323b', '#1b2027', '#11151b', warn ? '#d85864' : '#6c7986', 1.4);
-
-  const inner = [
-    [xEdge + dir * 4, yTop + 10],
-    [xEdge + dir * (thick + 3), yTop + 3],
-    [xEdge + dir * (thick - bend + 4), yTop + Math.round(gH * 0.29)],
-    [xEdge + dir * (thick - bend + 4), yBot - Math.round(gH * 0.29)],
-    [xEdge + dir * (thick + 3), yBot - 3],
-    [xEdge + dir * 4, yBot - 10],
-  ];
-  hudPoly(ctx, inner);
-  ctx.fillStyle = 'rgba(10, 13, 18, 0.92)';
-  ctx.fill();
-
-  const segs = compactMob ? 16 : 22;
-  const padY = 12;
-  const spanY = gH - padY * 2;
-  const segH = Math.max(2, (spanY / segs) - 2);
-  const lit = Math.round(clamp(ratio, 0, 1) * segs);
-  const bw = compactMob ? 10 : 12;
-  for (let i = 0; i < segs; i++) {
-    const frac = i / Math.max(1, segs - 1);
-    const sy = yBot - padY - (i + 1) * (spanY / segs);
-    const curveX = Math.max(0, (Math.abs(frac - 0.5) * 2 - 0.42) / 0.58) * bend;
-    const bx0 = xEdge + dir * (7 + curveX);
-    const isLit = i < lit;
-    let col;
-    if (isLeft) {
-      col = warn ? '#ff5264' : (frac > 0.72 ? '#5ae2c8' : (frac > 0.25 ? '#48d68c' : '#e85868'));
-    } else {
-      col = warn ? '#ff5648' : (frac > 0.65 ? '#e89642' : (frac > 0.35 ? '#66c2ea' : '#58a8d8'));
-    }
-    ctx.fillStyle = isLit ? col : 'rgba(34, 42, 52, 0.56)';
-    const rx = isLeft ? bx0 : bx0 - bw;
-    ctx.fillRect(rx, sy, bw, segH);
-    if (isLit) {
-      ctx.fillStyle = 'rgba(255,255,255,0.24)';
-      ctx.fillRect(rx, sy, bw, 1);
-    }
-  }
-
-  const ledCol = warn ? '#ff5864' : (isLeft ? '#84dcb4' : '#8ac6e0');
-  drawHudLedSlit(ctx, isLeft ? xEdge + 2 : xEdge - 4, yCenter - 20, 2, 40, ledCol);
-
-  const tx = isLeft ? (xEdge + thick + 11) : (xEdge - thick - 11);
-  ctx.save();
-  ctx.textAlign = isLeft ? 'left' : 'right';
-  ctx.font = '900 10px Consolas, "Microsoft JhengHei", monospace';
-  ctx.fillStyle = warn ? '#ff8e98' : '#aebbc8';
-  ctx.fillText(labelTop, tx, yTop + 14);
-  ctx.font = '900 14px Consolas, monospace';
-  ctx.fillStyle = warn ? '#ffd6da' : '#eef4fa';
-  ctx.fillText(valText, tx, yTop + 30);
-  ctx.font = '700 9px Consolas, "Microsoft JhengHei", monospace';
-  ctx.fillStyle = warn ? '#ff9688' : '#9aa8b6';
-  ctx.fillText(subText, tx, yBot - 5);
-  ctx.restore();
-}
-
-function drawTopLeftUnitChip(ctx, unit, locUnitName, apRatio, overheated) {
-  // Flush against top-left edge ("機體名稱靠邊")!
-  const x = 10, y = 10;
-  const h = 50;
-  const imgSz = 42;
-  ctx.font = '900 11.5px "Microsoft JhengHei UI", "Microsoft JhengHei", Consolas, monospace';
-  const nameW = Math.ceil(ctx.measureText(locUnitName).width);
-  const w = Math.max(168, Math.min(256, imgSz + 22 + nameW + 10));
-  const pts = [
-    [x, y], [x + w - 8, y], [x + w, y + 8],
-    [x + w, y + h], [x + 8, y + h], [x, y + h - 8],
-  ];
-  const alertEdge = overheated || apRatio < 0.28;
-  drawArmorPlate(ctx, pts, y, y + h, '#252c34', '#161b22', '#0f1318', alertEdge ? '#d85864' : '#6c7a88', 1.4);
-
-  const uPort = getPixelPortrait(unit.portraitKey);
-  if (uPort) {
-    ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#0a0e14';
-    ctx.fillRect(x + 4, y + 4, imgSz, imgSz);
-    ctx.drawImage(uPort, x + 4, y + 4, imgSz, imgSz);
-  }
-  ctx.strokeStyle = alertEdge ? '#e87882' : '#8fa0b0';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + 4, y + 4, imgSz, imgSz);
-
-  const tx0 = x + imgSz + 11;
-  ctx.fillStyle = '#f0f5fa';
-  ctx.fillText(locUnitName, tx0, y + 18);
-
-  const facTag = state.faction === 'efsf' ? 'E.F.S.F.' : 'ZEON';
-  const envTag = isSpaceMap() ? '0G SPACE' : `ALT ${String(Math.round(mech.z)).padStart(2, '0')}m`;
-  ctx.font = '700 9.2px Consolas, monospace';
-  ctx.fillStyle = '#a4b4c4';
-  ctx.fillText(`${facTag} · ${envTag}`, tx0, y + 32);
-
-  const statusTxt = overheated ? '⚠ OVERHEAT' : (apRatio < 0.28 ? '⚠ LOW AP' : 'SYS ONLINE');
-  ctx.fillStyle = alertEdge ? '#ff808c' : '#70d8a4';
-  ctx.fillText(statusTxt, tx0, y + 44);
-}
-
-function drawTopRightRadar(ctx, cw, touchHudMode, cockpitScale) {
-  // Positioned cleanly in TOP-RIGHT ("雷達移動到右上") — on Touch UI, docked cleanly to the left of #touch-btn-pause!
-  const sz = touchHudMode ? 80 : 88;
-  let rightOffset = 12;
-  if (touchHudMode) {
-    const pauseEl = document.getElementById('touch-btn-pause');
-    const pRect = pauseEl ? pauseEl.getBoundingClientRect() : null;
-    const pauseCssRight = (pRect && pRect.width > 0) ? (viewCssW - pRect.left + 8) : 54;
-    rightOffset = Math.max(58, Math.round(pauseCssRight / Math.max(0.35, cockpitScale)));
-  }
-  const x = Math.round(cw - sz - rightOffset);
-  const y = 10;
-  const cut = 12;
-  const oct = [
-    [x + cut, y], [x + sz - cut, y], [x + sz, y + cut], [x + sz, y + sz - cut],
-    [x + sz - cut, y + sz], [x + cut, y + sz], [x, y + sz - cut], [x, y + cut],
-  ];
-  drawArmorPlate(ctx, oct, y, y + sz, '#20262e', '#14191f', '#0d1116', '#6c7a88', 1.5);
-
-  const cx = x + sz * 0.5;
-  const cy = y + sz * 0.5;
-  const r = sz * 0.39;
-  const range = isSpaceMap() ? 680 : 540;
-
-  ctx.save();
-  // Clip inside inner octagon
-  hudPoly(ctx, [
-    [x + cut + 1, y + 2], [x + sz - cut - 1, y + 2], [x + sz - 2, y + cut + 1], [x + sz - 2, y + sz - cut - 1],
-    [x + sz - cut - 1, y + sz - 2], [x + cut + 1, y + sz - 2], [x + 2, y + sz - cut - 1], [x + 2, y + cut + 1],
-  ]);
-  ctx.clip();
-
-  // Concentric radar rings & crosshairs
-  ctx.strokeStyle = 'rgba(150, 172, 192, 0.28)';
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
-  ctx.beginPath(); ctx.arc(cx, cy, r * 0.55, 0, Math.PI * 2); ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
-  ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
-  ctx.stroke();
-
-  // Live rotating tactical scan sweep cone
-  const swAng = (state.time * 2.1) % (Math.PI * 2);
-  ctx.fillStyle = 'rgba(164, 204, 228, 0.14)';
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.arc(cx, cy, r, swAng - 0.52, swAng);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(196, 226, 244, 0.42)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.cos(swAng) * r, cy + Math.sin(swAng) * r);
-  ctx.stroke();
-
-  // Space Warships on radar (compact colored bars)
-  if (isSpaceMap() && spaceFleet.length > 0) {
-    for (const sh of spaceFleet) {
-      if (sh.hp <= 0) continue;
-      const dx = clamp((sh.x - mech.x) / range, -0.94, 0.94);
-      const dy = clamp((sh.y - mech.y) / range, -0.94, 0.94);
-      const rx = cx + dx * r, ry = cy + dy * r;
-      ctx.fillStyle = sh.isFriendly ? '#6ec6e8' : '#ff6a4c';
-      const wBar = sh.shipClass === 'flagship' ? 6 : 4;
-      ctx.fillRect(rx - wBar * 0.5, ry - 2, wBar, 4);
-    }
-  }
-  // Intruder Boss Flagship on radar
-  if (isSpaceMap() && whiteBaseEvent && whiteBaseEvent.hp > 0 && !whiteBaseEvent.retreating) {
-    const dx = clamp((whiteBaseEvent.x - mech.x) / range, -0.94, 0.94);
-    const dy = clamp((whiteBaseEvent.y - mech.y) / range, -0.94, 0.94);
-    ctx.fillStyle = '#ff9848';
-    ctx.fillRect(cx + dx * r - 3.5, cy + dy * r - 2.5, 7, 5);
-  }
-  // Supply Crates / Pickups on radar (tiny mint dots)
-  for (const pk of pickups) {
-    const dx = (pk.x - mech.x) / range;
-    const dy = (pk.y - mech.y) / range;
-    if (dx * dx + dy * dy > 1.0) continue;
-    ctx.fillStyle = '#5ee8a4';
-    ctx.fillRect(cx + dx * r - 1.2, cy + dy * r - 1.2, 2.4, 2.4);
-  }
-  // Enemy MS / Tanks / Bosses on radar
-  for (const t of destructibles) {
-    if (!t.isEnemy || t.hp <= 0) continue;
-    let dx = (t.x - mech.x) / range;
-    let dy = (t.y - mech.y) / range;
-    const d = Math.hypot(dx, dy);
-    if (d > 0.95) { dx = (dx / d) * 0.95; dy = (dy / d) * 0.95; }
-    const rx = cx + dx * r, ry = cy + dy * r;
-    if (t.isBoss) {
-      ctx.fillStyle = '#f2c850';
-      hudPoly(ctx, [[rx, ry - 3.6], [rx + 3.4, ry], [rx, ry + 3.6], [rx - 3.4, ry]]);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = t.isMs ? '#ff5060' : '#f29e4c';
-      ctx.beginPath();
-      ctx.arc(rx, ry, t.isMs ? 2.2 : 1.7, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  // Player center directional chevron
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate((mech.aimYaw ?? 0) + Math.PI * 0.5);
-  ctx.fillStyle = '#e6f2fc';
-  hudPoly(ctx, [[0, -4], [3.2, 3.2], [0, 1.5], [-3.2, 3.2]]);
-  ctx.fill();
-  ctx.restore();
-  ctx.restore();
-}
-
-function drawV5WeaponConsole(ctx, xCenter, yBottom, slots) {
-  const cw = 122, ch = 68, gap = 7, padX = 12, padTop = 18, padBot = 8;
-  const totalW = cw * 4 + gap * 3 + padX * 2;
-  const totalH = ch + padTop + padBot;
-  const x0 = Math.round(xCenter - totalW * 0.5);
-  const y0 = yBottom - totalH;
-  const bev = 14;
-
-  // Double-bevel chamfered steel-gray chassis housing
-  const outerPts = [
-    [x0 + bev, y0 + 4],
-    [xCenter - 72, y0 + 4], [xCenter - 62, y0 - 3],
-    [xCenter + 62, y0 - 3], [xCenter + 72, y0 + 4],
-    [x0 + totalW - bev, y0 + 4], [x0 + totalW, y0 + bev + 4],
-    [x0 + totalW, yBottom - 2], [x0 + totalW - 8, yBottom],
-    [x0 + 8, yBottom], [x0, yBottom - 2], [x0, y0 + bev + 4],
-  ];
-  ctx.save();
-  hudPoly(ctx, outerPts);
-  const bgG = ctx.createLinearGradient(0, y0, 0, yBottom);
-  bgG.addColorStop(0, 'rgba(30, 36, 43, 0.90)');
-  bgG.addColorStop(0.55, 'rgba(18, 22, 28, 0.93)');
-  bgG.addColorStop(1, 'rgba(11, 14, 18, 0.96)');
-  ctx.fillStyle = bgG;
-  ctx.fill();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = 'rgba(128, 144, 160, 0.72)';
-  ctx.stroke();
-
-  // Inner thin chamfer contour line
-  hudPoly(ctx, [
-    [x0 + bev + 2, y0 + 7.5], [x0 + totalW - bev - 2, y0 + 7.5],
-    [x0 + totalW - 3.5, y0 + bev + 5], [x0 + totalW - 3.5, yBottom - 3.5],
-    [x0 + 3.5, yBottom - 3.5], [x0 + 3.5, y0 + bev + 5],
-  ]);
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = 'rgba(92, 108, 124, 0.34)';
-  ctx.stroke();
-
-  ctx.font = '900 8.5px Consolas, "Microsoft JhengHei", monospace';
-  ctx.fillStyle = '#ccd7e2';
-  ctx.textAlign = 'center';
-  ctx.fillText('WEAPONS', xCenter, y0 + 9.2);
-  ctx.textAlign = 'left';
-  ctx.restore();
-
-  for (let i = 0; i < slots.length; i++) {
-    const sl = slots[i];
-    const bx = x0 + padX + i * (cw + gap);
-    const by = y0 + padTop;
-    const isAct = sl.active;
-    const isWarn = sl.warn;
-    const isAuto = sl.autoLit;
-    const cCut = 6;
-    const cardPts = [
-      [bx + cCut, by], [bx + cw - cCut, by], [bx + cw, by + cCut],
-      [bx + cw, by + ch - cCut], [bx + cw - cCut, by + ch], [bx + cCut, by + ch],
-      [bx, by + ch - cCut], [bx, by + cCut],
-    ];
-
-    ctx.save();
-    hudPoly(ctx, cardPts);
-    const cg = ctx.createLinearGradient(bx, by, bx, by + ch);
-    if (isAuto) {
-      cg.addColorStop(0, 'rgba(72, 62, 34, 0.62)');
-      cg.addColorStop(1, 'rgba(20, 18, 12, 0.90)');
-    } else if (isAct) {
-      cg.addColorStop(0, 'rgba(66, 80, 96, 0.56)');
-      cg.addColorStop(0.5, 'rgba(30, 38, 48, 0.72)');
-      cg.addColorStop(1, 'rgba(20, 26, 34, 0.88)');
-    } else {
-      cg.addColorStop(0, 'rgba(34, 41, 49, 0.62)');
-      cg.addColorStop(0.5, 'rgba(20, 25, 31, 0.76)');
-      cg.addColorStop(1, 'rgba(13, 17, 22, 0.88)');
-    }
-    ctx.fillStyle = cg;
-    ctx.fill();
-    ctx.lineWidth = (isAct || isAuto) ? 1.6 : 1.05;
-    ctx.strokeStyle = isAuto ? '#e8c468' : (isWarn ? '#d85864' : (isAct ? '#d4e2ee' : 'rgba(112, 126, 140, 0.52)'));
-    ctx.stroke();
-    ctx.restore();
-
-    const padIn = 7;
-    const keyY = by + 11.5;
-    ctx.font = '900 8.2px Consolas, monospace';
-    ctx.fillStyle = isAuto ? '#f0d47e' : (isAct ? '#d8e6f2' : '#7e8f9f');
-    ctx.fillText(sl.id, bx + padIn, keyY);
-
-    const idW = ctx.measureText(sl.id).width;
-    ctx.font = '700 8.8px "Microsoft JhengHei", sans-serif';
-    ctx.fillStyle = sl.dim ? '#6c7a88' : (isAct || isAuto ? '#f4f8fc' : '#bcc8d4');
-    // Clip long weapon names cleanly inside card width
-    const maxNameW = cw - padIn * 2 - idW - 6;
-    let dispName = sl.name;
-    while (dispName.length > 2 && ctx.measureText(dispName).width > maxNameW) {
-      dispName = dispName.slice(0, -1);
-    }
-    ctx.fillText(dispName, bx + padIn + idW + 5, keyY);
-
-    // Hairline divider
-    ctx.strokeStyle = isAct ? 'rgba(212, 226, 238, 0.32)' : 'rgba(128, 142, 156, 0.20)';
-    ctx.lineWidth = 0.85;
-    ctx.beginPath();
-    ctx.moveTo(bx + padIn, by + 15.5);
-    ctx.lineTo(bx + cw - padIn, by + 15.5);
-    ctx.stroke();
-
-    // High-detail transparent weapon blueprint sprite
-    const spr = HUD_WEAPON_IMGS[sl.art];
-    if (spr && spr.complete && spr.naturalWidth > 0) {
-      const boxW = cw - padIn * 2 - 4;
-      const boxH = 28;
-      const fit = Math.min(boxW / spr.naturalWidth, boxH / spr.naturalHeight);
-      const dw = spr.naturalWidth * fit;
-      const dh = spr.naturalHeight * fit;
-      const dx = bx + (cw - dw) * 0.5;
-      const dy = by + 17.5 + (boxH - dh) * 0.5;
-      ctx.save();
-      ctx.globalAlpha = sl.dim ? 0.24 : (isAct || isAuto ? 1.0 : 0.76);
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(spr, dx, dy, dw, dh);
-      ctx.restore();
-    }
-
-    // Bottom telemetry row: bold current value + muted "/ max"
-    const rowY = by + 55.5;
-    ctx.font = '900 11px Consolas, "Microsoft JhengHei", monospace';
-    ctx.fillStyle = isWarn ? '#ff7266' : (isAuto ? '#ffe082' : (sl.dim ? '#6c7a88' : (isAct ? '#f2f7fc' : '#ced8e2')));
-    ctx.fillText(sl.valMain, bx + padIn, rowY);
-    if (sl.valSub) {
-      const mw = ctx.measureText(sl.valMain).width;
-      ctx.font = '700 8px Consolas, monospace';
-      ctx.fillStyle = '#7e8c9a';
-      ctx.fillText(sl.valSub, bx + padIn + mw + 2, rowY);
-    }
-
-    // Right status pill OR micro vector icon
-    if (sl.badge) {
-      ctx.save();
-      const bw = 31, bh = 10.5;
-      const rx = bx + cw - padIn - bw, ry = rowY - bh + 1.5;
-      ctx.fillStyle = isAuto ? 'rgba(240, 200, 88, 0.16)' : 'rgba(130, 152, 168, 0.14)';
-      ctx.strokeStyle = isAuto ? 'rgba(240, 200, 88, 0.72)' : (isAct ? 'rgba(196, 214, 228, 0.65)' : 'rgba(128, 144, 158, 0.45)');
-      ctx.lineWidth = 0.9;
-      ctx.fillRect(rx, ry, bw, bh);
-      ctx.strokeRect(rx, ry, bw, bh);
-      ctx.font = '900 6.8px Consolas, monospace';
-      ctx.fillStyle = isAuto ? '#ffe082' : (isAct ? '#dce8f2' : '#9aa8b6');
-      ctx.textAlign = 'center';
-      ctx.fillText(sl.badge, rx + bw * 0.5, ry + 7.6);
-      ctx.restore();
-    } else if (sl.microIcon && !sl.dim) {
-      drawHudMicroIcon(ctx, sl.microIcon, bx + cw - padIn - 5.5, rowY - 4, 4.5, isWarn ? '#ff7266' : '#9aa8b6');
-    }
-
-    // Sleek slim glowing bar at bottom
-    const barX = bx + padIn, barY = by + 60, barW = cw - padIn * 2, barH = 3.2;
-    ctx.fillStyle = 'rgba(42, 50, 60, 0.80)';
-    ctx.fillRect(barX, barY, barW, barH);
-    const fillW = Math.round(barW * clamp(sl.ratio, 0, 1));
-    if (fillW > 0) {
-      ctx.fillStyle = isWarn ? '#ff5c54' : (isAuto ? '#f0ca68' : (isAct ? '#d4e2ee' : '#8b99a8'));
-      ctx.fillRect(barX, barY, fillW, barH);
-    }
-  }
-}
-
 function drawCockpitContacts(ctx,cx,radCy,rxR,ryR) {
   const s = v => v * 3;
   // Live Radar Blips (Warships, Intruder Ship, Pickups, Enemy MS/Tanks/Bosses)
@@ -9109,9 +7677,9 @@ function drawHud(frame) {
   const syScale = viewCssH / LOGICAL_H;
 
   // Render Global Hitstun / Paralysis / White Protection Overlays for Player & All Enemies
-  if (!state.gameOver) drawStatusOverlay(ctx, frame, mech, sxScale, syScale);
-  for (const t of destructibles) {
-    if (t.isEnemy && t.hp > 0) drawStatusOverlay(ctx, frame, t, sxScale, syScale);
+  if (!state.gameOver) drawStatusOverlay(ctx, frame, mech, sxScale, syScale, state.time, t);
+  for (const en of destructibles) {
+    if (en.isEnemy && en.hp > 0) drawStatusOverlay(ctx, frame, en, sxScale, syScale, state.time, t);
   }
 
   // Melee Dash+Slash Effective Range Ring (shown whenever weapon [2] Melee is equipped!)
@@ -9597,7 +8165,7 @@ function drawHud(frame) {
   const slot1 = {
     id: k1Tag,
     name: wl.rifle,
-    art: getWeaponArtKey(unit, 1),
+    art: getWeaponArtKey(unit, 1, mech.specialWeapon),
     valMain: reloading1 ? `${mech.reloadTimer.toFixed(1)}s` : String(mech.ammo).padStart(2, '0'),
     valSub: reloading1 ? '' : `/ ${mech.maxAmmo}`,
     ratio: reloading1 ? (1.0 - mech.reloadTimer / (BASE_RELOAD_DUR * mech.reloadMult)) : (mech.ammo / Math.max(1, mech.maxAmmo)),
@@ -9614,7 +8182,7 @@ function drawHud(frame) {
   const slot2 = {
     id: k2Tag,
     name: wl.melee.replace(/三連斬|三連擊/, ''),
-    art: getWeaponArtKey(unit, 2),
+    art: getWeaponArtKey(unit, 2, mech.specialWeapon),
     valMain: mech.axeSwingTime > 0 ? `${mech.axeComboStep + 1}/3` : `${Math.round(dashRatio * 100)}%`,
     valSub: '',
     ratio: dashRatio,
@@ -9651,7 +8219,7 @@ function drawHud(frame) {
     slot3 = {
       id: k3Tag,
       name: t(b3.labelKey),
-      art: getWeaponArtKey(unit, 3),
+      art: getWeaponArtKey(unit, 3, mech.specialWeapon),
       valMain: bazReady ? (b3.twin ? `2×${mech.specialAmmo}` : String(mech.specialAmmo).padStart(2, '0')) : `${mech.twinBazReloadTimer.toFixed(1)}s`,
       valSub: bazReady ? (b3.twin ? '' : `/ ${String(mech.specialMaxAmmo).padStart(2, '0')}`) : '',
       ratio: bazRatio,
@@ -9665,7 +8233,7 @@ function drawHud(frame) {
     slot3 = {
       id: k3Tag,
       name: hasSpec ? specShort : (unit.hasSpecialWeapons ? t('hud.slot3_empty').replace(/^\[3\]\s*/, '') : '—'),
-      art: getWeaponArtKey(unit, 3),
+      art: getWeaponArtKey(unit, 3, mech.specialWeapon),
       valMain: hasSpec ? String(mech.specialAmmo).padStart(2, '0') : '—',
       valSub: hasSpec ? `/ ${String(mech.specialMaxAmmo).padStart(2, '0')}` : '',
       ratio: hasSpec ? (mech.specialAmmo / Math.max(1, mech.specialMaxAmmo)) : 0,
@@ -9692,7 +8260,7 @@ function drawHud(frame) {
   const slot4 = {
     id: k4Tag,
     name: subName,
-    art: getWeaponArtKey(unit, 4),
+    art: getWeaponArtKey(unit, 4, mech.specialWeapon),
     valMain: burstActive ? `${mech.vulcanBurstTimer.toFixed(1)}s` : (misReady ? (isBurstSub ? '∞' : `×${mech.missileCount}`) : `${subCd.toFixed(1)}s`),
     valSub: '',
     ratio: misRatio,
@@ -9714,14 +8282,6 @@ let lastTime = performance.now();
 let fpsFrames = 0;
 let fpsAccum = 0;
 
-glCanvas.addEventListener('webglcontextlost', (e) => {
-  e.preventDefault();
-  console.warn('[WebGL] Context lost — pausing frame updates until restored.');
-});
-glCanvas.addEventListener('webglcontextrestored', () => {
-  console.info('[WebGL] Context restored — resizing viewport.');
-  resizeViewports();
-});
 document.addEventListener('visibilitychange', () => {
   sfx.setBackgroundHidden(document.hidden);
   if (!document.hidden) lastTime = performance.now();
@@ -9729,43 +8289,6 @@ document.addEventListener('visibilitychange', () => {
 
 // ======================== NATIVE GAMEPAD CONTROLLER (RAZER EDGE / XBOX / PS / SWITCH) ========================
 // Customizable button map (Razer Edge default: L2=Sub, R2=Heavy/W3, L1=Auto-Fire, R1=Reload, X=W1, Y=Melee, A=Jump, B=Dash)
-const GP_STORAGE_KEY = 'gundam_pixel_gp_map_v2';
-const GP_DEFAULT_MAP = {
-  fire1: 2,     // X / □
-  melee: 3,     // Y / △
-  heavy: 7,     // R2 / RT
-  sub: 6,       // L2 / LT
-  autoFire: 4,  // L1 / LB
-  dash: 1,      // B / ○
-  jump: 0,      // A / ×
-  reload: 5,    // R1 / RB
-  zoom: 11,     // R3
-};
-const GP_ACTION_ORDER = ['fire1', 'melee', 'heavy', 'sub', 'autoFire', 'dash', 'jump', 'reload', 'zoom'];
-const GP_BTN_LABELS = {
-  0: 'A / ×', 1: 'B / ○', 2: 'X / □', 3: 'Y / △',
-  4: 'L1 / LB', 5: 'R1 / RB', 6: 'L2 / LT', 7: 'R2 / RT',
-  8: 'VIEW', 9: 'START', 10: 'L3', 11: 'R3',
-  12: 'D-UP', 13: 'D-DN', 14: 'D-LT', 15: 'D-RT',
-};
-
-function loadGamepadMap() {
-  try {
-    const raw = window.localStorage.getItem(GP_STORAGE_KEY);
-    if (!raw) return { ...GP_DEFAULT_MAP };
-    const parsed = JSON.parse(raw);
-    const out = { ...GP_DEFAULT_MAP };
-    for (const k of GP_ACTION_ORDER) {
-      if (typeof parsed[k] === 'number' && parsed[k] >= 0 && parsed[k] <= 15 && parsed[k] !== 9) {
-        out[k] = parsed[k];
-      }
-    }
-    return out;
-  } catch {
-    return { ...GP_DEFAULT_MAP };
-  }
-}
-
 function isSemiAutoAimEnabled() {
   return isTouchUiEnabled() || state.gamepadActive || state.aimMode === 'semi';
 }
@@ -9867,88 +8390,12 @@ function syncAimModeUi() {
   }
 }
 
-const KM_STORAGE_KEY = 'gundam_pixel_km_map_v1';
-const KM_ACTION_ORDER = ['fire1', 'melee', 'sub', 'heavy', 'jump', 'dash', 'reload', 'zoom'];
-const KM_DEFAULT_MAP = {
-  fire1:  'Mouse0',
-  melee:  'Mouse2',
-  sub:    'KeyQ',
-  heavy:  'KeyE',
-  jump:   'Space',
-  dash:   'ShiftLeft',
-  reload: 'KeyR',
-  zoom:   'KeyC',
-};
-
-const KB_STORAGE_KEY = 'gundam_pixel_kb_map_v1';
-const KB_DEFAULT_MAP = {
-  fire1:    'KeyJ',
-  melee:    'KeyK',
-  sub:      'KeyU',
-  heavy:    'KeyI',
-  jump:     'Space',
-  dash:     'ShiftLeft',
-  reload:   'KeyR',
-  autoFire: 'KeyF',
-  zoom:     'KeyC',
-};
-
-function loadStringBindMap(storageKey, defaults, order) {
-  try {
-    const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return { ...defaults };
-    const parsed = JSON.parse(raw);
-    const out = { ...defaults };
-    for (const k of order) {
-      if (typeof parsed[k] === 'string' && parsed[k].length > 0) out[k] = parsed[k];
-    }
-    return out;
-  } catch {
-    return { ...defaults };
-  }
-}
-
 function saveKmMap() {
-  try { window.localStorage.setItem(KM_STORAGE_KEY, JSON.stringify(kmMap)); } catch {}
+  saveStringBindMap(KM_STORAGE_KEY, kmMap);
 }
 
 function saveKbMap() {
-  try { window.localStorage.setItem(KB_STORAGE_KEY, JSON.stringify(kbMap)); } catch {}
-}
-
-function bindKeyInMap(map, order, actionKey, newCode, saveFn) {
-  const oldCode = map[actionKey];
-  for (const k of order) {
-    if (k !== actionKey && map[k] === newCode) {
-      map[k] = oldCode;
-      break;
-    }
-  }
-  map[actionKey] = newCode;
-  saveFn();
-}
-
-function getInputCodeLabel(code) {
-  if (!code) return '---';
-  if (code === 'Mouse0') return 'LMB';
-  if (code === 'Mouse1') return 'MMB';
-  if (code === 'Mouse2') return 'RMB';
-  if (code === 'Mouse3') return 'MB4';
-  if (code === 'Mouse4') return 'MB5';
-  if (code.startsWith('Key')) return code.slice(3);
-  if (code.startsWith('Digit')) return code.slice(5);
-  if (code === 'Space') return 'SPACE';
-  if (code === 'ShiftLeft') return 'L-SHIFT';
-  if (code === 'ShiftRight') return 'R-SHIFT';
-  if (code === 'ControlLeft') return 'L-CTRL';
-  if (code === 'ControlRight') return 'R-CTRL';
-  if (code === 'AltLeft') return 'L-ALT';
-  if (code === 'AltRight') return 'R-ALT';
-  if (code === 'ArrowUp') return '↑';
-  if (code === 'ArrowDown') return '↓';
-  if (code === 'ArrowLeft') return '←';
-  if (code === 'ArrowRight') return '→';
-  return code.toUpperCase();
+  saveStringBindMap(KB_STORAGE_KEY, kbMap);
 }
 
 let gpMap = loadGamepadMap();
@@ -9981,11 +8428,7 @@ if (btnBindTabKb)  btnBindTabKb.addEventListener('click',  () => { sfx.unlock();
 if (btnBindTabPad) btnBindTabPad.addEventListener('click', () => { sfx.unlock(); sfx.playHitClank(); setBindConfigTab('pad'); });
 
 function saveGamepadMap() {
-  try { window.localStorage.setItem(GP_STORAGE_KEY, JSON.stringify(gpMap)); } catch {}
-}
-
-function getGamepadBtnLabel(idx) {
-  return GP_BTN_LABELS[idx] || `BTN ${idx}`;
+  persistGamepadMap(gpMap);
 }
 
 function cancelGamepadBind() {
@@ -10487,65 +8930,6 @@ function drawInspection(draws, rig, id, x, y, angle) {
 }
 
 
-
-const HANGAR_WEAPONS = {
-  ref_gm79: [{key:'spray',labelKey:'hw.spray'},{key:'melee',labelKey:'hw.saber'},{key:'bazooka',labelKey:'hw.efsf_bazooka'}],
-  ref_rx78: [{key:'rifle',labelKey:'hw.rifle_shield'},{key:'melee',labelKey:'hw.saber_shield'},{key:'bazooka',labelKey:'hw.efsf_bazooka'}],
-  guncannon: [{key:'rifle',labelKey:'hw.beam_rifle'},{key:'melee',labelKey:'hw.fist'},{key:'bazooka',labelKey:'hw.guncannon_240'}],
-  zaku: [
-    { key: 'rifle',   labelKey: 'hw.zaku_mg' },
-    { key: 'melee',   labelKey: 'hw.heat_hawk' },
-    { key: 'bazooka', labelKey: 'hw.zaku_bazooka' },
-    { key: 'asr',     labelKey: 'hw.asr' },
-  ],
-  gouf: [
-    { key: 'gatling', labelKey: 'hw.gatling' },
-    { key: 'melee',   labelKey: 'hw.heat_sword' },
-    { key: 'whip',    labelKey: 'hw.whip' },
-  ],
-  dom: [
-    { key: 'rifle',   labelKey: 'hw.giant_bazooka' },
-    { key: 'melee',   labelKey: 'hw.heat_sword' },
-    { key: 'scatter', labelKey: 'hw.scatter_beam' },
-  ],
-  kampfer: [
-    { key: 'rifle',   labelKey: 'hw.shotgun' },
-    { key: 'melee',   labelKey: 'hw.saber' },
-    { key: 'bazooka', labelKey: 'hw.twin_bazooka' },
-    { key: 'asr',     labelKey: 'hw.sturm_faust' },
-  ],
-  gm: [
-    { key: 'rifle',    labelKey: 'hw.gm_mg' },
-    { key: 'melee',    labelKey: 'hw.saber' },
-    { key: 'bazooka',  labelKey: 'hw.efsf_bazooka' },
-    { key: 'asr',      labelKey: 'hw.cannon_180' },
-    { key: 'launcher', labelKey: 'hw.launcher_6' },
-  ],
-  gundam: [
-    { key: 'rifle',    labelKey: 'hw.gm_mg' },
-    { key: 'melee',    labelKey: 'hw.saber' },
-    { key: 'bazooka',  labelKey: 'hw.efsf_bazooka' },
-    { key: 'asr',      labelKey: 'hw.cannon_180' },
-    { key: 'launcher', labelKey: 'hw.launcher_6' },
-  ],
-  ball: [
-    { key: 'cannon', labelKey: 'hw.ball_180' },
-  ],
-  oggo: [
-    { key: 'rocket', labelKey: 'hw.oggo_rocket' },
-  ],
-  ship_whitebase: [
-    { key: 'wb_880',  labelKey: 'hw.wb_880' },
-    { key: 'wb_mega', labelKey: 'hw.wb_mega' },
-    { key: 'wb_all',  labelKey: 'hw.wb_all' },
-  ],
-  ship_salamis:  [{ key: 'ship_mega', labelKey: 'hw.ship_mega' }],
-  ship_magellan: [{ key: 'ship_mega', labelKey: 'hw.ship_mega' }],
-  ship_musai:    [{ key: 'ship_mega', labelKey: 'hw.ship_mega' }],
-  ship_chibe:    [{ key: 'ship_mega', labelKey: 'hw.ship_mega' }],
-};
-
-HANGAR_WEAPONS.char=HANGAR_WEAPONS.zaku;
 
 function previewMotion(id, x, y, angle) {
   const time = state.hangarAction === 'attack' ? Math.max(0, state.time - state.hangarAttackStart) : state.time;
