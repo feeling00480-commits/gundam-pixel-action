@@ -3,7 +3,7 @@
 const SIDE = .4, SLOPE = .09;
 function layer(name) {
   const image = new Image();
-  image.src = './assets/ui/cockpit-' + name + '.png';
+  image.src = './assets/ui/cockpit-' + name + '.webp';
   return image;
 }
 const frame = layer('frame');

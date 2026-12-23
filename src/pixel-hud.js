@@ -53,7 +53,7 @@ export async function loadPixelHud(root = new URL('../assets/ui/pixel-hud/', imp
   const layout = await response.json();
   const images = Object.fromEntries(await Promise.all(Object.keys(layout.sprites).map(async name => {
     const image = new Image();
-    image.src = new URL('sprites/' + name + '.png', root).href;
+    image.src = new URL('sprites/' + name + '.webp', root).href;
     await image.decode();
     return [name, image];
   })));

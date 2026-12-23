@@ -524,7 +524,13 @@ const goOverlay = document.getElementById('gameover-overlay');
 const goTitle = document.getElementById('go-title');
 const goSub = document.getElementById('go-sub');
 const goStats = document.getElementById('go-stats');
+const goBest = document.getElementById('go-best');
 const goActionsEl = document.getElementById('go-actions');
+const titleBestEl = document.getElementById('title-best-record');
+const webglLostOverlay = document.getElementById('webgl-lost-overlay');
+const webglLostTitleEl = document.getElementById('webgl-lost-title');
+const webglLostDescEl = document.getElementById('webgl-lost-desc');
+const btnWebglReload = document.getElementById('btn-webgl-reload');
 let _goUnlockTimer = null;
 
 const hangarPortraitImg = document.getElementById('hangar-portrait');
@@ -555,25 +561,25 @@ const bossCommsSigEl = document.getElementById('boss-comms-sig');
 
 // Preload all 6 Mega-Boss CRT pilot portraits so comms appear with zero pop-in
 const PILOT_COMMS_URLS = {
-  char_intro: './assets/portraits/pilot_char_intro.png',
-  char_damaged: './assets/portraits/pilot_char_damaged.png',
-  char_retreat: './assets/portraits/pilot_char_retreat.png',
-  amuro_intro: './assets/portraits/pilot_amuro_intro.png',
-  amuro_damaged: './assets/portraits/pilot_amuro_damaged.png',
-  amuro_retreat: './assets/portraits/pilot_amuro_retreat.png',
+  char_intro: './assets/portraits/pilot_char_intro.webp',
+  char_damaged: './assets/portraits/pilot_char_damaged.webp',
+  char_retreat: './assets/portraits/pilot_char_retreat.webp',
+  amuro_intro: './assets/portraits/pilot_amuro_intro.webp',
+  amuro_damaged: './assets/portraits/pilot_amuro_damaged.webp',
+  amuro_retreat: './assets/portraits/pilot_amuro_retreat.webp',
 };
 for (const url of [
   ...Object.values(PILOT_COMMS_URLS),
-  './assets/portraits/gameover_crack_pixel.png?v=1.5',
-  './assets/ui/card_back_efsf.png',
-  './assets/ui/card_back_zeon.png',
-  './assets/ui/icon_bazooka.png',
-  './assets/ui/icon_rifle.png',
-  './assets/ui/icon_saber.png',
-  './assets/ui/icon_missile.png',
-  './assets/ui/icon_legs.png',
-  './assets/ui/icon_thruster.png',
-  './assets/ui/icon_shield.png',
+  './assets/portraits/gameover_crack_pixel.webp?v=1.5',
+  './assets/ui/card_back_efsf.webp',
+  './assets/ui/card_back_zeon.webp',
+  './assets/ui/icon_bazooka.webp',
+  './assets/ui/icon_rifle.webp',
+  './assets/ui/icon_saber.webp',
+  './assets/ui/icon_missile.webp',
+  './assets/ui/icon_legs.webp',
+  './assets/ui/icon_thruster.webp',
+  './assets/ui/icon_shield.webp',
 ]) {
   const pre = new Image();
   pre.src = url;
@@ -589,7 +595,7 @@ const HUD_WEAPON_KEYS = [
 const HUD_WEAPON_IMGS = {};
 for (const wk of HUD_WEAPON_KEYS) {
   const img = new Image();
-  img.src = `./assets/ui/hud_weapons/${wk}.png`;
+  img.src = `./assets/ui/hud_weapons/${wk}.webp`;
   HUD_WEAPON_IMGS[wk] = img;
 }
 let pixelHud = null;
@@ -599,6 +605,143 @@ const pixelHudReady = loadPixelHud().then(kit => { pixelHud = kit; }).catch(erro
 
 const renderer = new PixelRenderer(glCanvas);
 const sfx = new SoundEngine();
+
+const SETTINGS_STORAGE_KEY = 'gundam_pixel_settings_v1';
+const RECORDS_STORAGE_KEY = 'gundam_pixel_records_v1';
+
+function savePersistedSettings() {
+  try {
+    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({
+      muted: !!sfx.muted,
+      lightPresetIdx: state.lightPresetIdx,
+      userZoomOverride: state.userZoomOverride,
+    }));
+  } catch {}
+}
+
+function loadPersistedSettings() {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== 'object') return;
+    if (typeof saved.muted === 'boolean') {
+      sfx.muted = saved.muted;
+      if (sfx.bgmEl) sfx.bgmEl.muted = saved.muted;
+    }
+    if (Number.isInteger(saved.lightPresetIdx) && saved.lightPresetIdx >= 0 && saved.lightPresetIdx < LIGHTING_PRESETS.length) {
+      state.lightPresetIdx = saved.lightPresetIdx;
+      state.lightFrom = null;
+      state.lightBlend = 1.0;
+    }
+    if (saved.userZoomOverride === null) {
+      state.userZoomOverride = null;
+    } else if (typeof saved.userZoomOverride === 'number' && saved.userZoomOverride >= 0.5 && saved.userZoomOverride <= 2.0) {
+      state.userZoomOverride = saved.userZoomOverride;
+      state.targetZoom = saved.userZoomOverride;
+      state.zoom = saved.userZoomOverride;
+    }
+  } catch {}
+}
+
+function defaultRecords() {
+  return {
+    bestWave: 0,
+    bestKills: 0,
+    totalKills: 0,
+    runs: 0,
+    bestByMap: {
+      ruins: { wave: 0, kills: 0 },
+      abaoaqu: { wave: 0, kills: 0 },
+    },
+  };
+}
+
+function loadRecords() {
+  try {
+    const raw = window.localStorage.getItem(RECORDS_STORAGE_KEY);
+    if (!raw) return defaultRecords();
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return defaultRecords();
+    const base = defaultRecords();
+    base.bestWave = Math.max(0, Number(parsed.bestWave) || 0);
+    base.bestKills = Math.max(0, Number(parsed.bestKills) || 0);
+    base.totalKills = Math.max(0, Number(parsed.totalKills) || 0);
+    base.runs = Math.max(0, Number(parsed.runs) || 0);
+    if (parsed.bestByMap && typeof parsed.bestByMap === 'object') {
+      for (const mapKey of ['ruins', 'abaoaqu']) {
+        const m = parsed.bestByMap[mapKey];
+        if (m && typeof m === 'object') {
+          base.bestByMap[mapKey] = {
+            wave: Math.max(0, Number(m.wave) || 0),
+            kills: Math.max(0, Number(m.kills) || 0),
+          };
+        }
+      }
+    }
+    return base;
+  } catch {
+    return defaultRecords();
+  }
+}
+
+function saveRecords(rec) {
+  try {
+    window.localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(rec));
+  } catch {}
+}
+
+function recordRunProgress(isFinal = false) {
+  const rec = loadRecords();
+  const wave = Math.max(1, Number(state.wave) || 1);
+  const kills = Math.max(0, Number(state.totalKills) || 0);
+  const isNewBestWave = wave > rec.bestWave;
+  const isNewBestKills = kills > rec.bestKills;
+  if (isNewBestWave) rec.bestWave = wave;
+  if (isNewBestKills) rec.bestKills = kills;
+  const mapKey = state.mapId === 'abaoaqu' ? 'abaoaqu' : 'ruins';
+  if (!rec.bestByMap[mapKey]) rec.bestByMap[mapKey] = { wave: 0, kills: 0 };
+  if (wave > rec.bestByMap[mapKey].wave) rec.bestByMap[mapKey].wave = wave;
+  if (kills > rec.bestByMap[mapKey].kills) rec.bestByMap[mapKey].kills = kills;
+  if (isFinal) {
+    rec.runs += 1;
+    rec.totalKills += kills;
+  }
+  saveRecords(rec);
+  syncTitleBestRecordUi(rec);
+  return { rec, isNewBestWave, isNewBestKills };
+}
+
+function syncTitleBestRecordUi(rec = loadRecords()) {
+  if (!titleBestEl) return;
+  if (rec.bestWave > 0) {
+    titleBestEl.textContent = t('title.best', { wave: rec.bestWave, kills: rec.bestKills });
+  } else {
+    titleBestEl.textContent = '';
+  }
+}
+
+if (btnWebglReload) {
+  btnWebglReload.addEventListener('click', () => {
+    window.location.reload();
+  });
+}
+
+renderer.onContextLost = () => {
+  if (state.mode === 'playing') {
+    recordRunProgress(false);
+    state.paused = true;
+  }
+  sfx.setBackgroundHidden(true);
+  if (webglLostTitleEl) webglLostTitleEl.textContent = t('webgl.lost_title');
+  if (webglLostDescEl) webglLostDescEl.textContent = t('webgl.lost_desc');
+  if (btnWebglReload) btnWebglReload.textContent = t('webgl.reload');
+  if (webglLostOverlay) webglLostOverlay.classList.add('open');
+};
+
+renderer.onContextRestored = () => {
+  window.location.reload();
+};
 
 let viewCssW = 1280;
 let viewCssH = 720;
@@ -1684,6 +1827,7 @@ function showTitleMenu() {
   if (_goUnlockTimer) { clearTimeout(_goUnlockTimer); _goUnlockTimer = null; }
   if (goActionsEl) goActionsEl.classList.remove('ready');
   goOverlay.classList.remove('open');
+  syncTitleBestRecordUi();
 }
 
 function showMapSelect() {
@@ -2067,7 +2211,11 @@ function applyI18n() {
     btnZoom.classList.toggle('active', Math.abs(shownZoom - getDefaultZoom()) > 0.05);
   }
   if (btnLight) btnLight.textContent = `[G] ${t(`light.${state.lightPresetIdx}`)}`;
-  if (btnMute) btnMute.textContent = t('set.mute_btn', { val: sfx.muted ? 'OFF' : 'ON' });
+  if (btnMute) {
+    btnMute.textContent = t('set.mute_btn', { val: sfx.muted ? 'OFF' : 'ON' });
+    btnMute.classList.toggle('active', sfx.muted);
+  }
+  syncTitleBestRecordUi();
   syncFullscreenUi();
   syncTouchUiVisibility();
 
@@ -2903,22 +3051,22 @@ function openWaveUpgrade(isBonus = false) {
   }
 
   const keyLabels = ['Z', 'X', 'V'];
-  const cardBackUrl = state.faction === 'zeon' ? 'assets/ui/card_back_zeon.png' : 'assets/ui/card_back_efsf.png';
+  const cardBackUrl = state.faction === 'zeon' ? 'assets/ui/card_back_zeon.webp' : 'assets/ui/card_back_efsf.webp';
   const UPGRADE_VISUALS = {
-    drop_a:         { icon: 'assets/ui/icon_bazooka.png',  accent: '#ff7644', serial: 'DROP-03' },
-    drop_b:         { icon: 'assets/ui/icon_bazooka.png',  accent: '#ff7644', serial: 'DROP-04' },
-    mg_power:       { icon: 'assets/ui/icon_rifle.png',    accent: '#5cd6ff', serial: 'MOD-01' },
-    axe_power:      { icon: 'assets/ui/icon_saber.png',    accent: '#ff72b2', serial: 'MOD-02' },
-    missile_salvo:  { icon: 'assets/ui/icon_missile.png',  accent: '#ffba42', serial: 'MOD-03' },
-    thruster_boost: { icon: 'assets/ui/icon_thruster.png', accent: '#68e0ff', serial: 'MOD-04' },
-    armor_repair:   { icon: 'assets/ui/icon_shield.png',   accent: '#52e8a8', serial: 'MOD-05' },
-    mobility_tune:  { icon: 'assets/ui/icon_legs.png',     accent: '#ffce4e', serial: 'MOD-06' },
+    drop_a:         { icon: 'assets/ui/icon_bazooka.webp',  accent: '#ff7644', serial: 'DROP-03' },
+    drop_b:         { icon: 'assets/ui/icon_bazooka.webp',  accent: '#ff7644', serial: 'DROP-04' },
+    mg_power:       { icon: 'assets/ui/icon_rifle.webp',    accent: '#5cd6ff', serial: 'MOD-01' },
+    axe_power:      { icon: 'assets/ui/icon_saber.webp',    accent: '#ff72b2', serial: 'MOD-02' },
+    missile_salvo:  { icon: 'assets/ui/icon_missile.webp',  accent: '#ffba42', serial: 'MOD-03' },
+    thruster_boost: { icon: 'assets/ui/icon_thruster.webp', accent: '#68e0ff', serial: 'MOD-04' },
+    armor_repair:   { icon: 'assets/ui/icon_shield.webp',   accent: '#52e8a8', serial: 'MOD-05' },
+    mobility_tune:  { icon: 'assets/ui/icon_legs.webp',     accent: '#ffce4e', serial: 'MOD-06' },
   };
   state.upgradeChoosing = false;
   upgCardsEl.innerHTML = '';
   const cardEls = [];
   state.pendingUpgrades.forEach((u, idx) => {
-    const vis = UPGRADE_VISUALS[u.id] || { icon: 'assets/ui/icon_rifle.png', accent: '#5cd6ff', serial: 'MOD-00' };
+    const vis = UPGRADE_VISUALS[u.id] || { icon: 'assets/ui/icon_rifle.webp', accent: '#5cd6ff', serial: 'MOD-00' };
     const card = document.createElement('div');
     card.className = 'upg-card';
     card.style.setProperty('--card-accent', vis.accent);
@@ -2994,6 +3142,7 @@ function chooseUpgrade(index) {
     }
 
     state.wave++;
+    recordRunProgress(false);
     state.waveKills = 0;
     const tierExtra = getTierDiffRate() > 1.5 ? 2 : (getTierDiffRate() > 1.2 ? 1 : 0);
     state.waveQuota = 5 + (state.wave - 1) * (2 + tierExtra);
@@ -3552,6 +3701,10 @@ function finalizeMissionFailed() {
   goTitle.dataset.text = titleStr;
   if (goSub) goSub.textContent = t('go.sub', { code });
   goStats.textContent = t('go.stats', { unit: getLocalizedUnitName(unit.id), wave: state.wave, kills: state.totalKills });
+  const { rec, isNewBestWave, isNewBestKills } = recordRunProgress(true);
+  if (goBest) {
+    goBest.textContent = t('go.best', { wave: rec.bestWave, kills: rec.bestKills }) + ((isNewBestWave || isNewBestKills) ? t('go.new_record') : '');
+  }
   if (_goUnlockTimer) { clearTimeout(_goUnlockTimer); _goUnlockTimer = null; }
   if (goActionsEl) goActionsEl.classList.remove('ready');
   goOverlay.classList.add('open');
@@ -3872,6 +4025,7 @@ function toggleZoom() {
   if (state.mode === 'playing') state.targetZoom = next;
   btnZoom.textContent = t('set.zoom_btn', { val: next.toFixed(1) });
   btnZoom.classList.toggle('active', Math.abs(next - getDefaultZoom()) > 0.05);
+  savePersistedSettings();
 }
 function cloneLighting(p) {
   return {
@@ -3913,11 +4067,13 @@ function transitionToLighting(nextIdx, dur = 2.8) {
 
 function cycleLighting() {
   transitionToLighting((state.lightPresetIdx + 1) % LIGHTING_PRESETS.length, 0.9);
+  savePersistedSettings();
 }
 function toggleMute() {
   const m = sfx.toggleMute();
   btnMute.textContent = t('set.mute_btn', { val: m ? 'OFF' : 'ON' });
   btnMute.classList.toggle('active', m);
+  savePersistedSettings();
 }
 
 function firePlayerHeatRod() {
@@ -3951,6 +4107,7 @@ if (btnTouchMode) {
     state.touchMode = order[(order.indexOf(state.touchMode) + 1) % order.length];
     try { window.localStorage.setItem('gundam_pixel_touch', state.touchMode); } catch {}
     state.userZoomOverride = null;
+    savePersistedSettings();
     if (state.mode === 'playing') state.targetZoom = getDefaultZoom();
     resizeViewports();
     applyI18n();
@@ -10247,7 +10404,7 @@ function pollGamepad(dt) {
 let loopErrorLogged = false;
 function loop(now) {
   requestAnimationFrame(loop);
-  if (document.hidden) return;
+  if (document.hidden || renderer.contextLost) return;
   const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
   lastTime = now;
 
@@ -10293,6 +10450,7 @@ function loop(now) {
 }
 
 // Initialize title screen with live ruined city backdrop
+loadPersistedSettings();
 applyI18n();
 showTitleMenu();
 requestAnimationFrame(loop);

@@ -363,6 +363,21 @@
       text-shadow: 1px 1px 0 #05080c;
       pointer-events: none;
     }
+    .title-best-record {
+      position: fixed;
+      right: max(12px, env(safe-area-inset-right));
+      bottom: calc(max(10px, env(safe-area-inset-bottom)) + 18px);
+      font-family: Consolas, "Microsoft JhengHei", monospace;
+      font-size: clamp(9px, 1.8vmin, 11px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: rgba(255, 214, 122, 0.88);
+      text-shadow: 1px 1px 0 #05080c;
+      pointer-events: none;
+    }
+    .title-best-record:empty {
+      display: none;
+    }
 
     /* Step 1: Faction Emblem Select (Monochrome Pixel Military Style) */
     #faction-overlay .modal-box {
@@ -2334,7 +2349,7 @@
     .go-crack-layer {
       position: absolute;
       inset: 0;
-      background: url('./assets/portraits/gameover_crack_pixel.png?v=1.5') center center / 100% 100% no-repeat;
+      background: url('./assets/portraits/gameover_crack_pixel.webp?v=1.5') center center / 100% 100% no-repeat;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
       mix-blend-mode: screen;
@@ -2455,6 +2470,32 @@
       letter-spacing: 0.08em;
       color: rgba(178, 196, 214, 0.90);
       text-shadow: 2px 2px 0 #000000;
+    }
+    .go-best-line {
+      margin-top: clamp(3px, 0.8vh, 8px);
+      font-size: clamp(10px, 1.8vmin, 13px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: rgba(255, 214, 122, 0.92);
+      text-shadow: 2px 2px 0 #000000;
+    }
+    .go-best-line:empty {
+      display: none;
+    }
+    #webgl-lost-overlay {
+      z-index: 950;
+      background: rgba(6, 10, 16, 0.92);
+    }
+    #webgl-lost-overlay .modal-box {
+      width: min(520px, 90vw);
+      padding: 24px 28px;
+      text-align: center;
+    }
+    #webgl-lost-desc {
+      margin: 14px 0 20px;
+      font-size: clamp(12px, 2vmin, 14px);
+      line-height: 1.6;
+      color: rgba(215, 226, 238, 0.92);
     }
     .go-actions {
       margin-top: clamp(22px, 6vh, 52px);
@@ -2744,13 +2785,14 @@
   <!-- 1. TITLE / MAIN MENU OVERLAY (Official 08th MS Team Logo + Matching White Stencil Vertical Menu) -->
   <div id="title-overlay" class="modal-backdrop open">
     <div class="title-clean-wrap">
-      <img class="title-logo-img" src="./assets/portraits/title_logo.png?v=3" alt="機動戦士ガンダム MOBILE SUIT GUNDAM" />
+      <img class="title-logo-img" src="./assets/portraits/title_logo.webp?v=3" alt="機動戦士ガンダム MOBILE SUIT GUNDAM" />
       <div class="title-vertical-menu">
         <button id="btn-start-play" class="title-menu-item" data-i18n="menu.start">開始遊戲</button>
         <button id="btn-open-settings" class="title-menu-item" data-i18n="menu.settings">環境設定</button>
         <button id="btn-open-hangar" class="title-menu-item" data-i18n="menu.hangar">機體展示庫</button>
       </div>
     </div>
+    <div id="title-best-record" class="title-best-record"></div>
     <div id="title-version-stamp">V1.8.11 · 2026-12-23</div>
   </div>
 
@@ -2992,10 +3034,20 @@
       <div class="go-glitch-title" id="go-title" data-text="任務失敗">任務失敗</div>
       <div class="go-sub-en" id="go-sub">MISSION FAILED // MS UNIT DESTROYED</div>
       <div class="go-stats-line" id="go-stats">到達波次：WAVE 1 · 擊破敵軍：0</div>
+      <div class="go-best-line" id="go-best"></div>
       <div class="go-actions" id="go-actions">
         <button id="btn-retry" class="go-action-btn primary" data-i18n="go.retry">重新開始</button>
         <button id="btn-go-menu" class="go-action-btn" data-i18n="go.menu">返回主選單</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 5B. WEBGL2 CONTEXT LOST RECOVERY OVERLAY -->
+  <div id="webgl-lost-overlay" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header-bar" id="webgl-lost-title" data-i18n="webgl.lost_title">繪圖裝置連線中斷</div>
+      <div id="webgl-lost-desc" data-i18n="webgl.lost_desc">瀏覽器暫時釋放了 WebGL2 顯示資源（常見於切換分頁或系統休眠後）。您的最佳戰績與設定已自動保存。</div>
+      <button id="btn-webgl-reload" class="px-btn" data-i18n="webgl.reload">重新載入戰場</button>
     </div>
   </div>
 

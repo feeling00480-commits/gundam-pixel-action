@@ -1429,6 +1429,17 @@ export class PixelRenderer {
     });
     if (!gl) throw new Error('WebGL2 is required');
     this.gl = gl;
+    this.contextLost = false;
+    this.onContextLost = null;
+    this.onContextRestored = null;
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+      if (this.onContextLost) this.onContextLost();
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      if (this.onContextRestored) this.onContextRestored();
+    });
 
     // 1. Create offscreen MRT FBO: COLOR_ATTACHMENT0 (Color) + COLOR_ATTACHMENT1 (G-Buffer Normal/PartID/Flag) + 24-bit Shared Depth
     this.fbo = gl.createFramebuffer();
@@ -1690,6 +1701,7 @@ export class PixelRenderer {
   }
 
   resizeFbo() {
+    if (this.contextLost || !this.gl || this.gl.isContextLost()) return;
     if (this.fboW === FBO_W && this.fboH === FBO_H) return;
     const gl = this.gl;
     this.fboW = FBO_W;
@@ -1704,6 +1716,7 @@ export class PixelRenderer {
   }
 
   render(frame) {
+    if (this.contextLost || !this.gl || this.gl.isContextLost()) return;
     const gl = this.gl;
     if (this.fboW !== FBO_W || this.fboH !== FBO_H) this.resizeFbo();
     const {
