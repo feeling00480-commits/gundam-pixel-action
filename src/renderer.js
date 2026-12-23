@@ -150,9 +150,9 @@ layout(location = 0) out vec4 fragColor;
 layout(location = 1) out vec4 fragGbuf;
 
 float spaceHash21(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
 }
 
 void main() {
@@ -206,7 +206,7 @@ void main() {
         float par = (L == 0) ? 0.06 : ((L == 1) ? 0.14 : 0.26);
         vec2 sp = floor(px + uCam * vec2(par, -par * SIN_E)) + vec2(float(L) * 19.1, float(L) * 31.7);
         float h = spaceHash21(sp);
-        float thresh = (L == 0) ? 0.9952 : ((L == 1) ? 0.9972 : 0.9985);
+        float thresh = (L == 0) ? 0.99856 : ((L == 1) ? 0.99916 : 0.99955);
         if (h > thresh) {
           float tw = 0.86 + 0.14 * sin(uTime * (0.65 + float(L) * 0.35) + h * 180.0);
           vec3 sCol = (fract(h * 17.3) > 0.72) ? vec3(0.88, 0.78, 0.62)

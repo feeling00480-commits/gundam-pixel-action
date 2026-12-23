@@ -9,6 +9,7 @@ for /f "delims=" %%I in ('where node 2^>nul') do if not defined NODE_EXE set "NO
 if not defined NODE_EXE if exist "%ProgramFiles%\nodejs\node.exe" set "NODE_EXE=%ProgramFiles%\nodejs\node.exe"
 if not defined NODE_EXE if exist "%ProgramFiles(x86)%\nodejs\node.exe" set "NODE_EXE=%ProgramFiles(x86)%\nodejs\node.exe"
 if not defined NODE_EXE if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "NODE_EXE=%LOCALAPPDATA%\Programs\nodejs\node.exe"
+if not defined NODE_EXE for /d %%D in ("%LOCALAPPDATA%\Programs\node-*") do if not defined NODE_EXE if exist "%%~fD\node.exe" set "NODE_EXE=%%~fD\node.exe"
 
 if not defined NODE_EXE goto :no_node
 if not exist "%~dp0server.mjs" goto :no_server
