@@ -128,3 +128,73 @@ export function resetScorch(obj, x, y, radius, strength = 0.85) {
   obj.strength = strength;
   return obj;
 }
+
+export function createDashGhostSlot() {
+  return {
+    age: 0, life: 0.22,
+    r: 0.32, g: 0.90, b: 1.0,
+    x: 0, y: 0, z: 0,
+    legYaw: 0, aimYaw: 0,
+    pitch: 0, roll: 0,
+    stride: 0, speed: 0, reverse: 1,
+    air: 0, dash: 1, vertical: 0,
+    impact: 0, landing: 0,
+    weapon: 1, heavy: null,
+    live: true, template: undefined,
+    spray: false, launcher: false, recoil: 0, whip: 0,
+    combo: 0, swing: -1, range: 1,
+    unitId: 'gm',
+  };
+}
+
+export function resetDashGhost(g, snap, r, gCol, b, unitId, life = 0.22) {
+  g.age = 0;
+  g.life = life;
+  g.r = r;
+  g.g = gCol;
+  g.b = b;
+  g.x = snap.x ?? 0;
+  g.y = snap.y ?? 0;
+  g.z = snap.z ?? 0;
+  g.legYaw = snap.legYaw ?? 0;
+  g.aimYaw = snap.aimYaw ?? 0;
+  g.pitch = snap.pitch ?? 0;
+  g.roll = snap.roll ?? 0;
+  g.stride = snap.stride ?? 0;
+  g.speed = snap.speed ?? 0;
+  g.reverse = snap.reverse ?? 1;
+  g.air = snap.air ?? 0;
+  g.dash = snap.dash ?? 1;
+  g.vertical = snap.vertical ?? 0;
+  g.impact = snap.impact ?? 0;
+  g.landing = snap.landing ?? 0;
+  g.weapon = snap.weapon ?? 1;
+  g.heavy = snap.heavy ?? null;
+  g.live = !!snap.live;
+  g.template = snap.template;
+  g.spray = !!snap.spray;
+  g.launcher = !!snap.launcher;
+  g.recoil = snap.recoil ?? 0;
+  g.whip = snap.whip ?? 0;
+  g.combo = snap.combo ?? 0;
+  g.swing = snap.swing ?? -1;
+  g.range = snap.range ?? 1;
+  g.unitId = unitId || 'gm';
+  return g;
+}
+
+export function createFloatingTextSlot() {
+  return { x: 0, y: 0, z: 0, text: '', color: '#ffe078', scale: 1.0, age: 0, life: 0.72 };
+}
+
+export function resetFloatingText(ft, x, y, z, text, color = '#ffe078', scale = 1.0, life = 0.72) {
+  ft.x = x;
+  ft.y = y;
+  ft.z = z;
+  ft.text = text;
+  ft.color = color;
+  ft.scale = scale;
+  ft.age = 0;
+  ft.life = life;
+  return ft;
+}

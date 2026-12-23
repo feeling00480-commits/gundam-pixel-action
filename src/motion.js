@@ -428,7 +428,7 @@ export function drawMotion(draws,models,id,input,outMuzzle) {
   const rig=models[id].inspection;
   const {joints,equipment,muzzle}=combatPose(models,id,input);
   const draw=(mesh,{p,r},shin)=>{
-    if(mesh)draws.push({mesh,shin,x:p[0],y:p[1],z:p[2],rot:r,hitFlash:input.hitFlash||0});
+    if(mesh)draws.push({mesh,shin,x:p[0],y:p[1],z:p[2],rot:r,hitFlash:input.hitFlash||0,rigTint:input.rigTint||null});
   };
   for(const [name,j] of Object.entries(joints)){
     const child='shin'+name.at(-1);
@@ -456,7 +456,7 @@ export function drawMotion(draws,models,id,input,outMuzzle) {
       draw(beam.mesh,beam);
     }else draw(j.mesh??mesh,j);
   }
-  if(input.swing>.16 && input.swing<.96 && (equipment.saber||equipment.sword||equipment.axe)){
+  if(!input.isGhost && input.swing>.16 && input.swing<.96 && (equipment.saber||equipment.sword||equipment.axe)){
     const name=nameForBlade(id==='char'?'zaku':id);
     const t=input.swing, step=input.combo||0;
     const start=Math.max(cuts[step][1][0],t-.36), end=Math.min(t,cuts[step][3][0]);

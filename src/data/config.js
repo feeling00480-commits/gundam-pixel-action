@@ -450,6 +450,35 @@ export const UPGRADE_POOL = [
     desc: '移動與空中橫移速度 +12%，噴射閃避冷卻縮短 18%。',
     apply: (m) => { m.speedMult = Math.min(2.15, m.speedMult + 0.12); m.qbCdMult = Math.max(0.42, m.qbCdMult * 0.82); },
   },
+  // Build-Defining Synergy Upgrades
+  {
+    id: 'qb_overdrive',
+    synergy: true,
+    name: '推進超頻連擊',
+    desc: '推進閃避後獲得 2.2 秒超頻：主武裝不耗彈且傷害 +45% 暴擊（疊加 +20%）。',
+    apply: (m) => { m.synQbOverdrive = (m.synQbOverdrive || 0) + 1; },
+  },
+  {
+    id: 'melee_siphon',
+    synergy: true,
+    name: '斬擊動能回收',
+    desc: '近戰擊破回復 45% 推進、重置閃避冷卻、返還 40% 副武裝冷卻並修復 35 AP（疊加增強）。',
+    apply: (m) => { m.synMeleeSiphon = (m.synMeleeSiphon || 0) + 1; },
+  },
+  {
+    id: 'chain_detonate',
+    synergy: true,
+    name: '反應堆連鎖爆轟',
+    desc: '擊破敵機時引發電漿連鎖爆炸（傷害隨疊加與副重武裝強化提升），炸飛周遭敵軍。',
+    apply: (m) => { m.synChainDetonate = (m.synChainDetonate || 0) + 1; },
+  },
+  {
+    id: 'evade_salvo',
+    synergy: true,
+    name: '迴避反擊齊射',
+    desc: '推進閃避時自動朝最近敵軍發射 2 枚追蹤飛彈（每層 +1 枚，冷卻 2.0s）。',
+    apply: (m) => { m.synEvadeSalvo = (m.synEvadeSalvo || 0) + 1; },
+  },
 ];
 
 export const UPGRADE_VISUALS = {
@@ -461,6 +490,10 @@ export const UPGRADE_VISUALS = {
   thruster_boost: { icon: 'assets/ui/icon_thruster.webp', accent: '#68e0ff', serial: 'MOD-04' },
   armor_repair:   { icon: 'assets/ui/icon_shield.webp',   accent: '#52e8a8', serial: 'MOD-05' },
   mobility_tune:  { icon: 'assets/ui/icon_legs.webp',     accent: '#ffce4e', serial: 'MOD-06' },
+  qb_overdrive:   { icon: 'assets/ui/icon_rifle.webp',    accent: '#ffd452', serial: 'SYN-01' },
+  melee_siphon:   { icon: 'assets/ui/icon_saber.webp',    accent: '#52f5c0', serial: 'SYN-02' },
+  chain_detonate: { icon: 'assets/ui/icon_bazooka.webp',  accent: '#ff7048', serial: 'SYN-03' },
+  evade_salvo:    { icon: 'assets/ui/icon_missile.webp',  accent: '#6ce2ff', serial: 'SYN-04' },
 };
 
 export const BOSS_META = {

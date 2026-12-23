@@ -862,6 +862,16 @@ void main() {
   vec3 N = normalize(vNormal);
   float bayer = bayer4x4(gl_FragCoord.xy);
 
+  // Bayer-dithered 3D pixel afterimage dissolve (negative alpha on uRigTint; zero conflict with positive Hangar Rig-Check)
+  if (uRigTint.a < -0.01) {
+    float ghostAlpha = clamp(-uRigTint.a, 0.0, 1.0);
+    if (bayer > ghostAlpha) discard;
+    vec3 ghostCol = mix(tc.rgb, uRigTint.rgb, 0.72) * (0.85 + 0.35 * ghostAlpha);
+    fragColor = vec4(clamp(ghostCol, 0.0, 1.0), 1.0);
+    fragGbuf = vec4(0.5, 0.5, 0.0, 0.0);
+    return;
+  }
+
   // Detect emissive mono-eyes, visors, beam sabers, glowing Heat Hawk edges & Gouf orange cockpit vents!
   float maxC = max(tc.r, max(tc.g, tc.b));
   float minC = min(tc.r, min(tc.g, tc.b));

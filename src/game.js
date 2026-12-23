@@ -1,5 +1,5 @@
-import { drawPixelHud, loadPixelHud } from './pixel-hud.js';
-import { drawMotion, pose, combatPose, strikes } from './motion.js?v=1.5.6';
+import { drawPixelHud, loadPixelHud } from './pixel-hud.js?v=1.9';
+import { drawMotion, pose, combatPose, strikes } from './motion.js?v=1.9';
 // UC 0079 // 廢墟都市戰線 — Dual-Faction FHD 1920x1080 2D Pixel Action Roguelite
 // - Title Menu -> [Play: ZEON MS-06J Zaku II vs EFSF RGM-79[G] Ground GM] & [Live 3D Pixel Mecha Hangar]
 // - Official Artwork Pixel-Filtered Portraits (Bayer dithered + quantized military palette)
@@ -11,7 +11,7 @@ import {
   clamp, lerp, wrapAngle, lerpAngle, buildRot3, transformVec3,
   screenToWorld, worldToScreen,
 } from './math.js';
-import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.8.8';
+import { PixelRenderer, MAX_PARTICLES } from './renderer.js?v=1.9';
 import { buildHeavyGear, buildZakuParts, buildGmGroundParts } from './assets_mech.js';
 import {
   buildGoufCustomParts, buildGroundGundamParts,
@@ -25,7 +25,7 @@ import {
 import {
   generateRuinedCityMap, buildGrassFieldData, buildRuinedStructures,
 } from './assets_city.js';
-import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './portraits.js?v=1.8';
+import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './portraits.js?v=1.9';
 import { createModelLoader } from './model_loader.js';
 import {
   swapRemoveAt, createPool,
@@ -34,9 +34,12 @@ import {
   createWindWaveSlot, resetWindWave,
   createFlashLightSlot, resetFlashLight,
   createScorchSlot, resetScorch,
+  createDashGhostSlot, resetDashGhost,
+  createFloatingTextSlot, resetFloatingText,
 } from './pool.js';
 import { SoundEngine } from './audio.js?v=1.6';
-import { t, getLang, setLang } from './i18n.js?v=1.8.4';
+import { t, getLang, setLang } from './i18n.js?v=1.9';
+const i18nT = t;
 import {
   normalize3, MAP_CX, MAP_CY,
   MAX_HOVER_ALTITUDE, MAX_WAIST_TWIST, BASE_MISSILE_CD, BASE_WHIP_CD,
@@ -68,6 +71,7 @@ import {
   drawPixelBox, drawTrail, drawHeatRodWire, drawStatusOverlay,
   beamGlow, hudPoly, drawArmorPlate, drawHudHazardStripes,
   drawHudLedSlit, drawHudSegBar,
+  drawFloatingTexts,
 } from './hud_helpers.js';
 
 window.__bootAlive = true;
@@ -890,6 +894,8 @@ const mech = {
   mgDmgMult: 1.0, mgRateMult: 1.0, axeDmgMult: 1.0, axeRangeMult: 1.0, axeSpeedMult: 1.0, specialDmgMult: 1.0,
   vulcanBurstTimer: 0,
   missileCount: 6, missileCdMult: 1.0, boostRegenMult: 1.0, speedMult: 1.0, qbCdMult: 1.0,
+  synQbOverdrive: 0, synMeleeSiphon: 0, synChainDetonate: 0, synEvadeSalvo: 0,
+  qbOverdriveTimer: 0, evadeSalvoIcd: 0,
 
   stepRippleTimer: 0,
   muzzlePos: { x: MAP_CX - 18, y: MAP_CY + 8, z: 20 },
@@ -904,6 +910,8 @@ let ripples = [];
 let windWaves = [];
 let scorches = [];
 let flashLights = [];
+let dashGhosts = [];
+let floatingTexts = [];
 let delayedBlasts = [];
 let spaceFleet = [];
 let whiteBaseEvent = null;
@@ -1929,6 +1937,8 @@ function resetRun() {
     meleeHitChain: 0, meleeChainWindow: 0, stunImmuneTimer: 0, statusVfxTimer: 0,
     mgDmgMult: 1.0, mgRateMult: 1.0, axeDmgMult: 1.0, axeRangeMult: 1.0, axeSpeedMult: 1.0, specialDmgMult: 1.0,
     missileCount: 6, missileCdMult: 1.0, boostRegenMult: 1.0, speedMult: 1.0, qbCdMult: 1.0,
+    synQbOverdrive: 0, synMeleeSiphon: 0, synChainDetonate: 0, synEvadeSalvo: 0,
+    qbOverdriveTimer: 0, evadeSalvoIcd: 0,
   });
   mech.speedMult=unit.speed??1;
   mech.boost=mech.maxBoost=unit.boost??100;
@@ -1953,6 +1963,11 @@ function resetRun() {
   windWavePool.clearArray(windWaves);
   flashLightPool.clearArray(flashLights);
   scorchPool.clearArray(scorches);
+  dashGhostPool.clearArray(dashGhosts);
+  floatingTextPool.clearArray(floatingTexts);
+  dashGhostTimer = 0;
+  dashGhostCursor = 0;
+  floatingTextCursor = 0;
   particleOverwriteCursor = 0;
   rippleOverwriteCursor = 0;
   windWaveOverwriteCursor = 0;
@@ -2273,19 +2288,19 @@ function openWaveUpgrade(isBonus = false) {
     },
   }));
 
-  const shuffledPassives = UPGRADE_POOL
-    .map((u) => ({
-      ...u,
-      name: t(`upg.${u.id}.name`),
-      desc: t(`upg.${u.id}.desc`),
-    }))
-    .sort(() => Math.random() - 0.5);
+  const localizeUpg = (u) => ({
+    ...u,
+    name: t(`upg.${u.id}.name`),
+    desc: t(`upg.${u.id}.desc`),
+  });
+  const synPool = UPGRADE_POOL.filter((u) => u.synergy).map(localizeUpg).sort(() => Math.random() - 0.5);
+  const stdPool = UPGRADE_POOL.filter((u) => !u.synergy).map(localizeUpg).sort(() => Math.random() - 0.5);
   const picks = [];
   if (!isBonus && unit.hasSpecialWeapons && Math.random() < 0.80) {
-    picks.push(heavyDrops[Math.floor(Math.random() * heavyDrops.length)], shuffledPassives[0], shuffledPassives[1]);
+    picks.push(heavyDrops[Math.floor(Math.random() * heavyDrops.length)], synPool[0], stdPool[0]);
   } else {
-    // Bonus Buff & Gouf Custom: ALL 3 cards boost self-combat stats!
-    picks.push(shuffledPassives[0], shuffledPassives[1], shuffledPassives[2]);
+    // Guarantee at least 1 build-defining Synergy upgrade in every wave roll!
+    picks.push(synPool[0], stdPool[0], stdPool[1]);
   }
   state.pendingUpgrades = picks.sort(() => Math.random() - 0.5);
 
@@ -2332,7 +2347,7 @@ function openWaveUpgrade(isBonus = false) {
       <div class="upg-card-inner">
         <div class="upg-card-face upg-card-front">
           <div class="upg-top-row">
-            <span class="upg-key">[${keyLabels[idx]}] ${u.isWeaponDrop ? t('upg.tag.weapon') : t('upg.tag.passive')}</span>
+            <span class="upg-key">[${keyLabels[idx]}] ${u.isWeaponDrop ? t('upg.tag.weapon') : (u.synergy ? t('upg.tag.synergy') : t('upg.tag.passive'))}</span>
             <span class="upg-serial">${vis.serial}</span>
           </div>
           <div class="upg-icon-box"><img class="upg-icon-img" src="${vis.icon}" alt="${u.name}" /></div>
@@ -2435,6 +2450,11 @@ const ripplePool = createPool(createRippleSlot, 32);
 const windWavePool = createPool(createWindWaveSlot, 40);
 const flashLightPool = createPool(createFlashLightSlot, 64);
 const scorchPool = createPool(createScorchSlot, 48);
+const dashGhostPool = createPool(createDashGhostSlot, 8);
+const floatingTextPool = createPool(createFloatingTextSlot, 32);
+let dashGhostTimer = 0;
+let dashGhostCursor = 0;
+let floatingTextCursor = 0;
 let particleOverwriteCursor = 0;
 let rippleOverwriteCursor = 0;
 let windWaveOverwriteCursor = 0;
@@ -2506,6 +2526,18 @@ function addFlashLight(x, y, z, r, g, b, radius, intensity, life) {
   resetFlashLight(obj, x, y, z, r, g, b, radius, intensity, life);
   flashLights.push(obj);
 }
+function addFloatingText(x, y, z, text, color = '#ffe078', scale = 1.0, life = 0.72) {
+  if (floatingTexts.length >= 28) {
+    const idx = floatingTextCursor % 28;
+    resetFloatingText(floatingTexts[idx], x, y, z, text, color, scale, life);
+    floatingTextCursor = (floatingTextCursor + 1) % 28;
+    return;
+  }
+  const ft = floatingTextPool.acquire();
+  resetFloatingText(ft, x, y, z, text, color, scale, life);
+  floatingTexts.push(ft);
+}
+
 function addScorch(x, y, radius, strength = 0.85) {
   if (cityMap.isWater(x, y)) return;
   if (scorches.length >= 36) {
@@ -2657,7 +2689,7 @@ function spawnMetalSlugExplosion(x, y, z, big = true) {
   }
 }
 
-function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle = 0, dmgKind = 'primary') {
+function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle = 0, dmgKind = 'primary', isCrit = false) {
   if (t.hp <= 0) return;
   let finalDmg = dmg;
   let deflected = false;
@@ -2672,6 +2704,17 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
   t.hp -= finalDmg;
   t.hitFlash = 1.0;
   sfx.playHitClank();
+  if (isCrit && t.isEnemy) {
+    addFloatingText(impactX, impactY, impactZ + 12, `CRIT! ${finalDmg}`, '#ffe066', 1.05, 0.65);
+    for (let ck = 0; ck < 3; ck++) {
+      addParticle({
+        x: impactX, y: impactY, z: impactZ,
+        vx: (Math.random() - 0.5) * 90, vy: (Math.random() - 0.5) * 90, vz: 30 + Math.random() * 45,
+        gravity: 210, size: 6.5, scaleY: 0.45, sprite: 18, alignVel: true,
+        age: 0, life: 0.24, r: 1.0, g: 0.90, b: 0.35, alpha: 1, emissive: true,
+      });
+    }
+  }
 
   if (deflected && Math.random() < 0.45) {
     addParticle({
@@ -2745,8 +2788,8 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
       pickups.push({ x: clamp(t.x, 215, WORLD_W - 215), y: clamp(t.y, 220, WORLD_H - 220), z: 0, age: 0 });
       state.waveBannerTimer = 2.8;
       state.waveBannerText = t.isMegaBoss
-        ? t('banner.megaboss_out', { boss: t.label })
-        : t('banner.boss_out', { boss: t.label });
+        ? i18nT('banner.megaboss_out', { boss: t.label })
+        : i18nT('banner.boss_out', { boss: t.label });
       // Smoothly cross-fade battlefield lighting once ALL bosses on the wave are defeated!
       if (remainingBosses.length === 0) {
         if (!t.isMegaBoss) state.normalBossesDefeated++;
@@ -2762,6 +2805,25 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
       });
     }
 
+    if (t.isEnemy && mech.synChainDetonate > 0) {
+      const chainLvl = mech.synChainDetonate;
+      const chainR = 72 + (chainLvl - 1) * 12;
+      const chainDmg = Math.round(95 * chainLvl * mech.specialDmgMult);
+      const cx = t.x, cy = t.y, cz = t.z + 10;
+      addFloatingText(cx, cy, cz + 26, 'CHAIN!', '#ff8852', 1.12, 0.72);
+      delayedBlasts.push({
+        delay: 0.09,
+        fn: () => {
+          spawnMetalSlugExplosion(cx, cy, cz, true);
+          addFlashLight(cx, cy, cz + 12, 1.0, 0.50, 0.22, chainR * 1.4, 3.2, 0.28);
+          for (const other of destructibles) {
+            if (other !== t && other.hp > 0 && Math.hypot(other.x - cx, other.y - cy) < chainR) {
+              damageTarget(other, chainDmg, other.x, other.y, other.z + 10, 140, Math.atan2(other.y - cy, other.x - cx), 'heavy');
+            }
+          }
+        },
+      });
+    }
     if (t.isEnemy) {
       state.totalKills++;
       state.waveKills += t.isBoss ? 2 : 1;
@@ -2779,7 +2841,7 @@ function damageTarget(t, dmg, impactX, impactY, impactZ, knockback = 0, kbAngle 
           if (projectiles[pi].enemy) swapRemoveAt(projectiles, pi);
         }
         state.waveBannerTimer = 1.6;
-        state.waveBannerText = t('banner.wave_clear', { wave: state.wave });
+        state.waveBannerText = i18nT('banner.wave_clear', { wave: state.wave });
         sfx.playCardFlip(1);
       }
     }
@@ -3800,6 +3862,31 @@ function triggerQuickBoost() {
   mech.vy = dy * 290 * mech.speedMult;
   mech.legYaw = Math.atan2(dy, dx);
 
+  if (mech.synQbOverdrive > 0) {
+    mech.qbOverdriveTimer = 2.2;
+    addFloatingText(mech.x, mech.y, mech.z + 38, 'OVERDRIVE!', '#ffd452', 1.12, 0.75);
+    addFlashLight(mech.x, mech.y, mech.z + 22, 1.0, 0.85, 0.28, 110, 3.0, 0.25);
+  }
+  if (mech.synEvadeSalvo > 0 && mech.evadeSalvoIcd <= 0) {
+    const livingEnemies = destructibles.filter((e) => e.isEnemy && e.hp > 0 && Math.hypot(e.x - mech.x, e.y - mech.y) <= 520);
+    if (livingEnemies.length > 0) {
+      livingEnemies.sort((a, b) => Math.hypot(a.x - mech.x, a.y - mech.y) - Math.hypot(b.x - mech.x, b.y - mech.y));
+      mech.evadeSalvoIcd = 2.0;
+      const salvoCount = 2 + (mech.synEvadeSalvo - 1);
+      for (let sm = 0; sm < salvoCount; sm++) {
+        const tgt = livingEnemies[sm % livingEnemies.length];
+        const sAng = mech.aimYaw + (sm - (salvoCount - 1) * 0.5) * 0.7;
+        projectiles.push({
+          type: 'missile', friendly: true, dmgKind: 'sub',
+          x: mech.x, y: mech.y, z: mech.z + 24,
+          vx: Math.cos(sAng) * 145, vy: Math.sin(sAng) * 145, vz: 65 + Math.random() * 25,
+          tx: tgt.x, ty: tgt.y, tz: tgt.z + tgt.height * 0.45, targetRef: tgt,
+          damage: Math.round(78 * mech.specialDmgMult), age: 0, life: 2.3, smokeTimer: 0,
+        });
+      }
+      addFloatingText(mech.x, mech.y, mech.z + 48, 'COUNTER SALVO!', '#6ce2ff', 1.0, 0.72);
+    }
+  }
   sfx.playQuickBoost();
   state.shake = Math.min(8, state.shake + 2.6);
   addWindShockwave(mech.x, mech.y, 120, 1.85, 290);
@@ -3853,9 +3940,13 @@ function currentMuzzle(){
 
 function firePrimary() {
   if (mech.reloadTimer > 0) return;
-  if (mech.ammo <= 0) { startReload(); return; }
-  mech.ammo--;
-  if (mech.ammo === 0) startReload();
+  const isOverdrive = mech.qbOverdriveTimer > 0 && mech.synQbOverdrive > 0;
+  const critMult = isOverdrive ? (1.45 + (mech.synQbOverdrive - 1) * 0.20) : 1.0;
+  if (!isOverdrive) {
+    if (mech.ammo <= 0) { startReload(); return; }
+    mech.ammo--;
+    if (mech.ammo === 0) startReload();
+  }
 
   const unit = getActiveUnit();
   mech.fireCooldown = unit.baseFireCd / mech.mgRateMult;
@@ -3893,9 +3984,9 @@ function firePrimary() {
     const rSpd = 540;
     const rVz = clamp((tz - mz) / Math.max(0.05, distXY / rSpd), -150, 150);
     projectiles.push({
-      type: 'bazooka_rocket', friendly: true,
+      type: 'bazooka_rocket', friendly: true, isCrit: isOverdrive,
       x: mx, y: my, z: mz, vx: Math.cos(exactAim) * rSpd, vy: Math.sin(exactAim) * rSpd, vz: rVz,
-      damage: Math.round(unit.baseDmg * mech.mgDmgMult), age: 0, life: 1.5, smokeTimer: 0,
+      damage: Math.round(unit.baseDmg * mech.mgDmgMult * critMult), age: 0, life: 1.5, smokeTimer: 0,
     });
     addFlashLight(mx, my, mz, 1.0, 0.72, 0.28, 95, 2.5, 0.12);
     return;
@@ -3908,9 +3999,9 @@ function firePrimary() {
       const spreadA = exactAim + (k - (pellets - 1) * 0.5) * 0.064 + (Math.random() - 0.5) * 0.025;
       const pSpd = 540 + (Math.random() - 0.5) * 45;
       projectiles.push({
-        type: 'bullet', friendly: true,
+        type: 'bullet', friendly: true, isCrit: isOverdrive,
         x: mx, y: my, z: mz, vx: Math.cos(spreadA) * pSpd, vy: Math.sin(spreadA) * pSpd, vz,
-        damage: Math.round(unit.baseDmg * mech.mgDmgMult), age: 0, life, lit: (k % 2 === 0),
+        damage: Math.round(unit.baseDmg * mech.mgDmgMult * critMult), age: 0, life, lit: (k % 2 === 0),
       });
     }
     addFlashLight(mx, my, mz, 1.0, 0.85, 0.42, 95, 2.4, 0.08);
@@ -3918,10 +4009,10 @@ function firePrimary() {
   }
 
   projectiles.push({
-    type: 'bullet', beam:unit.beam, friendly: true,
+    type: 'bullet', beam:unit.beam, friendly: true, isCrit: isOverdrive,
     x: mx, y: my, z: mz,
     vx: Math.cos(exactAim) * speed, vy: Math.sin(exactAim) * speed, vz,
-    damage: Math.round(unit.baseDmg * mech.mgDmgMult), age: 0,
+    damage: Math.round(unit.baseDmg * mech.mgDmgMult * critMult), age: 0,
     life:unit.beam?.range ? (unit.beam.range+unit.beam.length)/unit.beam.speed : 1.25,
     lit: (mech.ammo % 2 === 0),
   });
@@ -4452,8 +4543,13 @@ function executeMeleeStrikeHit() {
       const wasAlive = t.hp > 0;
       // Melee applies 4.0s Armor Break (+30% all damage taken & shatters Boss ranged armor!)
       if (t.isEnemy) {
+        const wasBroken = (t.armorBreakTimer || 0) > 0;
         t.armorBreakTimer = Math.max(t.armorBreakTimer || 0, 4.0);
         if (t.isBoss) {
+          if (!wasBroken) {
+            addFloatingText(t.x, t.y, t.z + 44, 'ARMOR BREAK!', '#ff9c42', 1.15, 0.90);
+            state.hitstop = Math.max(state.hitstop, 0.042);
+          }
           addParticle({
             x: t.x, y: t.y, z: t.z + 24, vx: 0, vy: 0, vz: 22,
             size: 18, growRate: 34, sprite: 20, age: 0, life: 0.22,
@@ -4467,6 +4563,18 @@ function executeMeleeStrikeHit() {
       if (wasAlive && t.hp <= 0 && t.isEnemy && !t.isBoss) {
         mech.ap = Math.min(mech.maxAp, mech.ap + 25);
       }
+      // Synergy: Melee Energy Siphon
+      if (wasAlive && t.hp <= 0 && t.isEnemy && mech.synMeleeSiphon > 0) {
+        const sLv = mech.synMeleeSiphon;
+        mech.boost = Math.min(mech.maxBoost, mech.boost + mech.maxBoost * 0.45);
+        mech.overheated = false;
+        mech.qbCooldown = 0;
+        const refundFrac = Math.min(0.75, 0.40 + (sLv - 1) * 0.15);
+        mech.missileCooldown = Math.max(0, mech.missileCooldown * (1 - refundFrac));
+        mech.ap = Math.min(mech.maxAp, mech.ap + 35 + (sLv - 1) * 20);
+        addFloatingText(mech.x, mech.y, mech.z + 40, 'BOOST RESET!', '#52f5c0', 1.05, 0.72);
+        addFlashLight(mech.x, mech.y, mech.z + 18, 0.30, 1.0, 0.78, 88, 2.2, 0.20);
+      }
       landed = true;
     }
   }
@@ -4474,8 +4582,15 @@ function executeMeleeStrikeHit() {
     // Refund +18% Boost per landed slash so player can always Quick Boost out cleanly!
     mech.boost = Math.min(mech.maxBoost, mech.boost + mech.maxBoost * 0.18);
     mech.overheated = false;
-    state.hitstop = Math.max(state.hitstop, isSlam ? 0.048 : 0.028);
-    state.shake = Math.min(10, state.shake + 4.5);
+    state.hitstop = Math.max(state.hitstop, isSlam ? 0.052 : 0.030);
+    state.shake = Math.min(10, state.shake + (isSlam ? 5.5 : 4.5));
+    if (isSlam) {
+      addParticle({
+        x: sx, y: sy, z: sz, vx: 0, vy: 0, vz: 6,
+        size: 16, growRate: 115, sprite: 20, age: 0, life: 0.18,
+        r: 1.0, g: 0.94, b: 0.72, alpha: 0.90, emissive: true,
+      });
+    }
   }
 }
 
@@ -6263,7 +6378,7 @@ function update(dt) {
             if (dx * dx + dy * dy < r * r) { target = t; break; }
           }
           if(target){
-            damageTarget(target,p.damage,p.x,p.y,p.z,p.vulcan?6:p.beam.width*10,Math.atan2(p.vy,p.vx),p.dmgKind||(p.vulcan?'sub':'primary'));
+            damageTarget(target,p.damage,p.x,p.y,p.z,p.vulcan?6:p.beam.width*10,Math.atan2(p.vy,p.vx),p.dmgKind||(p.vulcan?'sub':'primary'),!!p.isCrit);
             reachedGoal=true;
             break;
           }
@@ -6339,9 +6454,10 @@ function update(dt) {
         if (adx * adx + ady * ady < rLim * rLim && p.z >= t.z - 4 && p.z <= t.z + t.height + 6) {
           const pk = p.dmgKind || (p.type === 'missile' ? 'sub' : 'primary');
           const hitDmg = (p.fromWarship && t.isWhiteBase) ? 40 : ((p.fromWarship && t.isWarship && p.shipDamage) ? p.shipDamage : p.damage);
-          damageTarget(t, hitDmg, p.x, p.y, p.z, p.type === 'bazooka_rocket' ? 160 : (p.type === 'missile' ? 65 : 14), Math.atan2(p.vy, p.vx), pk);
+          damageTarget(t, hitDmg, p.x, p.y, p.z, p.type === 'bazooka_rocket' ? 160 : (p.type === 'missile' ? 65 : 14), Math.atan2(p.vy, p.vx), pk, !!p.isCrit);
           if (p.type === 'missile' || p.type === 'tank_shell') spawnMetalSlugExplosion(p.x, p.y, p.z, false);
           if (p.type === 'bazooka_rocket') {
+            if (t.isEnemy) state.hitstop = Math.max(state.hitstop, 0.026);
             spawnMetalSlugExplosion(p.x, p.y, p.z, true);
             const splashDmg = Math.round(220 * (pk === 'heavy' || pk === 'sub' ? mech.specialDmgMult : mech.mgDmgMult));
             for (const other of destructibles) {
@@ -6484,6 +6600,44 @@ function update(dt) {
     const fl = flashLights[i];
     fl.life -= dt;
     if (fl.life <= 0) { flashLightPool.release(fl); swapRemoveAt(flashLights, i); }
+  }
+
+  mech.qbOverdriveTimer = Math.max(0, mech.qbOverdriveTimer - dt);
+  mech.evadeSalvoIcd = Math.max(0, mech.evadeSalvoIcd - dt);
+
+  if (mech.qbTimer > 0 || mech.meleeDashTimer > 0) {
+    dashGhostTimer -= dt;
+    if (dashGhostTimer <= 0) {
+      dashGhostTimer = 0.042;
+      const snap = playerMotion(false);
+      const idG = state.unitId || (state.faction === 'zeon' ? 'zaku' : 'gm');
+      let gr = 0.38, gg = 1.0, gb = 0.56;
+      if (mech.qbOverdriveTimer > 0) { gr = 1.0; gg = 0.80; gb = 0.28; }
+      else if (idG === 'char') { gr = 1.0; gg = 0.42; gb = 0.36; }
+      else if (state.faction === 'efsf') { gr = 0.32; gg = 0.90; gb = 1.0; }
+      if (dashGhosts.length >= 4) {
+        const gIdx = dashGhostCursor % 4;
+        resetDashGhost(dashGhosts[gIdx], snap, gr, gg, gb, idG, 0.22);
+        dashGhostCursor = (dashGhostCursor + 1) % 4;
+      } else {
+        const gObj = dashGhostPool.acquire();
+        resetDashGhost(gObj, snap, gr, gg, gb, idG, 0.22);
+        dashGhosts.push(gObj);
+      }
+    }
+  } else {
+    dashGhostTimer = 0;
+  }
+  for (let i = dashGhosts.length - 1; i >= 0; i--) {
+    const g = dashGhosts[i];
+    g.age += dt;
+    if (g.age >= g.life) { dashGhostPool.release(g); swapRemoveAt(dashGhosts, i); }
+  }
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    const ft = floatingTexts[i];
+    ft.age += dt;
+    ft.z += 24 * dt;
+    if (ft.age >= ft.life) { floatingTextPool.release(ft); swapRemoveAt(floatingTexts, i); }
   }
 
   const lookAheadX = clamp((aimTargetX - mech.x) * 0.13, -52, 52);
@@ -7141,6 +7295,23 @@ function buildRenderFrame() {
   if (state.mode === 'playing' && !state.gameOver && !mech.destroyed) {
     const id = state.unitId || (state.faction==='zeon'?'zaku':'gm');
     if(heroModels[id]){
+      for (let gi = 0; gi < dashGhosts.length; gi++) {
+        const g = dashGhosts[gi];
+        if (!heroModels[g.unitId]?.inspection) continue;
+        const gAlpha = clamp((1.0 - g.age / Math.max(0.05, g.life)) * 0.62, 0, 1);
+        if (gAlpha < 0.05) continue;
+        drawMotion(voxelDraws, heroModels, g.unitId, {
+          x: g.x, y: g.y, z: g.z, legYaw: g.legYaw, aimYaw: g.aimYaw,
+          pitch: g.pitch, roll: g.roll, time: state.time, hitFlash: 0,
+          stride: g.stride, speed: g.speed, reverse: g.reverse,
+          air: g.air, dash: g.dash, vertical: g.vertical,
+          impact: g.impact, landing: g.landing, weapon: g.weapon, heavy: g.heavy,
+          live: g.live, template: g.template, spray: g.spray, launcher: g.launcher,
+          recoil: g.recoil, whip: g.whip, combo: g.combo, swing: g.swing, range: g.range,
+          isGhost: true,
+          rigTint: [g.r, g.g, g.b, -gAlpha],
+        }, null);
+      }
       const salvo=state.faction==='efsf'&&mech.salvoTime>0&&mech.axeSwingTime<=0;
       drawMotion(voxelDraws,heroModels,id,playerMotion(salvo),mech.muzzlePos);
     } else pushPlayableMsDraws(
@@ -7628,6 +7799,19 @@ function drawHud(frame) {
   if (!state.gameOver) drawStatusOverlay(ctx, frame, mech, sxScale, syScale, state.time, t);
   for (const en of destructibles) {
     if (en.isEnemy && en.hp > 0) drawStatusOverlay(ctx, frame, en, sxScale, syScale, state.time, t);
+  }
+  drawFloatingTexts(ctx, frame, floatingTexts, sxScale, syScale);
+  if (!state.gameOver && mech.qbOverdriveTimer > 0) {
+    const odSp = worldToScreen(mech.x, mech.y, mech.z - 4, frame.camX, frame.camY, frame.zoom);
+    const odTxt = `OVERDRIVE ${mech.qbOverdriveTimer.toFixed(1)}s`;
+    ctx.save();
+    ctx.font = '900 11px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#06090d';
+    ctx.fillText(odTxt, odSp.x * sxScale + 1, odSp.y * syScale + 15);
+    ctx.fillStyle = '#ffd452';
+    ctx.fillText(odTxt, odSp.x * sxScale, odSp.y * syScale + 14);
+    ctx.restore();
   }
 
   // Melee Dash+Slash Effective Range Ring (shown whenever weapon [2] Melee is equipped!)

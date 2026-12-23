@@ -232,3 +232,30 @@ export function drawHudSegBar(ctx, x, y, w, h, ratio, count, colOn, colOff = 'rg
     }
   }
 }
+
+export function drawFloatingTexts(ctx, frame, floatingTexts, sxScale, syScale) {
+  if (!floatingTexts || floatingTexts.length === 0) return;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < floatingTexts.length; i++) {
+    const ft = floatingTexts[i];
+    const u = clamp(ft.age / Math.max(0.05, ft.life), 0, 1);
+    const alpha = u < 0.65 ? 1.0 : Math.max(0, 1.0 - (u - 0.65) / 0.35);
+    if (alpha <= 0.01) continue;
+    const sp = worldToScreen(ft.x, ft.y, ft.z, frame.camX, frame.camY, frame.zoom);
+    const cx = Math.round(sp.x * sxScale);
+    const cy = Math.round(sp.y * syScale);
+    const pxSize = Math.max(10, Math.round(12 * (ft.scale || 1.0)));
+    ctx.globalAlpha = alpha;
+    ctx.font = `900 ${pxSize}px Consolas, "Microsoft JhengHei", monospace`;
+    ctx.fillStyle = '#06090d';
+    ctx.fillText(ft.text, cx + 1, cy + 1);
+    ctx.fillText(ft.text, cx - 1, cy);
+    ctx.fillText(ft.text, cx + 1, cy);
+    ctx.fillText(ft.text, cx, cy - 1);
+    ctx.fillStyle = ft.color || '#ffe078';
+    ctx.fillText(ft.text, cx, cy);
+  }
+  ctx.restore();
+}
