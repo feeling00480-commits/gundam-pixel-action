@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -73,9 +74,18 @@ const server = http.createServer((req, res) => {
       return;
     }
     const ext = path.extname(abs).toLowerCase();
+    if (ext === '.glb') {
+      const etag = '"' + createHash('sha256').update(data).digest('hex') + '"';
+      res.setHeader('ETag', etag);
+      if (req.headers['if-none-match'] === etag) {
+        res.writeHead(304);
+        res.end();
+        return;
+      }
+    }
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Cache-Control': 'no-store',
+      'Cache-Control': ext === '.glb' ? 'no-cache' : 'no-store',
     });
     res.end(data);
   });

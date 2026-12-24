@@ -1,8 +1,5 @@
-// Phased & On-Demand GLB Lazy Loader
-// Eliminates upfront 11 MB GLB download blocking the title screen by loading models
-// lazily per theater, faction/unit, boss wave, or hangar selection with Promise deduplication.
-import { loadScultaGlb } from './glb_loader.js';
-import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.5.2';
+import { loadScultaGlb } from './glb_loader.js?v=1.9.1';
+import { loadSkinnedGlb, loadCombatRig } from './rigged_glb.js?v=1.9.1';
 
 // Cross-model gear/blade dependencies required by src/motion.js
 const HERO_DEPS = {
@@ -53,11 +50,6 @@ const SPACE_CONFIGS = {
 
 export function createModelLoader({ renderer, heroModels, spaceModels, rigs }) {
   const gl = renderer.gl;
-  const heroPromises = new Map();
-  const scultaPromises = new Map();
-  const spacePromises = new Map();
-  let heavyGearPromise = null;
-
   function uploadGroupedGlb(parsed, dynamicGroups = null) {
     const parts = {};
     const list = [];
@@ -103,93 +95,100 @@ export function createModelLoader({ renderer, heroModels, spaceModels, rigs }) {
     targetRig.totalTris = tris;
   }
 
-  function ensureHeavyGear() {
-    if (heavyGearPromise) return heavyGearPromise;
-    heavyGearPromise = (async () => {
-      try {
-        const [canP, efsfBazP, podsP, zBazP, zAsrP, charPodP] = await Promise.all([
-          loadScultaGlb('./assets/models/cannon_180mm.glb', 1.0),
-          loadScultaGlb('./assets/models/efsf_bazooka.glb', 1.0),
-          loadScultaGlb('./assets/models/zaku_leg_pods.glb', 1.0),
-          loadScultaGlb('./assets/models/zaku_bazooka.glb', 1.0),
-          loadScultaGlb('./assets/models/zaku_asr.glb', 1.0),
-          loadScultaGlb('./assets/models/char_shield_pod.glb', 1.0),
-        ]);
-        if (canP.cannon) heroModels.heavy.cannon = renderer.uploadTriMesh(canP.cannon, 1.0);
-        if (efsfBazP.bazooka) heroModels.heavy.efsfBazooka = renderer.uploadTriMesh(efsfBazP.bazooka, 1.0);
-        if (podsP.podL) heroModels.heavy.zakuPodL = renderer.uploadTriMesh(podsP.podL, 1.0);
-        if (podsP.podR) heroModels.heavy.zakuPodR = renderer.uploadTriMesh(podsP.podR, 1.0);
-        if (zBazP.bazooka) heroModels.heavy.bazooka = renderer.uploadTriMesh(zBazP.bazooka, 1.0);
-        if (zAsrP.asr) heroModels.heavy.asr = renderer.uploadTriMesh(zAsrP.asr, 1.0);
-        if (charPodP.pod) heroModels.heavy.charShieldPod = renderer.uploadTriMesh(charPodP.pod, 1.0);
-      } catch (err) {
-        console.error('Blender heavy/pod GLB load failed:', err);
+
+  // Each job represents one file, including parsing and GPU upload.
+  const jobs = new Map();
+  const pending = new Map();
+  const ready = new Set();
+  const gear = {
+    cannon_180mm: { cannon: 'cannon' },
+    efsf_bazooka: { bazooka: 'efsfBazooka' },
+    zaku_leg_pods: { podL: 'zakuPodL', podR: 'zakuPodR' },
+    zaku_bazooka: { bazooka: 'bazooka' },
+    zaku_asr: { asr: 'asr' },
+    char_shield_pod: { pod: 'charShieldPod' },
+  };
+  for (const id of [...Object.keys(COMBAT_RIG_CONFIGS), 'ref_gm79', 'ref_rx78', 'refRx78Saber']) {
+    jobs.set(id, async () => {
+      if (id === 'ref_gm79') {
+        heroModels.ref_gm79 = await loadSkinnedGlb(gl, './assets/models/ref_gm79.glb', { bindId: 'ref_gm79', detailLevel: 0.75 });
+      } else if (id === 'ref_rx78') {
+        heroModels.ref_rx78 = await loadCombatRig(gl, './assets/models/ref_rx78_rifle.glb', { bindId: 'ref_rx78', gradeMode: 'rxArmor', detailLevel: 0.75 });
+      } else if (id === 'refRx78Saber') {
+        heroModels.refRx78Saber = await loadSkinnedGlb(gl, './assets/models/ref_rx78_saber.glb', { bindId: 'saber', targetHeight: 43.5, detailLevel: 0.75 });
+      } else if (COMBAT_RIG_CONFIGS[id]) {
+        const [gradeMode, detailLevel] = COMBAT_RIG_CONFIGS[id];
+        heroModels[id] = await loadCombatRig(gl, `./assets/models/hero_${id}.glb`, { bindId: id, gradeMode, detailLevel });
       }
-    })();
-    return heavyGearPromise;
+      if (!heroModels[id]) throw new Error('Missing rig ' + id);
+    });
+  }
+  for (const [id, mapping] of Object.entries(gear)) {
+    jobs.set(id, async () => {
+      const parsed = await loadScultaGlb('./assets/models/' + id + '.glb', 1);
+      if (Object.keys(mapping).some(k => !parsed[k])) throw new Error('Missing part ' + id);
+      for (const [part, key] of Object.entries(mapping)) {
+        heroModels.heavy[key] = renderer.uploadTriMesh(parsed[part], 1);
+      }
+    });
+  }
+  for (const [id, cfg] of Object.entries(SPACE_CONFIGS)) {
+    jobs.set(id, async () => {
+      const parsed = await loadScultaGlb(cfg.url, 1);
+      const model = uploadGroupedGlb(parsed, cfg.dyn);
+      if (!model.list.length) throw new Error('Empty model ' + id);
+      spaceModels[id] = model;
+    });
+  }
+  for (const [id, cfg] of Object.entries(SCULTA_CONFIGS)) {
+    jobs.set('cad:' + id, async () => {
+      const parsed = await loadScultaGlb(cfg.url, rigs[id].scale);
+      if (!cfg.parts.some(k => parsed[k])) throw new Error('Empty model ' + id);
+      applyRig(rigs[id], parsed, cfg.parts);
+    });
   }
 
-  function loadSingleHero(id) {
-    if (heroPromises.has(id)) return heroPromises.get(id);
-    const p = (async () => {
-      try {
-        if (id === 'ref_gm79') {
-          heroModels.ref_gm79 = await loadSkinnedGlb(gl, './assets/models/ref_gm79.glb', { bindId: 'ref_gm79', detailLevel: 0.75 });
-        } else if (id === 'ref_rx78') {
-          heroModels.ref_rx78 = await loadCombatRig(gl, './assets/models/ref_rx78_rifle.glb', { bindId: 'ref_rx78', gradeMode: 'rxArmor', detailLevel: 0.75 });
-        } else if (id === 'refRx78Saber') {
-          heroModels.refRx78Saber = await loadSkinnedGlb(gl, './assets/models/ref_rx78_saber.glb', { bindId: 'saber', targetHeight: 43.5, detailLevel: 0.75 });
-        } else if (COMBAT_RIG_CONFIGS[id]) {
-          const [gradeMode, detailLevel] = COMBAT_RIG_CONFIGS[id];
-          heroModels[id] = await loadCombatRig(gl, `./assets/models/hero_${id}.glb`, { bindId: id, gradeMode, detailLevel });
+  function ensure(id) {
+    if (ready.has(id)) return Promise.resolve(true);
+    if (pending.has(id)) return pending.get(id);
+    if (!jobs.has(id)) return Promise.resolve(false);
+    const task = Promise.resolve().then(jobs.get(id)).then(() => {
+      if (gl.isContextLost()) throw new Error('WebGL context lost');
+      ready.add(id);
+      return true;
+    }).catch(err => {
+      console.warn('Model failed:', id, err);
+      return false;
+    }).finally(() => pending.delete(id));
+    pending.set(id, task);
+    return task;
+  }
+
+  async function preload({ mobile, lowMemory, progress }) {
+    // Low-memory devices skip only redundant CAD backups of the playable rigs.
+    const ids = [...jobs.keys()].filter(id => !lowMemory || !id.startsWith('cad:') || !jobs.has(id.slice(4)));
+    const count = () => ids.filter(id => ready.has(id)).length;
+    for (let pass = 0; pass < 3; pass++) {
+      const queue = ids.filter(id => !ready.has(id));
+      if (!queue.length) break;
+      if (pass) await new Promise(resolve => setTimeout(resolve, pass * 600));
+      progress(count(), ids.length, pass);
+      async function worker() {
+        while (queue.length) {
+          await ensure(queue.shift());
+          progress(count(), ids.length, pass);
+          await new Promise(resolve => setTimeout(resolve, mobile ? 16 : 0));
         }
-      } catch (err) {
-        console.error(`Hero GLB load failed (${id}):`, err);
       }
-    })();
-    heroPromises.set(id, p);
-    return p;
+      await Promise.all(Array.from({ length: lowMemory ? 1 : mobile ? 2 : 5 }, worker));
+    }
+    return ids.filter(id => !ready.has(id));
   }
 
-  function ensureHero(id) {
-    if (!id) return Promise.resolve();
-    const deps = HERO_DEPS[id] || [];
-    const tasks = [loadSingleHero(id), ...deps.map((d) => loadSingleHero(d))];
-    return Promise.allSettled(tasks);
-  }
-
-  function ensureSculta(id) {
-    const cfg = SCULTA_CONFIGS[id];
-    const targetRig = rigs[id];
-    if (!cfg || !targetRig) return Promise.resolve();
-    if (scultaPromises.has(id)) return scultaPromises.get(id);
-    const p = (async () => {
-      try {
-        const parsed = await loadScultaGlb(cfg.url, targetRig.scale);
-        applyRig(targetRig, parsed, cfg.parts);
-      } catch (err) {
-        console.error(`Sculta GLB load failed (${id}):`, err);
-      }
-    })();
-    scultaPromises.set(id, p);
-    return p;
-  }
-
-  function ensureSpace(id) {
-    const cfg = SPACE_CONFIGS[id];
-    if (!cfg) return Promise.resolve();
-    if (spacePromises.has(id)) return spacePromises.get(id);
-    const p = (async () => {
-      try {
-        const parsed = await loadScultaGlb(cfg.url, 1.0);
-        spaceModels[id] = uploadGroupedGlb(parsed, cfg.dyn);
-      } catch (err) {
-        console.error(`Space GLB load failed (${id}):`, err);
-      }
-    })();
-    spacePromises.set(id, p);
-    return p;
-  }
+  const ensureHero = id => Promise.all([id, ...(HERO_DEPS[id] || [])].map(ensure));
+  const ensureSculta = id => ensure('cad:' + id);
+  const ensureSpace = id => ensure(id);
+  const ensureHeavyGear = () => Promise.all(Object.keys(gear).map(ensure));
 
   function ensureHangarUnit(id) {
     if (SPACE_CONFIGS[id]) return ensureSpace(id);
@@ -250,6 +249,7 @@ export function createModelLoader({ renderer, heroModels, spaceModels, rigs }) {
   }
 
   return {
+    preload,
     ensureHeavyGear,
     ensureHero,
     ensureSculta,

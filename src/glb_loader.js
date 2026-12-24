@@ -1,3 +1,4 @@
+import { fetchModel } from './fetch_model.js';
 // Zero-dependency Binary glTF 2.0 (.glb) Parser for Sculta CAD Mecha Models
 // - Parses Sculta multi-part scene GLBs (nodes named "<group>__<part>")
 // - Converts glTF Y-up [x, y, z] back to native Z-up [x, -z, y]
@@ -164,9 +165,7 @@ export function parseScultaGlb(arrayBuffer, scale = 1.0) {
 }
 
 export async function loadScultaGlb(url, scale = 1.0) {
-  const res = await fetch(url, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`Failed to load GLB ${url}: ${res.status}`);
-  const buf = await res.arrayBuffer();
+  const buf = await fetchModel(url);
   return parseScultaGlb(buf, scale);
 }
 

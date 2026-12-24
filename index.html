@@ -2225,6 +2225,10 @@
       background: linear-gradient(90deg, #4fa3e8 0%, #ffd56b 100%);
       transition: width 0.14s ease-out;
     }
+    #boot-retry {
+      margin-top: 12px; padding: 10px 20px; cursor: pointer;
+      color: #ffda85; background: #151e29; border: 1px solid currentColor;
+    }
     .boot-status {
       font-size: calc(11px * var(--pc-scale));
       color: #8ea4ba;
@@ -2569,10 +2573,10 @@
       </div>
       <div class="boot-bar-track"><div id="boot-bar-fill"></div></div>
       <div class="boot-status" id="boot-status">SYSTEM INITIALIZING...</div>
+      <button id="boot-retry" hidden>重新載入 ↻</button>
     </div>
   </div>
   <script>
-    // Self-healing boot watchdog: never lets stale cache or slow mobile networks lock the screen at 6%
     (function () {
       var loader = document.getElementById('boot-loader');
       var statusEl = document.getElementById('boot-status');
@@ -2595,15 +2599,12 @@
       });
       setTimeout(function () {
         if (!window.__bootAlive && !window.__bootReady) {
-          if (statusEl) statusEl.textContent = 'CACHE SYNC — ENTERING GAME...';
-          setTimeout(window.__bootDismiss, 600);
+          statusEl.textContent = '引擎尚未就緒，請檢查連線';
+          var retry = document.getElementById('boot-retry');
+          retry.onclick = function () { location.reload(); };
+          retry.hidden = false;
         }
-      }, 4500);
-      setTimeout(function () {
-        if (!window.__bootReady && statusEl && !String(statusEl.textContent || '').startsWith('BOOT ERROR')) {
-          window.__bootDismiss();
-        }
-      }, 12500);
+      }, 15000);
     })();
   </script>
   <!-- PORTRAIT ROTATE PROMPT OVERLAY (Forces Landscape on Mobile/Tablet) -->
@@ -2793,7 +2794,7 @@
       </div>
     </div>
     <div id="title-best-record" class="title-best-record"></div>
-    <div id="title-version-stamp">V1.9 · 2026-12-23</div>
+    <div id="title-version-stamp">V1.9.1 · 2026-12-23</div>
   </div>
 
   <!-- 2.0 MAP / THEATER SELECT OVERLAY (Clean Map Names Only) -->
@@ -3072,6 +3073,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=1.9"></script>
+  <script type="module" src="./src/game.js?v=1.9.1"></script>
 </body>
 </html>

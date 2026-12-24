@@ -26,7 +26,7 @@ import {
   generateRuinedCityMap, buildGrassFieldData, buildRuinedStructures,
 } from './assets_city.js';
 import { loadPixelPortraits, getPixelPortrait, getPortraitDataUrl } from './portraits.js?v=1.9';
-import { createModelLoader } from './model_loader.js';
+import { createModelLoader } from './model_loader.js?v=1.9.1';
 import {
   swapRemoveAt, createPool,
   createParticleSlot, resetParticle,
@@ -239,7 +239,7 @@ for (const wk of HUD_WEAPON_KEYS) {
 let pixelHud = null;
 const pixelHudReady = loadPixelHud().then(kit => { pixelHud = kit; }).catch(error => {
   console.error('[Cockpit]', error);
-}).finally(() => tickBootAsset('HUD'));
+});
 
 const renderer = new PixelRenderer(glCanvas);
 const sfx = new SoundEngine();
@@ -589,21 +589,12 @@ const bootBarFillEl = document.getElementById('boot-bar-fill');
 const bootPctEl = document.getElementById('boot-pct');
 const bootStatusEl = document.getElementById('boot-status');
 let _bootDone = false;
-let _bootCompletedItems = 0;
-const _bootTotalItems = 2; // Title Logo + Pixel HUD (GLBs load lazily on demand!)
-
 function setBootProgress(pct, label) {
   if (_bootDone) return;
   const p = clamp(Math.round(pct), 6, 100);
   if (bootBarFillEl) bootBarFillEl.style.width = `${p}%`;
   if (bootPctEl) bootPctEl.textContent = `${p}%`;
   if (bootStatusEl && label) bootStatusEl.textContent = label;
-}
-
-function tickBootAsset(tag) {
-  _bootCompletedItems++;
-  const pct = 18 + Math.round((_bootCompletedItems / _bootTotalItems) * 80);
-  setBootProgress(pct, `LOADING MS ASSETS (${Math.min(_bootCompletedItems, _bootTotalItems)}/${_bootTotalItems}) · ${tag}`);
 }
 
 function finishBootLoader() {
@@ -626,8 +617,7 @@ function finishBootLoader() {
 }
 
 setBootProgress(18, 'WEBGL PIXEL ENGINE ONLINE...');
-// Safety fallback so slow connections never stall on the boot screen
-setTimeout(finishBootLoader, 12000);
+
 
 const spaceModels = {
   ball: null,
@@ -640,7 +630,6 @@ const spaceModels = {
 };
 
 // High-Detail Hero GLB Mobile Suits (GPU-Skinned & Auto-Articulated Multi-Limb) + Rigged Showcase Units
-// Loaded lazily on demand via modelLoader (zero upfront GLB downloads blocking the title screen!)
 const heroModels = {
   heavy: buildHeavyGear(renderer),
   zaku: null,
@@ -668,15 +657,35 @@ const modelLoader = createModelLoader({
 
 const titleLogoReady = new Promise((resolve) => {
   const img = document.querySelector('.title-logo-img');
-  if (!img || (img.complete && img.naturalWidth > 0)) { tickBootAsset('TITLE'); resolve(); return; }
-  const done = () => { tickBootAsset('TITLE'); resolve(); };
-  img.addEventListener('load', done, { once: true });
-  img.addEventListener('error', done, { once: true });
+  if (!img || img.complete) return resolve();
+  img.addEventListener('load', resolve, { once: true });
+  img.addEventListener('error', resolve, { once: true });
 });
 
-Promise.allSettled([titleLogoReady, pixelHudReady]).then(() => {
+async function bootGame() {
+  const retry = document.getElementById('boot-retry');
+  retry.hidden = true;
+  const missing = await modelLoader.preload({
+    mobile: isMobilePerfMode(),
+    lowMemory: navigator.deviceMemory <= 2,
+    progress(done, total, pass) {
+      setBootProgress(18 + 80 * done / total,
+        (pass ? '重新載入 ' + pass + '/2' : '機體與武裝初始化') + '  //  ' + done + ' / ' + total);
+    },
+  });
+  if (missing.length) {
+    bootStatusEl.textContent = '載入失敗 ' + missing.length + ' 項 · ' + missing[0];
+    retry.onclick = () => renderer.gl.isContextLost() ? location.reload() : bootGame();
+    retry.hidden = false;
+    return;
+  }
+  setBootProgress(98, 'HUD 初始化中…');
+  await Promise.race([Promise.allSettled([titleLogoReady, pixelHudReady]),
+    new Promise(resolve => setTimeout(resolve, 5000))]);
+  showTitleMenu();
+  requestAnimationFrame(loop);
   finishBootLoader();
-});
+}
 
 const supplyCrateMesh = renderer.uploadVoxelMesh(buildSupplyCrateMesh());
 const carRustMesh = renderer.uploadVoxelMesh(buildWreckedCarMesh('#6e5544'));
@@ -3188,6 +3197,7 @@ function startReload() {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (!_bootDone) return;
   sfx.unlock();
   const code = e.code;
 
@@ -9027,8 +9037,7 @@ function loop(now) {
 // Initialize title screen with live ruined city backdrop
 loadPersistedSettings();
 applyI18n();
-showTitleMenu();
-requestAnimationFrame(loop);
+bootGame();
 
 
 function drawInspection(draws, rig, id, x, y, angle) {

@@ -1,3 +1,4 @@
+import { fetchModel } from './fetch_model.js';
 // Full glTF 2.0 Skinned + Textured + Auto-Articulated Limb Loader for UC 0079 Hero Mobile Suits
 // Supports:
 //   - 30-bone GPU Skinning + Animation Playback + Additive Waist Aim / Heavy Walking Stride (hero_zaku.glb)
@@ -157,9 +158,7 @@ function gradeTextureBitmap(bmp, gradeMode) {
 }
 
 async function parseGlbCore(gl, url, gradeMode = null) {
-  const res = await fetch(url, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`GLB load failed ${url}: ${res.status}`);
-  const buf = await res.arrayBuffer();
+  const buf = await fetchModel(url);
   const dv = new DataView(buf);
   let off = 12, gltf = null, bin = null;
   while (off + 8 <= buf.byteLength) {
